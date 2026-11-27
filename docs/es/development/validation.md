@@ -1,6 +1,14 @@
 # Verificación
 
-## Código actual · 0.200.0-dev
+## Código actual · 0.201.0-dev
+
+La [guía del iterador ndarray](../nditer.md) cubre bloques contiguos e inicialización diferida. La comparación con
+NumPy 2.5.5 aprobó 372 casos y 22 059 comprobaciones. Pasaron
+las suites mantenidas y los 657 bloques Lua de documentación. ASan y UBSan
+aprobaron 111 referencias acumuladas con 109 objetos instrumentados. La
+detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.200.0-dev
 
 La [guía del iterador ndarray](../nditer.md) cubre buffers de solo lectura y bloques con rangos. La comparación con
 NumPy 2.5.5 aprobó 725 casos y 55 750 comprobaciones. Pasaron

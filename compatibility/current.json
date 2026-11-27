@@ -1,5 +1,5 @@
 {
-  "version": "0.200.0-dev",
+  "version": "0.201.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -196,14 +196,14 @@
     "src/lua_iterator.c",
     "lua/luaray/nditer.lua",
     "src/lua_iterator_writeback.c",
-    "tests/lua/iterator_buffering_regression.lua"
+    "tests/lua/iterator_layout_regression.lua"
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "iterator-buffering": 725
+    "iterator-layout": 372
   },
-  "new_reference_checks": 55750,
-  "new_check_semantics": "Read-only streaming buffers, layout cost, shared direct views, conversion, scalar positions, and ranged chunks.",
+  "new_reference_checks": 22059,
+  "new_check_semantics": "Operand contiguity, zero strides, and delayed buffer allocation through reset, ranges and external-loop conversion.",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -375,10 +375,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "c78e070c4b4e340a7b421c742e720a7bfae2849d002dac62b6134ee61bd68edb",
-      "files": 498
+      "sha256": "401a4d458aac33861b171b066d799c1bf2566eff1ec98534b67c0f6351d192bd",
+      "files": 499
     },
-    "version": "0.200.0-dev",
+    "version": "0.201.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -720,11 +720,12 @@
       "matrix197-iterator-casting.lua",
       "matrix198-iterator-writeback.lua",
       "matrix199-iterator-overlap.lua",
-      "matrix200-iterator-buffering.lua"
+      "matrix200-iterator-buffering.lua",
+      "matrix201-iterator-layout.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.200.0-dev-sanitizers.log"
+    "log": "artifacts/matrix-0.201.0-dev-sanitizers.log"
   },
   "iterator_range196_differences": {
     "cases": 270,

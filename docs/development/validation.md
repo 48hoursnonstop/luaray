@@ -1,6 +1,14 @@
 # Validation
 
-## Current source · 0.196.0-dev
+## Current source · 0.197.0-dev
+
+The [ndarray iterator guide](../nditer.md) covers read-only operand conversion, alignment and common dtypes. The NumPy 2.5.5
+comparison passed 883 cases and 25,849 checks. The maintained suites and
+649 Lua documentation blocks passed. ASan and UBSan passed 107 cumulative
+fixtures with 108 objects instrumented. Leak detection was disabled and
+linked dependencies were partially instrumented.
+
+## LuaRay 0.196.0-dev
 
 The [iterator range guide](../nditer.md) covers 894 range and loop-control
 cases, which passed 18,760 checks. The original NumPy results differ in 270

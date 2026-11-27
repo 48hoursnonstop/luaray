@@ -1,6 +1,14 @@
 # Verificación
 
-## Código actual · 0.196.0-dev
+## Código actual · 0.197.0-dev
+
+La [guía del iterador ndarray](../nditer.md) cubre conversiones de solo lectura, alineación y dtypes comunes. La comparación con
+NumPy 2.5.5 aprobó 883 casos y 25 849 comprobaciones. Pasaron
+las suites mantenidas y los 649 bloques Lua de documentación. ASan y UBSan
+aprobaron 107 referencias acumuladas con 108 objetos instrumentados. La
+detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.196.0-dev
 
 La [guía de rangos](../nditer.md) cubre 894 casos de rangos y controles.
 Aprobaron 18 760 comprobaciones. Los resultados originales de NumPy difieren

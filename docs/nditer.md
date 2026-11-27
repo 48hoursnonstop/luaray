@@ -98,9 +98,9 @@ position. Use one-based axis numbers and assign each axis to one group.
 Omitted axes stay at their first element. An empty group contributes one
 position.
 
-Nested iteration currently uses unbuffered read-only operands with an
-accessible origin. Specify `order` or `flags` as with `lr.nditer`.
-`external_loop` applies to the innermost iterator.
+Nested iteration uses unbuffered operands with an accessible origin. Specify
+`order`, `flags`, or `op_flags` as with `lr.nditer`. `external_loop` applies
+to the innermost iterator.
 
 ```lua
 local rows, entries = lr.nested_iters(a, {{1}, {2}})
@@ -113,6 +113,25 @@ end
 rows:close()
 entries:close()
 assert(table.concat(sums, ",") == "3,7")
+```
+
+Use `readwrite` or `writeonly` for a nested destination. The returned views
+write directly to the original array. Use `reduce_ok` with a broadcast
+`readwrite` accumulator.
+
+```lua
+local output = lr.zeros({2, 2}, "int64")
+local rows, entries = lr.nested_iters({a, output}, {{1}, {2}}, {
+  op_flags = {{"readonly"}, {"writeonly"}}
+})
+for _ in rows do
+  for value, destination in entries do
+    destination:set(2 * value:item())
+  end
+end
+rows:close()
+entries:close()
+assert(lr.array_equal(output, {{2, 4}, {6, 8}}))
 ```
 
 ## Iterate with buffers

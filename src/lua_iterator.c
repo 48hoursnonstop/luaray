@@ -143,8 +143,8 @@ int ln_lua_nested_attach(lua_State *L)
             return luaL_error(L,"nested iterator operand counts must match");
         for(int i=0;i<iter->plan.count;i++) {
             const ln_array *input=iter->plan.operands[i];
-            if(!iter->plan.readonly[i] || !ln_array_size(input) || iter->plan.origin[i])
-                return luaL_error(L,"nested iteration requires read-only operands with an accessible origin");
+            if(!ln_array_size(input) || iter->plan.origin[i] || iter->plan.writeback[i])
+                return luaL_error(L,"nested iteration requires direct operands with an accessible origin");
             if(level && !same_input_layout(input,levels[0]->plan.operands[i]))
                 return luaL_error(L,"nested iterators must share operand layouts");
             if(used[i] & iter->plan.used_axes[i])

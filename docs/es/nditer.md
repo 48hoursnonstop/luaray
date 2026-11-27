@@ -99,9 +99,9 @@ en la nueva posición. Numera los ejes desde 1 y asigna cada eje a un grupo.
 Los ejes omitidos se quedan en el primer elemento. Un grupo vacío aporta
 una posición.
 
-La iteración anidada admite operandos de solo lectura sin buffers y con un
-origen accesible. Indica `order` o `flags` como en `lr.nditer`.
-`external_loop` se aplica al iterador más interno.
+La iteración anidada admite operandos sin buffers y con un origen accesible.
+Indica `order`, `flags` u `op_flags` como en `lr.nditer`. `external_loop`
+se aplica al iterador más interno.
 
 ```lua
 local rows, entries = lr.nested_iters(a, {{1}, {2}})
@@ -114,6 +114,25 @@ end
 rows:close()
 entries:close()
 assert(table.concat(sums, ",") == "3,7")
+```
+
+Usa `readwrite` o `writeonly` para un destino anidado. Las vistas escriben
+directamente en el array original. Usa `reduce_ok` con un acumulador
+`readwrite` que se expanda por broadcasting.
+
+```lua
+local output = lr.zeros({2, 2}, "int64")
+local rows, entries = lr.nested_iters({a, output}, {{1}, {2}}, {
+  op_flags = {{"readonly"}, {"writeonly"}}
+})
+for _ in rows do
+  for value, destination in entries do
+    destination:set(2 * value:item())
+  end
+end
+rows:close()
+entries:close()
+assert(lr.array_equal(output, {{2, 4}, {6, 8}}))
 ```
 
 ## Iterar con buffers

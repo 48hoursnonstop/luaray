@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.208.0-dev
+
+Adds readwrite and writeonly operands to nested iterators with direct
+write-through and broadcast accumulator support.
+
 ## 0.207.0-dev
 
 Adds linked read-only nested iterators over logical axis groups. Each

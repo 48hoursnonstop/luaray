@@ -1,6 +1,14 @@
 # Validation
 
-## Current source · 0.197.0-dev
+## Current source · 0.198.0-dev
+
+The [ndarray iterator guide](../nditer.md) covers writable temporaries and deferred writes. The NumPy 2.5.5
+comparison passed 459 cases and 16,171 checks. The maintained suites and
+651 Lua documentation blocks passed. ASan and UBSan passed 108 cumulative
+fixtures with 109 objects instrumented. Leak detection was disabled and
+linked dependencies were partially instrumented.
+
+## LuaRay 0.197.0-dev
 
 The [ndarray iterator guide](../nditer.md) covers read-only operand conversion, alignment and common dtypes. The NumPy 2.5.5
 comparison passed 883 cases and 25,849 checks. The maintained suites and

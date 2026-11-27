@@ -1,6 +1,14 @@
 # Verificación
 
-## Código actual · 0.197.0-dev
+## Código actual · 0.198.0-dev
+
+La [guía del iterador ndarray](../nditer.md) cubre temporales escribibles y escritura diferida. La comparación con
+NumPy 2.5.5 aprobó 459 casos y 16 171 comprobaciones. Pasaron
+las suites mantenidas y los 651 bloques Lua de documentación. ASan y UBSan
+aprobaron 108 referencias acumuladas con 109 objetos instrumentados. La
+detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.197.0-dev
 
 La [guía del iterador ndarray](../nditer.md) cubre conversiones de solo lectura, alineación y dtypes comunes. La comparación con
 NumPy 2.5.5 aprobó 883 casos y 25 849 comprobaciones. Pasaron

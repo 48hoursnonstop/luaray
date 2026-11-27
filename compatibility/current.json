@@ -373,12 +373,12 @@
     ],
     "version": "0.192.0-dev"
   },
-  "previous_sanitizers": {
+  "sanitizers": {
     "source_fingerprint": {
-      "sha256": "acc482f22dbe5c781141ceb4acc85650e7403e34a6c27ce7ad76be64b339ad46",
-      "files": 483
+      "sha256": "cd8102702fc491b6782410b92e1d77a6a930cf438bd436df1348961bd1769ad7",
+      "files": 490
     },
-    "version": "0.193.0-dev",
+    "version": "0.194.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -453,7 +453,9 @@
       "ln_einsum",
       "lua_einsum",
       "ln_busday",
-      "lua_busday"
+      "lua_busday",
+      "ln_iterator",
+      "lua_iterator"
     ],
     "instrumented_harnesses": [
       "tests/runner.c",
@@ -487,7 +489,8 @@
       "tests/native/test_raw_file_core.c",
       "tests/native/test_membership_core.c",
       "tests/native/test_einsum_core.c",
-      "tests/native/test_busday_core.c"
+      "tests/native/test_busday_core.c",
+      "tests/native/test_iterator_core.c"
     ],
     "instrumentation_verification": {
       "asan_initialization_symbols": "verified in every listed object",
@@ -565,6 +568,8 @@
         "lua_einsum.o",
         "ln_busday.o",
         "lua_busday.o",
+        "ln_iterator.o",
+        "lua_iterator.o",
         "runner.o",
         "tests/test_matrix_core.o",
         "tests/test_comparison134_core.o",
@@ -596,7 +601,8 @@
         "tests/test_raw_file_core.o",
         "tests/test_membership_core.o",
         "tests/test_einsum_core.o",
-        "tests/test_busday_core.o"
+        "tests/test_busday_core.o",
+        "tests/test_iterator_core.o"
       ],
       "CFLAGS": "-O1 -g -std=c11 -Wall -Wextra -Wpedantic -fno-omit-frame-pointer -fsanitize=address,undefined"
     },
@@ -705,10 +711,11 @@
       "matrix190-array-iteration.lua",
       "matrix191-business-days.lua",
       "matrix192-business-day-count.lua",
-      "matrix193-business-day-offset.lua"
+      "matrix193-business-day-offset.lua",
+      "matrix194-nditer.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.193.0-dev-sanitizers.log"
+    "log": "artifacts/matrix-0.194.0-dev-sanitizers.log"
   }
 }

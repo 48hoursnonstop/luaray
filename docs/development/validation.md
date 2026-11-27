@@ -7,6 +7,10 @@ direct writes. The NumPy 2.5.5 corpus passed 1,405 cases and 90,012 checks.
 The maintained native and Lua suites passed, and all 643 Lua blocks across
 200 documentation pages ran through the public module.
 
+ASan and UBSan passed with 108 instrumented objects and 104 cumulative
+reference files. Leak detection was disabled and linked dependencies received
+partial instrumentation.
+
 ## LuaRay 0.193.0-dev
 
 The [business-day offset guide](../business_day_offset.md) covers the new

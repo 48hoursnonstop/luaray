@@ -7,6 +7,10 @@ sin buffers y la escritura directa. La comparación con NumPy 2.5.5 aprobó
 1 405 casos y 90 012 comprobaciones. También pasaron las suites de C y Lua
 y los 643 bloques Lua de 200 páginas de la documentación.
 
+ASan y UBSan aprobaron con 108 objetos instrumentados y 104 archivos de
+referencia acumulados. La detección de fugas estaba desactivada y las
+dependencias enlazadas recibieron instrumentación parcial.
+
 ## LuaRay 0.193.0-dev
 
 La [guía de desplazamientos por días hábiles](../business_day_offset.md) explica

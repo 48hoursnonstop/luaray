@@ -1,6 +1,14 @@
 # Validation
 
-## Current source · 0.206.0-dev
+## Current source · 0.207.0-dev
+
+The [ndarray iterator guide](../nditer.md) covers linked read-only nested iterators. The NumPy 2.5.5
+comparison passed 436 cases and 102,580 checks. The maintained suites and
+669 Lua documentation blocks passed. ASan and UBSan passed 117 cumulative
+fixtures with 109 objects instrumented. Leak detection was disabled and
+linked dependencies were partially instrumented.
+
+## LuaRay 0.206.0-dev
 
 The [ndarray iterator guide](../nditer.md) covers buffered reductions along axes. The NumPy 2.5.5
 comparison passed 822 cases and 45,000 checks. The maintained suites and

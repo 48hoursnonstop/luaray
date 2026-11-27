@@ -1,6 +1,14 @@
 # Verificación
 
-## Código actual · 0.206.0-dev
+## Código actual · 0.207.0-dev
+
+La [guía del iterador ndarray](../nditer.md) cubre iteradores anidados de solo lectura. La comparación con
+NumPy 2.5.5 aprobó 436 casos y 102 580 comprobaciones. Pasaron
+las suites mantenidas y los 669 bloques Lua de documentación. ASan y UBSan
+aprobaron 117 referencias acumuladas con 109 objetos instrumentados. La
+detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.206.0-dev
 
 La [guía del iterador ndarray](../nditer.md) cubre reducciones por eje con buffers. La comparación con
 NumPy 2.5.5 aprobó 822 casos y 45 000 comprobaciones. Pasaron

@@ -1,6 +1,40 @@
 # Verificación
 
-## Código actual · 0.194.0-dev
+## Código actual · 0.198.0-dev
+
+La [guía del iterador ndarray](../nditer.md) cubre temporales escribibles y escritura diferida. La comparación con
+NumPy 2.5.5 aprobó 459 casos y 16 171 comprobaciones. Pasaron
+las suites mantenidas y los 651 bloques Lua de documentación. ASan y UBSan
+aprobaron 108 referencias acumuladas con 109 objetos instrumentados. La
+detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.197.0-dev
+
+La [guía del iterador ndarray](../nditer.md) cubre conversiones de solo lectura, alineación y dtypes comunes. La comparación con
+NumPy 2.5.5 aprobó 883 casos y 25 849 comprobaciones. Pasaron
+las suites mantenidas y los 649 bloques Lua de documentación. ASan y UBSan
+aprobaron 107 referencias acumuladas con 108 objetos instrumentados. La
+detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.196.0-dev
+
+La [guía de rangos](../nditer.md) cubre 894 casos de rangos y controles.
+Aprobaron 18 760 comprobaciones. Los resultados originales de NumPy difieren
+en 270 casos con índices. Cada uno usa como referencia el tramo de un recorrido
+completo ejecutado por separado. Pasaron las suites mantenidas, 161 archivos
+congelados y 647 bloques de documentación. ASan y UBSan aprobaron 106 archivos
+acumulados con 108 objetos instrumentados. La detección de fugas estaba
+desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.195.0-dev
+
+La [guía del iterador ndarray](../nditer.md) cubre mapas de ejes y salidas.
+La comparación con NumPy 2.5.5 aprobó 732 casos y 61 455 comprobaciones.
+Pasaron las suites mantenidas y 645 bloques Lua en 200 páginas. ASan y UBSan
+aprobaron con 108 objetos instrumentados y 105 archivos acumulados. La detección
+de fugas estaba desactivada y las dependencias recibieron instrumentación parcial.
+
+## LuaRay 0.194.0-dev
 
 La [guía de iteración con vistas ndarray](../nditer.md) describe las vistas
 sin buffers y la escritura directa. La comparación con NumPy 2.5.5 aprobó

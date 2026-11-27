@@ -1,6 +1,71 @@
 # Validation
 
-## Current source · 0.199.0-dev
+## Current source · 0.206.0-dev
+
+The [ndarray iterator guide](../nditer.md) covers buffered reductions along axes. The NumPy 2.5.5
+comparison passed 822 cases and 45,000 checks. The maintained suites and
+667 Lua documentation blocks passed. ASan and UBSan passed 116 cumulative
+fixtures with 109 objects instrumented. Leak detection was disabled and
+linked dependencies were partially instrumented.
+
+In 14 masked cases, NumPy 2.5.5 wrote a different selection from the
+broadcast mask. LuaRay checked these destinations against an unmasked
+NumPy control with the broadcast mask applied separately. The original
+writeback traces were retained in the reference evidence.
+
+## LuaRay 0.205.0-dev
+
+The [ndarray iterator guide](../nditer.md) covers buffered scalar reductions. The NumPy 2.5.5
+comparison passed 360 cases and 14,556 checks. The maintained suites and
+665 Lua documentation blocks passed. ASan and UBSan passed 115 cumulative
+fixtures with 109 objects instrumented. Leak detection was disabled and
+linked dependencies were partially instrumented.
+
+## LuaRay 0.204.0-dev
+
+The [ndarray iterator guide](../nditer.md) covers full traversal views and logical axis projection. The NumPy 2.5.5
+comparison passed 391 cases and 17,725 checks. The maintained suites and
+663 Lua documentation blocks passed. ASan and UBSan passed 114 cumulative
+fixtures with 109 objects instrumented. Leak detection was disabled and
+linked dependencies were partially instrumented.
+
+## LuaRay 0.203.0-dev
+
+The [ndarray iterator guide](../nditer.md) covers mask-controlled buffered writeback. The NumPy 2.5.5
+comparison passed 447 cases and 11,237 checks. The maintained suites and
+661 Lua documentation blocks passed. ASan and UBSan passed 113 cumulative
+fixtures with 109 objects instrumented. Leak detection was disabled and
+linked dependencies were partially instrumented.
+
+## LuaRay 0.202.0-dev
+
+The [ndarray iterator guide](../nditer.md) covers writable streaming buffers and chunk writeback. The NumPy 2.5.5
+comparison passed 594 cases and 23,950 checks. The maintained suites and
+659 Lua documentation blocks passed. ASan and UBSan passed 112 cumulative
+fixtures with 109 objects instrumented. Leak detection was disabled and
+linked dependencies were partially instrumented.
+
+## LuaRay 0.201.0-dev
+
+The [ndarray iterator guide](../nditer.md) covers contiguous blocks and delayed buffer allocation. The NumPy 2.5.5
+comparison passed 372 cases and 22,059 checks. The maintained suites and
+657 Lua documentation blocks passed. ASan and UBSan passed 111 cumulative
+fixtures with 109 objects instrumented. Leak detection was disabled and
+linked dependencies were partially instrumented.
+
+## LuaRay 0.200.0-dev
+
+The [ndarray iterator guide](../nditer.md) covers read-only streaming buffers and ranged blocks. The NumPy 2.5.5
+comparison passed 725 cases and 55,750 checks. The maintained suites and
+655 Lua documentation blocks passed. ASan and UBSan passed 110 cumulative
+fixtures with 109 objects instrumented. Leak detection was disabled and
+linked dependencies were partially instrumented.
+
+The 24 buffered cases with index tracking compared those indices with an
+independent unbuffered traversal because NumPy 2.5.5 reported stale
+coordinates or invalid flat indices. The data came from its buffered traversal.
+
+## LuaRay 0.199.0-dev
 
 The [ndarray iterator guide](../nditer.md) covers overlapping operands and elementwise alias exceptions. The NumPy 2.5.5
 comparison passed 300 cases and 5,092 checks. The maintained suites and

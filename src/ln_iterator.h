@@ -16,7 +16,8 @@ enum ln_iter_flags {
     LN_ITER_RANGED        = 1 << 6,
     LN_ITER_COPY_IF_OVERLAP = 1 << 7,
     LN_ITER_BUFFERED      = 1 << 8,
-    LN_ITER_GROW_INNER    = 1 << 9
+    LN_ITER_GROW_INNER    = 1 << 9,
+    LN_ITER_DELAY_BUFALLOC = 1 << 10
 };
 
 enum ln_iter_operand_flags {
@@ -28,7 +29,8 @@ enum ln_iter_operand_flags {
     LN_ITER_ALLOCATE      = 1 << 5,
     LN_ITER_COPY          = 1 << 6,
     LN_ITER_UPDATEIFCOPY  = 1 << 7,
-    LN_ITER_OVERLAP_ASSUME_ELEMENTWISE = 1 << 8
+    LN_ITER_OVERLAP_ASSUME_ELEMENTWISE = 1 << 8,
+    LN_ITER_CONTIG       = 1 << 9
 };
 
 typedef struct ln_iterator_request {
@@ -52,6 +54,7 @@ typedef struct ln_iterator {
     ln_array *operands[LN_ITER_MAX_OPERANDS];
     const ln_dtype *dtypes[LN_ITER_MAX_OPERANDS];
     int readonly[LN_ITER_MAX_OPERANDS];
+    int contiguous[LN_ITER_MAX_OPERANDS];
     int writeback[LN_ITER_MAX_OPERANDS];
     int deferred[LN_ITER_MAX_OPERANDS],buffered[LN_ITER_MAX_OPERANDS];
     int buffer_repeated[LN_ITER_MAX_OPERANDS];

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.201.0-dev
+
+Adds contiguous operand blocks and delayed buffer allocation. A reset
+loads the first buffered values, and an iterator can report whether that
+allocation is pending.
+
 ## 0.200.0-dev
 
 Adds read-only buffered iteration with chunked dtype conversion, configurable

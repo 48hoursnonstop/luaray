@@ -97,6 +97,24 @@ Buffered external loops can use `ranged`. A buffered scalar iterator supports
 seeking through `iterindex` and reading its logical indices. For a writable
 operand that needs conversion, use `updateifcopy` with an unbuffered iterator.
 
+Add `contig` to an operand's flags to require a forward stride of one element.
+Buffering packs strided or broadcast values where needed. Add
+`delay_bufalloc` to defer loading the first buffer. Read
+`it.has_delayed_bufalloc` to check whether initialization is pending, then
+call `it:reset()` before reading values or advancing.
+
+```lua
+local delayed <close> = lr.nditer(a:transpose(), {
+  flags = {"buffered", "external_loop", "delay_bufalloc"},
+  op_flags = {"readonly", "contig"},
+  order = "C"
+})
+assert(delayed.has_delayed_bufalloc)
+delayed:reset()
+assert(not delayed.has_delayed_bufalloc)
+assert(delayed:next().flags.c_contiguous)
+```
+
 ## Restrict the traversal range
 
 With `flags = {"ranged"}`, assign `it.iterrange = {first, stop}` to visit a

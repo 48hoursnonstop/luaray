@@ -42,6 +42,7 @@ static int prepare_operand(ln_iterator *iter,int index,const ln_array *operand,
     if(operand && writable && !(operand->flags & LN_ARRAY_WRITEABLE))
         return iterator_error(err,"writable iterator operand requires a writable array");
     iter->readonly[index]=!writable;
+    iter->contiguous[index]=(permissions & LN_ITER_CONTIG)!=0;
     if(operand && !axes && (permissions & LN_ITER_NO_BROADCAST) && operand->nd!=iter->nd)
         return iterator_error(err,"iterator operand may not broadcast");
     for(int axis=0;axis<iter->nd;axis++) {
@@ -413,7 +414,7 @@ static void plan_buffers(ln_iterator *iter)
     }
     for(int i=0;i<iter->count;i++) {
         iter->buffered[i]=iter->deferred[i] || single[i]<=best_dim;
-        iter->buffer_repeated[i]=single[i]>best_dim && iter->inner_stride[i]==0;
+        iter->buffer_repeated[i]=!iter->contiguous[i] && single[i]>best_dim && iter->inner_stride[i]==0;
     }
     iter->buffer_core=core;
     iter->buffer_span=best_span;
@@ -438,6 +439,7 @@ int ln_iterator_initialize(ln_iterator *iter,int count,const ln_array *const *op
         return iterator_error(err,"invalid iterator request");
     char order=request->order;
     unsigned flags=request->flags;
+    if(!(flags & LN_ITER_BUFFERED))flags&=~LN_ITER_DELAY_BUFALLOC;
     unsigned indices=flags & (LN_ITER_C_INDEX|LN_ITER_F_INDEX);
     if(!order || !strchr("CAFK",order))return iterator_error(err,"invalid iterator order");
     if(request->nd< -1 || request->nd>LN_MAXDIMS)
@@ -471,6 +473,16 @@ int ln_iterator_initialize(ln_iterator *iter,int count,const ln_array *const *op
         } else if(prepare_conversion(iter,i,operands[i],permissions[i],axes,dtype,
                                     request->casting,force_copy[i],err)<0)
             return -1;
+    }
+    for(int i=0;i<count;i++)if(iter->contiguous[i]) {
+        int inner=iter->nd?iter->axes[0]:0;
+        ln_iter_wide stride=iter->nd?iter->strides[i][inner]:0;
+        if(iter->reversed[inner])stride=-stride;
+        if(stride!=(ln_iter_wide)iter->dtypes[i]->elsize) {
+            if(!(flags & LN_ITER_BUFFERED))
+                return iterator_error(err,"contiguous iterator operand requires buffering");
+            iter->deferred[i]=1;
+        }
     }
     plan_loops(iter);
     plan_buffers(iter);

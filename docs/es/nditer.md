@@ -100,6 +100,24 @@ buffers permite desplazarse mediante `iterindex` y leer sus índices lógicos.
 Si necesitas convertir un operando escribible, usa `updateifcopy` con un
 iterador sin buffers.
 
+Añade `contig` a los flags de un operando para exigir un stride positivo de un
+elemento. El buffer agrupa los valores con stride irregular o repetidos por
+broadcasting cuando hace falta. Añade `delay_bufalloc` para aplazar la carga
+del primer buffer. Consulta `it.has_delayed_bufalloc` para comprobar si la
+inicialización está pendiente y llama a `it:reset()` antes de leer o avanzar.
+
+```lua
+local delayed <close> = lr.nditer(a:transpose(), {
+  flags = {"buffered", "external_loop", "delay_bufalloc"},
+  op_flags = {"readonly", "contig"},
+  order = "C"
+})
+assert(delayed.has_delayed_bufalloc)
+delayed:reset()
+assert(not delayed.has_delayed_bufalloc)
+assert(delayed:next().flags.c_contiguous)
+```
+
 ## Limitar el rango de recorrido
 
 Con `flags = {"ranged"}`, asigna `it.iterrange = {first, stop}` para recorrer

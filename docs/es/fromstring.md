@@ -3,6 +3,29 @@ docs_examples: true
 ---
 # Leer texto numérico
 
+## Leer una tabla con loadtxt
+
+`lr.loadtxt(source, options)` lee una tabla numérica desde una ruta, un
+archivo abierto, una secuencia de líneas o una función que devuelve líneas.
+El dtype predeterminado es `float64`. Por defecto los espacios separan los
+campos y `#` inicia un comentario. Para archivos delimitados, indica un
+`delimiter` literal de un carácter. `skiprows` omite líneas físicas y
+`max_rows` cuenta filas de datos. `usecols` numera las columnas desde 1 y los
+negativos cuentan desde el final. Usa `ndmin = 2` para conservar las
+dimensiones de filas y columnas.
+
+```lua
+local lr = require("luaray")
+local table_data = lr.loadtxt({
+  "# x,y",
+  "1,2",
+  "3,4"
+}, {delimiter = ",", dtype = "int16", ndmin = 2})
+assert(lr.array_equal(table_data, {{1, 2}, {3, 4}}))
+```
+
+## Leer una cadena con fromstring
+
 Usa `lr.fromstring(texto, {sep = ",", dtype = "float64"})` para leer valores
 delimitados en un array propio unidimensional. El separador es obligatorio.
 El dtype predeterminado es float64.

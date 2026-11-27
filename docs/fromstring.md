@@ -3,6 +3,28 @@ docs_examples: true
 ---
 # Reading numeric text
 
+## Read a table with loadtxt
+
+`lr.loadtxt(source, options)` reads a numeric table from a path, open file,
+sequence of lines, or function that returns successive lines. The default
+dtype is `float64`. Whitespace separates fields by default, and `#` starts a
+comment. Use a literal one-character `delimiter` for a delimited file.
+`skiprows` skips physical lines and `max_rows` counts data rows. `usecols`
+uses one-based column numbers and negative numbers count from the end.
+Set `ndmin = 2` to keep the row and column dimensions.
+
+```lua
+local lr = require("luaray")
+local table_data = lr.loadtxt({
+  "# x,y",
+  "1,2",
+  "3,4"
+}, {delimiter = ",", dtype = "int16", ndmin = 2})
+assert(lr.array_equal(table_data, {{1, 2}, {3, 4}}))
+```
+
+## Parse a string with fromstring
+
 Use `lr.fromstring(text, {sep = ",", dtype = "float64"})` to read delimited
 values into an owned one-dimensional array. The separator is required.
 The default dtype is float64.

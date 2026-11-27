@@ -79,7 +79,8 @@ void ln_iterator_destroy(ln_iterator *iter);
 int ln_iterator_remove_multi_index(ln_iterator *iter,ln_error *err);
 int ln_iterator_remove_axis(ln_iterator *iter,int axis,ln_error *err);
 void ln_iterator_coordinates(const ln_iterator *iter,ln_intp position,ln_intp *coordinates);
-void ln_iterator_rebase(ln_iterator *child,const ln_iterator *parent,ln_intp position);
+void ln_iterator_origins_at(const ln_iterator *iter,ln_intp position,
+                            const ln_intp *origin,ln_intp *result);
 ln_intp ln_iterator_position(const ln_iterator *iter,const ln_intp *coordinates);
 ln_array *ln_iterator_view(const ln_iterator *iter,int operand,
                            const ln_intp *coordinates,ln_error *err);

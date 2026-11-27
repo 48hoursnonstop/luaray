@@ -30,6 +30,6 @@ first:close()
 
 assert(not pcall(lr.nested_iters, input, {{1}, {1}}))
 assert(not pcall(lr.nested_iters, input, {{1}, {3}}))
-assert(not pcall(lr.nested_iters, input, {{1}, {2}}, {flags = {"buffered"}}))
+assert(not pcall(lr.nested_iters, input, {{1}, {2}}, {flags = {"unknown"}}))
 assert(not pcall(lr.nested_iters, lr.zeros({0, 2}), {{1}, {2}}, {flags = {"zerosize_ok"}}))
 print("Nested ndarray iterator regression passed")

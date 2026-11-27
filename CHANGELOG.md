@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.209.0-dev
+
+Adds buffering to the innermost nested iterator, including dtype
+conversion and writeback when an outer iterator moves. A failed
+conversion preserves the linked cursor positions for retry.
+
 ## 0.208.0-dev
 
 Adds readwrite and writeonly operands to nested iterators with direct

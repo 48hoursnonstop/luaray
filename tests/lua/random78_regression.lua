@@ -1,5 +1,5 @@
 local np=require('luaray_core')
-assert(np._version=='0.208.0-dev')
+assert(np._version=='0.209.0-dev')
 local function shape(a, expected)
   assert(type(a)=='userdata' and a.dtype=='float64')
   assert(#a.shape==#expected)

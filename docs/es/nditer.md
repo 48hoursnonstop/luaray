@@ -99,9 +99,9 @@ en la nueva posición. Numera los ejes desde 1 y asigna cada eje a un grupo.
 Los ejes omitidos se quedan en el primer elemento. Un grupo vacío aporta
 una posición.
 
-La iteración anidada admite operandos sin buffers y con un origen accesible.
-Indica `order`, `flags` u `op_flags` como en `lr.nditer`. `external_loop`
-se aplica al iterador más interno.
+La iteración anidada admite operandos con un origen accesible. Indica
+`order`, `flags` u `op_flags` como en `lr.nditer`. `external_loop` y
+`buffered` se aplican al iterador más interno.
 
 ```lua
 local rows, entries = lr.nested_iters(a, {{1}, {2}})
@@ -116,8 +116,8 @@ entries:close()
 assert(table.concat(sums, ",") == "3,7")
 ```
 
-Usa `readwrite` o `writeonly` para un destino anidado. Las vistas escriben
-directamente en el array original. Usa `reduce_ok` con un acumulador
+Usa `readwrite` o `writeonly` para un destino anidado. Las vistas sin buffers
+escriben directamente en el array original. Usa `reduce_ok` con un acumulador
 `readwrite` que se expanda por broadcasting.
 
 ```lua
@@ -133,6 +133,24 @@ end
 rows:close()
 entries:close()
 assert(lr.array_equal(output, {{2, 4}, {6, 8}}))
+```
+
+Usa `op_dtypes`, `casting` y `buffersize` para configurar el buffer interno.
+Al mover un iterador externo, el bloque interno activo se escribe antes
+de leer los datos en la nueva posición.
+
+```lua
+local rows, blocks = lr.nested_iters(a, {{1}, {2}}, {
+  flags = {"buffered", "external_loop"},
+  op_dtypes = {"float64"},
+  buffersize = 2
+})
+for _ in rows do
+  local block = blocks:next()
+  assert(block.dtype == "float64" and block.size == 2)
+end
+rows:close()
+blocks:close()
 ```
 
 ## Iterar con buffers

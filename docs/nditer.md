@@ -98,9 +98,9 @@ position. Use one-based axis numbers and assign each axis to one group.
 Omitted axes stay at their first element. An empty group contributes one
 position.
 
-Nested iteration uses unbuffered operands with an accessible origin. Specify
-`order`, `flags`, or `op_flags` as with `lr.nditer`. `external_loop` applies
-to the innermost iterator.
+Nested iteration uses operands with an accessible origin. Specify `order`,
+`flags`, or `op_flags` as with `lr.nditer`. `external_loop` and `buffered`
+apply to the innermost iterator.
 
 ```lua
 local rows, entries = lr.nested_iters(a, {{1}, {2}})
@@ -115,7 +115,7 @@ entries:close()
 assert(table.concat(sums, ",") == "3,7")
 ```
 
-Use `readwrite` or `writeonly` for a nested destination. The returned views
+Use `readwrite` or `writeonly` for a nested destination. Unbuffered views
 write directly to the original array. Use `reduce_ok` with a broadcast
 `readwrite` accumulator.
 
@@ -132,6 +132,24 @@ end
 rows:close()
 entries:close()
 assert(lr.array_equal(output, {{2, 4}, {6, 8}}))
+```
+
+Use `op_dtypes`, `casting`, and `buffersize` to configure an inner buffer.
+Moving an outer iterator commits the active inner block before reading data
+at the new position.
+
+```lua
+local rows, blocks = lr.nested_iters(a, {{1}, {2}}, {
+  flags = {"buffered", "external_loop"},
+  op_dtypes = {"float64"},
+  buffersize = 2
+})
+for _ in rows do
+  local block = blocks:next()
+  assert(block.dtype == "float64" and block.size == 2)
+end
+rows:close()
+blocks:close()
 ```
 
 ## Iterate with buffers

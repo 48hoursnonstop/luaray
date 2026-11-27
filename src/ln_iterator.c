@@ -605,9 +605,10 @@ ln_intp ln_iterator_position(const ln_iterator *iter,const ln_intp *coordinates)
     return position;
 }
 
-static ln_intp cell_offset(const ln_iterator *iter,int operand,const ln_intp *coordinates)
+static ln_intp cell_offset(const ln_iterator *iter,int operand,
+                           const ln_intp *coordinates,ln_intp origin)
 {
-    ln_iter_wide offset=iter->origin[operand];
+    ln_iter_wide offset=origin;
     for(int axis=0;axis<iter->nd;axis++)
         offset+=(ln_iter_wide)coordinates[axis]*iter->strides[operand][axis];
     return (ln_intp)offset;
@@ -615,14 +616,15 @@ static ln_intp cell_offset(const ln_iterator *iter,int operand,const ln_intp *co
 
 static char *cell_address(const ln_iterator *iter,int operand,const ln_intp *coordinates)
 {
-    return iter->operands[operand]->data+cell_offset(iter,operand,coordinates);
+    return iter->operands[operand]->data+cell_offset(iter,operand,coordinates,iter->origin[operand]);
 }
 
-void ln_iterator_rebase(ln_iterator *child,const ln_iterator *parent,ln_intp position)
+void ln_iterator_origins_at(const ln_iterator *iter,ln_intp position,
+                            const ln_intp *origin,ln_intp *result)
 {
     ln_intp coordinates[LN_MAXDIMS];
-    ln_iterator_coordinates(parent,position,coordinates);
-    for(int i=0;i<parent->count;i++)child->origin[i]=cell_offset(parent,i,coordinates);
+    ln_iterator_coordinates(iter,position,coordinates);
+    for(int i=0;i<iter->count;i++)result[i]=cell_offset(iter,i,coordinates,origin[i]);
 }
 
 static ln_array view_prototype(const ln_iterator *iter,int operand)

@@ -125,7 +125,8 @@ return function(lr)
     if options==nil then options={} end
     if type(options)~='table' then error('nested iterator options must be a table',2) end
     for key in pairs(options) do
-      if key~='order' and key~='flags' and key~='op_flags' then
+      if key~='order' and key~='flags' and key~='op_flags' and key~='op_dtypes' and
+          key~='casting' and key~='buffersize' then
         error('unsupported nested iterator option',2)
       end
     end
@@ -141,7 +142,7 @@ return function(lr)
             error('writable nested operands require ndarrays',2)
           end
           write=true
-        elseif flag~='readonly' and flag~='aligned' and flag~='no_broadcast' then
+        elseif flag~='readonly' and flag~='aligned' and flag~='no_broadcast' and flag~='contig' then
           error('unsupported nested operand flag',2)
         end
       end
@@ -149,13 +150,27 @@ return function(lr)
     local arrays={}
     for i,operand in ipairs(operands) do arrays[i]=lr.asanyarray(operand) end
     local flags=sequence(options.flags==nil and {} or options.flags,'iterator flags')
-    local outer_flags={}
+    local outer_flags,buffered={},false
     for _,flag in ipairs(flags) do
-      if flag=='buffered' then error('nested iteration requires unbuffered operands',2) end
       if write and flag=='copy_if_overlap' then
         error('nested writable operands currently require direct storage',2)
       end
-      if flag~='external_loop' then outer_flags[#outer_flags+1]=flag end
+      if flag=='buffered' then buffered=true end
+      if flag~='external_loop' and flag~='buffered' and flag~='grow_inner' and
+          flag~='delay_bufalloc' then
+        outer_flags[#outer_flags+1]=flag
+      end
+    end
+    local outer_op_flags=op_flags
+    if buffered then
+      outer_op_flags={}
+      for i,mode in ipairs(op_flags) do
+        local outer_mode={}
+        for _,flag in ipairs(mode) do
+          if flag~='aligned' and flag~='contig' then outer_mode[#outer_mode+1]=flag end
+        end
+        outer_op_flags[i]=outer_mode
+      end
     end
     local seen,levels={},{}
     for level,group in ipairs(groups) do
@@ -168,10 +183,14 @@ return function(lr)
         seen[axis]=true
       end
       for i=1,#arrays do maps[i]=mapping end
+      local leaf=level==#groups
       levels[level]=lr.nditer(arrays,{
         order=options.order,
-        flags=level==#groups and flags or outer_flags,
-        op_flags=op_flags,
+        flags=leaf and flags or outer_flags,
+        op_flags=leaf and op_flags or outer_op_flags,
+        op_dtypes=leaf and options.op_dtypes or nil,
+        casting=leaf and options.casting or nil,
+        buffersize=leaf and options.buffersize or nil,
         op_axes=maps
       })
     end

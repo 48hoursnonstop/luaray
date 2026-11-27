@@ -157,13 +157,14 @@ writer:close()
 assert(lr.array_equal(output, {7, 7, 9, 9}))
 ```
 
-### Reduce into one cell
+### Reduce along axes
 
 A buffered iterator with `reduce_ok` can reduce into a single `readwrite`
 cell. Each accumulator block has stride zero, so every position in the
-block refers to the same cell. If the dtype requires conversion, advancing
-commits the accumulator before reading it into the next block. Use an
-unbuffered iterator for reductions into multiple independent cells.
+block refers to the same cell. A writable operand with a singleton
+dimension can also act as an accumulator along that axis. With a
+converted accumulator, the iterator retains the working dtype as it
+visits the same destination across consecutive blocks.
 
 ```lua
 local accumulator = lr.array(0, "int16")
@@ -180,6 +181,22 @@ end
 assert(accumulator:item() == 10)
 ```
 
+Give the accumulator the same rank as the input to select a reduced
+axis explicitly. Here the first dimension is one, so each column
+has its own sum.
+
+```lua
+local columns = lr.zeros({1, 2}, "int64")
+local reduce_columns <close> = lr.nditer({a, columns}, {
+  flags = {"buffered", "reduce_ok"},
+  op_flags = {{"readonly"}, {"readwrite"}}
+})
+for value, sum in reduce_columns do
+  sum:set(sum:item() + value:item())
+end
+assert(lr.array_equal(columns, {{4, 6}}))
+```
+
 ### Mask buffered writes
 
 Mark one operand as `arraymask` and each destination as `writemasked`.
@@ -187,7 +204,7 @@ A materialized destination writes back where the corresponding boolean or
 `uint8` mask is nonzero. Check the mask explicitly when writing a direct
 view. Masking operates at writeback, so each buffered block still exposes
 all of its positions during iteration.
-A single-cell accumulator uses one broadcast mask value.
+A reduction uses a mask that broadcasts along each reduced axis.
 
 ```lua
 local output = lr.array({1, 2, 3, 4}, "int16")

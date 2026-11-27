@@ -61,11 +61,13 @@ static int flush_chunk(lua_iterator *iter,ln_error *err)
                              iter->buffer_stop-iter->buffer_start,err);
 }
 
+enum {SEEK_CHUNK,RESTART_CHUNK,ADVANCE_CHUNK};
+
 static int stage_chunk(lua_iterator *iter,const ln_iterator *plan,ln_intp position,
-                       ln_intp stop,int reset,ln_error *err)
+                       ln_intp stop,int mode,ln_error *err)
 {
     if(!(plan->flags & LN_ITER_BUFFERED))return 0;
-    if(!reset && position>=iter->buffer_start && position<iter->buffer_stop &&
+    if(mode!=RESTART_CHUNK && position>=iter->buffer_start && position<iter->buffer_stop &&
             iter->buffer_stop<=stop)return 0;
     if(flush_chunk(iter,err)<0)return -1;
     if(position>=stop) {
@@ -75,7 +77,8 @@ static int stage_chunk(lua_iterator *iter,const ln_iterator *plan,ln_intp positi
     ln_intp size=ln_iterator_buffer_length(plan,position,stop);
     ln_array *staged[LN_ITER_MAX_OPERANDS]={0};
     for(int i=0;i<plan->count;i++) {
-        staged[i]=ln_iterator_buffer(plan,i,position,size,err);
+        const ln_array *previous=mode==ADVANCE_CHUNK?iter->buffers[i]:NULL;
+        staged[i]=ln_iterator_buffer(plan,i,position,size,previous,iter->buffer_start,err);
         if(!staged[i]) {
             for(int j=0;j<i;j++)ln_array_free(staged[j]);
             return -1;
@@ -88,10 +91,10 @@ static int stage_chunk(lua_iterator *iter,const ln_iterator *plan,ln_intp positi
     return 0;
 }
 
-static void load_chunk(lua_State *L,lua_iterator *iter,ln_intp position,ln_intp stop,int reset)
+static void load_chunk(lua_State *L,lua_iterator *iter,ln_intp position,ln_intp stop,int mode)
 {
     ln_error err={0};
-    if(stage_chunk(iter,&iter->plan,position,stop,reset,&err)<0)ln_lua_fail(L,&err);
+    if(stage_chunk(iter,&iter->plan,position,stop,mode,&err)<0)ln_lua_fail(L,&err);
 }
 
 static int close_iterator_with_status(lua_State *L,int report)
@@ -116,7 +119,7 @@ static int collect_iterator(lua_State *L) {return close_iterator_with_status(L,0
 
 static void reset(lua_State *L,lua_iterator *iter)
 {
-    load_chunk(L,iter,iter->range_start,iter->range_stop,1);
+    load_chunk(L,iter,iter->range_start,iter->range_stop,RESTART_CHUNK);
     iter->plan.flags&=~LN_ITER_DELAY_BUFALLOC;
     iter->position=iter->range_start;
     iter->started=0;
@@ -134,7 +137,7 @@ static int remove_multi_index(lua_State *L)
     ln_iterator plan=iter->plan;
     ln_error err={0};
     if(ln_iterator_remove_multi_index(&plan,&err)<0)return ln_lua_fail(L,&err);
-    if(stage_chunk(iter,&plan,iter->range_start,iter->range_stop,1,&err)<0)
+    if(stage_chunk(iter,&plan,iter->range_start,iter->range_stop,RESTART_CHUNK,&err)<0)
         return ln_lua_fail(L,&err);
     plan.flags&=~LN_ITER_DELAY_BUFALLOC;
     iter->plan=plan;
@@ -176,9 +179,12 @@ static void advance(lua_State *L,lua_iterator *iter)
     ln_intp step=(iter->plan.flags & LN_ITER_EXTERNAL_LOOP) && iter->plan.loop_nd?
         iter->plan.loop_shape[0]:1;
     if((iter->plan.flags & (LN_ITER_BUFFERED|LN_ITER_EXTERNAL_LOOP))==
-            (LN_ITER_BUFFERED|LN_ITER_EXTERNAL_LOOP))step=iter->buffer_stop-iter->position;
+            (LN_ITER_BUFFERED|LN_ITER_EXTERNAL_LOOP)) {
+        const ln_array *chunk=iter->buffers[0];
+        step=chunk->dimensions[chunk->nd-1];
+    }
     ln_intp next=iter->position+step;
-    load_chunk(L,iter,next,iter->range_stop,0);
+    load_chunk(L,iter,next,iter->range_stop,ADVANCE_CHUNK);
     iter->position=next;
 }
 
@@ -198,12 +204,16 @@ static void push_view(lua_State *L,lua_iterator *iter,int operand,
     require_buffer(L,iter);
     if(iter->plan.flags & LN_ITER_BUFFERED) {
         const ln_array *chunk=iter->buffers[operand];
-        if(iter->plan.flags & LN_ITER_EXTERNAL_LOOP)
-            view=ln_array_view(chunk,1,chunk->dimensions,chunk->strides,chunk->data,&err);
-        else {
-            ln_intp offset=iter->position-iter->buffer_start;
-            view=ln_array_view(chunk,0,NULL,NULL,chunk->data+offset*chunk->strides[0],&err);
+        int inner=chunk->nd-1;
+        ln_intp position=iter->position-iter->buffer_start,length=chunk->dimensions[inner];
+        char *data=chunk->data;
+        if(inner) {
+            data+=(position/length)*chunk->strides[0];
+            position%=length;
         }
+        if(iter->plan.flags & LN_ITER_EXTERNAL_LOOP)
+            view=ln_array_view(chunk,1,&length,&chunk->strides[inner],data,&err);
+        else view=ln_array_view(chunk,0,NULL,NULL,data+position*chunk->strides[inner],&err);
     } else view=ln_iterator_view(&iter->plan,operand,coordinates,&err);
     if(!view)ln_lua_fail(L,&err);
     if(iter->plan.buffered[operand] && !iter->plan.readonly[operand])
@@ -263,7 +273,9 @@ static int copy_iterator(lua_State *L)
             if(!copy->buffers[i] ||
                     ln_array_copyto(copy->buffers[i],buffer,NULL,1,LN_NO_CASTING,&err)<0)
                 return ln_lua_fail(L,&err);
-            copy->buffers[i]->strides[0]=buffer->strides[0];
+            for(int d=0;d<buffer->nd;d++)if(!buffer->strides[d])
+                copy->buffers[i]->strides[d]=0;
+            ln_update_contiguous_flags(copy->buffers[i]);
         } else {
             copy->buffers[i]=snapshot(buffer,&err);
             if(!copy->buffers[i])return ln_lua_fail(L,&err);
@@ -431,7 +443,7 @@ static int iterator_set(lua_State *L)
         if(lua_rawlen(L,3)!=2)return luaL_error(L,"iterator range requires two endpoints");
         ln_intp first=range_boundary(L,1,plan->size),stop=range_boundary(L,2,plan->size);
         if(first>stop)return luaL_error(L,"iterator range begins after its end");
-        load_chunk(L,iter,first,stop,1);
+        load_chunk(L,iter,first,stop,RESTART_CHUNK);
         iter->plan.flags&=~LN_ITER_DELAY_BUFALLOC;
         iter->range_start=first;
         iter->range_stop=stop;
@@ -470,7 +482,7 @@ static int iterator_set(lua_State *L)
     }
     if(position<iter->range_start || position>=iter->range_stop)
         return luaL_error(L,"index is outside the iterator range");
-    load_chunk(L,iter,position,iter->range_stop,0);
+    load_chunk(L,iter,position,iter->range_stop,SEEK_CHUNK);
     iter->position=position;
     iter->started=0;
     return 0;
@@ -616,7 +628,7 @@ int ln_lua_iterator(lua_State *L)
     }
     iter->range_stop=iter->plan.size;
     if(!(iter->plan.flags & LN_ITER_DELAY_BUFALLOC))
-        load_chunk(L,iter,0,iter->range_stop,1);
+        load_chunk(L,iter,0,iter->range_stop,RESTART_CHUNK);
     if(ln_lua_iterator_outputs(L,-1,1,&iter->plan,&err)<0)return ln_lua_fail(L,&err);
     iter->active=1;
     return 1;

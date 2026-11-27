@@ -159,13 +159,14 @@ writer:close()
 assert(lr.array_equal(output, {7, 7, 9, 9}))
 ```
 
-### Reducir en una sola celda
+### Reducir a lo largo de ejes
 
 Un iterador con buffers y `reduce_ok` puede reducir en una sola celda
 `readwrite`. Cada bloque del acumulador tiene stride cero y todas sus
-posiciones apuntan a esa celda. Si el dtype requiere conversión, al avanzar
-se escribe el valor del acumulador antes de cargar el siguiente bloque.
-Usa un iterador sin buffers para reducir en varias celdas independientes.
+posiciones apuntan a esa celda. Un operando escribible con una dimensión
+de longitud uno también puede acumular a lo largo de ese eje. Si el
+acumulador requiere conversión, el iterador conserva el dtype de trabajo
+al visitar el mismo destino en bloques consecutivos.
 
 ```lua
 local accumulator = lr.array(0, "int16")
@@ -182,6 +183,22 @@ end
 assert(accumulator:item() == 10)
 ```
 
+Usa el mismo número de dimensiones en el acumulador y en la entrada
+para seleccionar el eje explícitamente. Aquí la primera dimensión mide
+uno, así que cada columna tiene su propia suma.
+
+```lua
+local columns = lr.zeros({1, 2}, "int64")
+local reduce_columns <close> = lr.nditer({a, columns}, {
+  flags = {"buffered", "reduce_ok"},
+  op_flags = {{"readonly"}, {"readwrite"}}
+})
+for value, sum in reduce_columns do
+  sum:set(sum:item() + value:item())
+end
+assert(lr.array_equal(columns, {{4, 6}}))
+```
+
 ### Aplicar una máscara a la escritura
 
 Marca un operando con `arraymask` y los destinos con `writemasked`. Un destino
@@ -189,7 +206,7 @@ materializado escribe donde la máscara booleana o `uint8` correspondiente
 es distinta de cero. Consulta la máscara explícitamente al escribir mediante
 una vista directa. La máscara se aplica al escribir, así que cada bloque
 expone todas sus posiciones durante el recorrido.
-Un acumulador de una sola celda usa un valor de máscara por broadcasting.
+La máscara de una reducción usa broadcasting a lo largo de cada eje reducido.
 
 ```lua
 local output = lr.array({1, 2, 3, 4}, "int16")

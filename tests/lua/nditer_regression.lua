@@ -49,7 +49,7 @@ fails(function() lr.nditer({x, y}, {op_flags = {{"readonly"}, {"readwrite"}}}) e
 fails(function() lr.nditer({x, y}, {op_flags = {{"readonly"}, {"readonly", "no_broadcast"}}}) end)
 fails(function() lr.nditer(x, {flags = {"external_loop", "multi_index"}}) end)
 fails(function()
-    lr.nditer({x, y}, {flags = {"buffered", "reduce_ok"},
+    lr.nditer({x, y}, {flags = {"buffered"},
         op_flags = {{"readonly"}, {"readwrite"}}})
 end)
 fails(function() lr.nditer(x, {order = "K\0"}) end)

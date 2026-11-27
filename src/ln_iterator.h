@@ -47,7 +47,7 @@ typedef struct ln_iterator_request {
 } ln_iterator_request;
 
 typedef struct ln_iterator {
-    int count,nd,loop_nd,mask_operand;
+    int count,nd,loop_nd,mask_operand,buffer_grouped;
     unsigned flags;
     ln_intp size,buffer_size,buffer_capacity,buffer_core,buffer_span;
     ln_intp shape[LN_MAXDIMS],loop_shape[LN_MAXDIMS];
@@ -58,12 +58,14 @@ typedef struct ln_iterator {
     int readonly[LN_ITER_MAX_OPERANDS],writeonly[LN_ITER_MAX_OPERANDS];
     int contiguous[LN_ITER_MAX_OPERANDS];
     int writemasked[LN_ITER_MAX_OPERANDS];
-    int scalar_reduction[LN_ITER_MAX_OPERANDS];
+    int reduction[LN_ITER_MAX_OPERANDS];
     int writeback[LN_ITER_MAX_OPERANDS];
     int deferred[LN_ITER_MAX_OPERANDS],buffered[LN_ITER_MAX_OPERANDS];
     int buffer_repeated[LN_ITER_MAX_OPERANDS];
+    int buffer_repeat_axis[LN_ITER_MAX_OPERANDS];
     ln_intp strides[LN_ITER_MAX_OPERANDS][LN_MAXDIMS];
     ln_intp inner_stride[LN_ITER_MAX_OPERANDS];
+    ln_intp outer_stride[LN_ITER_MAX_OPERANDS];
 } ln_iterator;
 
 /* Initialize zeroed storage and retain an independent header for each operand.
@@ -81,7 +83,8 @@ ln_array *ln_iterator_view(const ln_iterator *iter,int operand,
 ln_array *ln_iterator_full_view(const ln_iterator *iter,int operand,ln_error *err);
 ln_intp ln_iterator_buffer_length(const ln_iterator *iter,ln_intp position,ln_intp stop);
 ln_array *ln_iterator_buffer(const ln_iterator *iter,int operand,
-                             ln_intp position,ln_intp length,ln_error *err);
+                             ln_intp position,ln_intp length,const ln_array *previous,
+                             ln_intp previous_position,ln_error *err);
 int ln_iterator_flush(const ln_iterator *iter,ln_array *const *buffers,
                       const ln_array *mask,ln_intp position,ln_intp length,ln_error *err);
 

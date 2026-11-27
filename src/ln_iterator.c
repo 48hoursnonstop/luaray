@@ -55,13 +55,10 @@ static int prepare_operand(ln_iterator *iter,int index,const ln_array *operand,
     iter->writeonly[index]=access==LN_ITER_WRITEONLY;
     if(operand && !axes && (permissions & LN_ITER_NO_BROADCAST) && operand->nd!=iter->nd)
         return iterator_error(err,"iterator operand may not broadcast");
-    int repeated=0,distinct=0;
+    int repeated=0;
     for(int axis=0;axis<iter->nd;axis++) {
         int local_axis=axes?axes[axis]:operand?axis+operand->nd-iter->nd:axis;
-        if(!operand && local_axis>=0) {
-            distinct|=iter->shape[axis]>1;
-            continue;
-        }
+        if(!operand && local_axis>=0)continue;
         ln_intp length=local_axis<0?1:operand->dimensions[local_axis];
         if(length!=iter->shape[axis]) {
             if((permissions & LN_ITER_NO_BROADCAST) && (!axes || local_axis>=0))
@@ -70,16 +67,12 @@ static int prepare_operand(ln_iterator *iter,int index,const ln_array *operand,
                 return iterator_error(err,"broadcast writable operands require readwrite and reduce_ok");
         }
         if(length!=1)iter->strides[index][axis]=operand->strides[local_axis];
-        if(iter->shape[axis]>1) {
-            repeated|=iter->strides[index][axis]==0;
-            distinct|=iter->strides[index][axis]!=0;
-        }
+        repeated|=iter->shape[axis]>1 && !iter->strides[index][axis];
     }
     if(writable && (iter->flags & LN_ITER_BUFFERED) && repeated) {
-        if(distinct)return iterator_error(err,"buffered reductions require a single accumulator cell");
         if(access!=LN_ITER_READWRITE || !(iter->flags & LN_ITER_REDUCE_OK))
             return iterator_error(err,"buffered reductions require readwrite and reduce_ok");
-        iter->scalar_reduction[index]=1;
+        iter->reduction[index]=1;
     }
     if(!operand)return 0;
     ln_array *view=ln_array_view(operand,operand->nd,operand->dimensions,operand->strides,operand->data,err);
@@ -353,6 +346,12 @@ static int can_coalesce(ln_iter_wide a,ln_intp n,ln_iter_wide b,ln_intp m)
     return (n==1 && a==0) || (m==1 && b==0) || a*n==b;
 }
 
+static ln_iter_wide ordered_stride(const ln_iterator *iter,int operand,int axis)
+{
+    ln_iter_wide stride=iter->strides[operand][axis];
+    return iter->reversed[axis]?-stride:stride;
+}
+
 static void plan_loops(ln_iterator *iter)
 {
     iter->loop_nd=0;
@@ -375,10 +374,7 @@ static void plan_loops(ln_iterator *iter)
         int axis=iter->axes[step];
         ln_intp length=iter->shape[axis];
         ln_iter_wide strides[LN_ITER_MAX_OPERANDS+1];
-        for(int i=0;i<iter->count;i++) {
-            ln_iter_wide stride=iter->strides[i][axis];
-            strides[i]=iter->reversed[axis]?-stride:stride;
-        }
+        for(int i=0;i<iter->count;i++)strides[i]=ordered_stride(iter,i,axis);
         int stride_count=iter->count+(index!=0);
         if(index)strides[iter->count]=flat_strides[axis];
         int merge=iter->loop_nd>0 && !(iter->flags & LN_ITER_MULTI_INDEX) &&
@@ -404,6 +400,8 @@ static void plan_loops(ln_iterator *iter)
     }
 }
 
+enum {REPEAT_NO,REPEAT_ROWS,REPEAT_COLUMNS};
+
 /* Prefer a larger chunk when its useful elements grow at least as quickly
  * as the number of transfers. This follows NumPy's buffering cost model. */
 static void plan_buffers(ln_iterator *iter)
@@ -411,7 +409,8 @@ static void plan_buffers(ln_iterator *iter)
     if(!(iter->flags & LN_ITER_BUFFERED) || !iter->size)return;
     ln_intp span=iter->loop_nd?iter->loop_shape[0]:1;
     ln_intp best_span=span,core=1;
-    int best_dim=0,cost=1,single[LN_ITER_MAX_OPERANDS];
+    int best_dim=0,cost=1,reduce_dim=0,single[LN_ITER_MAX_OPERANDS];
+    int reduce_at[LN_ITER_MAX_OPERANDS]={0};
     int grow=!!(iter->flags & LN_ITER_GROW_INNER);
     for(int i=0;i<iter->count;i++) {
         single[i]=1;
@@ -419,13 +418,22 @@ static void plan_buffers(ln_iterator *iter)
     }
     int best_cost=cost;
     for(int dim=1;dim<iter->loop_nd;dim++) {
+        if(reduce_dim)break;
         if(span>=iter->buffer_size && (cost>1 || !grow))break;
         int axis=iter->loop_axis[dim];
-        for(int i=0;i<iter->count;i++)if(single[i]==dim) {
-            ln_iter_wide stride=iter->strides[i][axis];
-            if(iter->reversed[axis])stride=-stride;
-            if((ln_iter_wide)iter->inner_stride[i]*span==stride)single[i]++;
-            else cost+=!iter->deferred[i];
+        for(int i=0;i<iter->count;i++) {
+            ln_iter_wide stride=ordered_stride(iter,i,axis);
+            if(single[i]==dim) {
+                if((ln_iter_wide)iter->inner_stride[i]*span==stride) {
+                    single[i]++;
+                    continue;
+                }
+                cost+=!iter->deferred[i];
+            }
+            if(iter->reduction[i] && (!stride || !iter->strides[i][iter->loop_axis[dim-1]])) {
+                reduce_at[i]=dim;
+                reduce_dim=dim;
+            }
         }
         ln_intp inner=span;
         span*=iter->loop_shape[dim];
@@ -438,10 +446,18 @@ static void plan_buffers(ln_iterator *iter)
             core=inner;
         }
     }
+    iter->buffer_grouped=reduce_dim && best_dim==reduce_dim;
     for(int i=0;i<iter->count;i++) {
-        iter->buffered[i]=iter->deferred[i] || single[i]<=best_dim;
         int allow_zero=!iter->contiguous[i] || !iter->readonly[i];
-        iter->buffer_repeated[i]=allow_zero && single[i]>best_dim && iter->inner_stride[i]==0;
+        ln_intp outer=iter->buffer_grouped?
+            (ln_intp)ordered_stride(iter,i,iter->loop_axis[best_dim]):0;
+        int reduced=iter->buffer_grouped &&
+            (reduce_at[i]==best_dim || (!iter->deferred[i] && single[i]==best_dim) ||
+             (!outer && allow_zero && single[i]<=best_dim));
+        iter->outer_stride[i]=outer;
+        iter->buffered[i]=iter->deferred[i] || single[i]+reduced<=best_dim;
+        iter->buffer_repeated[i]=allow_zero && single[i]+reduced>best_dim && !iter->inner_stride[i];
+        iter->buffer_repeat_axis[i]=reduced?(outer?REPEAT_COLUMNS:REPEAT_ROWS):REPEAT_NO;
     }
     iter->buffer_core=core;
     iter->buffer_span=best_span;
@@ -460,9 +476,9 @@ static int validate_buffer_mask(const ln_iterator *iter,ln_error *err)
                 ((source->type_num!=LN_BOOL && source->type_num!=LN_UBYTE) ||
                  (effective->type_num!=LN_BOOL && effective->type_num!=LN_UBYTE)))
             return iterator_error(err,"masked buffer writes require a bool or uint8 mask");
-        if(iter->scalar_reduction[i])for(int d=0;d<iter->nd;d++)
-            if(iter->shape[d]>1 && iter->strides[mask][d])
-                return iterator_error(err,"a scalar accumulator requires one mask value");
+        if(iter->reduction[i])for(int d=0;d<iter->nd;d++)
+            if(iter->shape[d]>1 && !iter->strides[i][d] && iter->strides[mask][d])
+                return iterator_error(err,"the mask must broadcast along reduced axes");
     }
     return 0;
 }
@@ -630,8 +646,7 @@ ln_array *ln_iterator_full_view(const ln_iterator *iter,int operand,ln_error *er
     for(int d=0;d<iter->loop_nd;d++) {
         int axis=iter->loop_axis[d],out=iter->loop_nd-1-d;
         shape[out]=iter->loop_shape[d];
-        ln_iter_wide stride=iter->strides[operand][axis];
-        strides[out]=(ln_intp)(iter->reversed[axis]?-stride:stride);
+        strides[out]=(ln_intp)ordered_stride(iter,operand,axis);
     }
     ln_array base=view_prototype(iter,operand);
     return ln_array_view(&base,iter->loop_nd,shape,strides,cell_address(iter,operand,coordinates),err);
@@ -643,6 +658,7 @@ ln_intp ln_iterator_buffer_length(const ln_iterator *iter,ln_intp position,ln_in
     ln_intp length=offset?iter->buffer_core-offset:iter->buffer_span-position%iter->buffer_span;
     if(length>stop-position)length=stop-position;
     if(length>iter->buffer_capacity)length=iter->buffer_capacity;
+    if(iter->buffer_grouped && length>iter->buffer_core)length-=length%iter->buffer_core;
     return length;
 }
 
@@ -682,21 +698,84 @@ static int transfer_chunk(const ln_iterator *iter,int operand,ln_intp position,
     return 0;
 }
 
-ln_array *ln_iterator_buffer(const ln_iterator *iter,int operand,
-                             ln_intp position,ln_intp length,ln_error *err)
+static int transfer_columns(const ln_iterator *iter,int operand,ln_intp position,
+                            ln_intp rows,ln_intp columns,ln_array *packed,int writing,
+                            const ln_array *mask,ln_error *err)
 {
+    ln_array cell=*packed,selection;
+    if(mask)selection=*mask;
+    for(ln_intp row=0;row<rows;row++) {
+        cell.data=packed->data+row*(ln_intp)packed->descr->elsize;
+        if(mask)selection.data=mask->data+row*mask->strides[0];
+        if(transfer_chunk(iter,operand,position+row*columns,1,&cell,writing,
+                          mask?&selection:NULL,err)<0)return -1;
+    }
+    return 0;
+}
+
+static int carry_accumulator(const ln_iterator *iter,int operand,ln_intp position,
+                             const ln_array *previous,ln_intp previous_position,
+                             ln_array *packed,ln_error *err)
+{
+    if(!previous || !iter->buffer_grouped || !iter->reduction[operand])return 0;
+    int repeat_axis=iter->buffer_grouped?iter->buffer_repeat_axis[operand]:REPEAT_NO;
+    int repeated_rows=repeat_axis==REPEAT_ROWS;
+    ln_intp size=ln_array_size(previous);
+    if(position%iter->buffer_core || previous_position%iter->buffer_core ||
+            (size!=iter->buffer_capacity && (!repeated_rows || size<iter->buffer_core)))
+        return 0;
+    if(repeat_axis==REPEAT_NO && !iter->buffer_repeated[operand] &&
+            position%iter->buffer_span!=previous_position%iter->buffer_span)
+        return 0;
+    ln_intp coordinates[LN_MAXDIMS];
+    ln_iterator_coordinates(iter,previous_position,coordinates);
+    char *address=cell_address(iter,operand,coordinates);
+    ln_iterator_coordinates(iter,position,coordinates);
+    if(address!=cell_address(iter,operand,coordinates))return 0;
+
+    ln_array cells=*previous;
+    int axis=repeat_axis==REPEAT_COLUMNS?0:previous->nd-1;
+    ln_intp available=previous->nd==2 && repeat_axis==REPEAT_NO?size:previous->dimensions[axis];
+    if(previous->strides[axis] && packed->dimensions[0]>available)return 0;
+    cells.nd=1;
+    cells.dimensions[0]=packed->dimensions[0];
+    cells.strides[0]=previous->strides[axis];
+    /* Retain the effective dtype between chunks while keeping old Lua views
+     * independent from the cells exposed by the new chunk. */
+    return ln_array_copyto(packed,&cells,NULL,1,LN_NO_CASTING,err)<0?-1:1;
+}
+
+ln_array *ln_iterator_buffer(const ln_iterator *iter,int operand,
+                             ln_intp position,ln_intp length,const ln_array *previous,
+                             ln_intp previous_position,ln_error *err)
+{
+    int group=iter->buffer_grouped && length>iter->buffer_core;
+    ln_intp columns=group?iter->buffer_core:length,rows=length/columns;
+    ln_intp shape[]={rows,columns};
+    ln_intp strides[]={iter->outer_stride[operand],iter->inner_stride[operand]};
     if(!iter->buffered[operand]) {
         ln_intp coordinates[LN_MAXDIMS];
         ln_iterator_coordinates(iter,position,coordinates);
         ln_array base=view_prototype(iter,operand);
-        return ln_array_view(&base,1,&length,&iter->inner_stride[operand],
+        return ln_array_view(&base,group?2:1,group?shape:shape+1,group?strides:strides+1,
                              cell_address(iter,operand,coordinates),err);
     }
     const ln_dtype *target=iter->dtypes[operand];
-    ln_intp count=iter->buffer_repeated[operand]?1:length;
+    int repeated=iter->buffer_repeated[operand];
+    int repeat_axis=group?iter->buffer_repeat_axis[operand]:REPEAT_NO;
+    ln_intp count=repeat_axis==REPEAT_COLUMNS?rows:repeated?1:
+        repeat_axis==REPEAT_ROWS?columns:length;
     ln_array *buffer=ln_array_new(1,&count,target,0,iter->writeonly[operand],err);
     if(!buffer)return NULL;
-    if(!iter->writeonly[operand] && transfer_chunk(iter,operand,position,count,buffer,0,NULL,err)<0) {
+    int status=0;
+    if(!iter->writeonly[operand]) {
+        status=carry_accumulator(iter,operand,position,previous,previous_position,buffer,err);
+        if(status==0 && repeat_axis==REPEAT_COLUMNS)
+            status=transfer_columns(iter,operand,position,rows,columns,buffer,0,NULL,err);
+        else if(status==0)
+            status=transfer_chunk(iter,operand,position,count,buffer,0,NULL,err);
+    }
+    if(status<0) {
         ln_array_free(buffer);
         return NULL;
     }
@@ -704,13 +783,30 @@ ln_array *ln_iterator_buffer(const ln_iterator *iter,int operand,
         buffer->flags&=~LN_ARRAY_WRITEABLE;
         buffer->flags|=LN_ARRAY_READONLY_VIEW;
     }
-    if(iter->buffer_repeated[operand]) {
-        ln_intp zero=0;
-        ln_array *view=ln_array_view(buffer,1,&length,&zero,buffer->data,err);
+    if(group || repeated) {
+        ln_intp width=(ln_intp)target->elsize;
+        strides[1]=repeated || repeat_axis==REPEAT_COLUMNS?0:width;
+        strides[0]=repeat_axis==REPEAT_COLUMNS?width:
+            repeat_axis==REPEAT_ROWS || repeated?0:columns*width;
+        ln_array *view=ln_array_view(buffer,group?2:1,group?shape:shape+1,
+                                     group?strides:strides+1,buffer->data,err);
         ln_array_free(buffer);
         return view;
     }
     return buffer;
+}
+
+static void select_cells(ln_array *view,int repeat_axis,int scalar)
+{
+    if(scalar) {
+        view->nd=1;
+        view->dimensions[0]=1;
+    } else if(repeat_axis!=REPEAT_NO) {
+        int axis=repeat_axis==REPEAT_ROWS?1:0;
+        view->nd=1;
+        view->dimensions[0]=view->dimensions[axis];
+        view->strides[0]=view->strides[axis];
+    }
 }
 
 int ln_iterator_flush(const ln_iterator *iter,ln_array *const *buffers,
@@ -732,19 +828,21 @@ int ln_iterator_flush(const ln_iterator *iter,ln_array *const *buffers,
     for(int i=0;i<iter->count;i++)if(buffers[i]) {
         const ln_dtype *dtype=iter->operands[i]->descr;
         ln_array *chunk=buffers[i];
-        if(chunk->descr==dtype) {
+        int repeat_axis=chunk->nd==2?iter->buffer_repeat_axis[i]:REPEAT_NO;
+        int scalar=iter->reduction[i] && iter->buffer_repeated[i] &&
+            repeat_axis!=REPEAT_COLUMNS;
+        if(chunk->descr==dtype && (scalar || (chunk->flags & LN_ARRAY_C_CONTIGUOUS))) {
             updates[i]=chunk;
             continue;
         }
-        ln_intp count=iter->scalar_reduction[i]?1:length;
         ln_array values=*chunk;
-        values.dimensions[0]=count;
-        converted[i]=ln_array_new(1,&count,dtype,0,0,err);
+        select_cells(&values,repeat_axis,scalar);
+        converted[i]=ln_array_new(values.nd,values.dimensions,dtype,0,0,err);
         const ln_array *where=iter->writemasked[i]?mask_snapshot:NULL;
         ln_array selected;
-        if(where && count!=length) {
+        if(where) {
             selected=*where;
-            selected.dimensions[0]=count;
+            select_cells(&selected,repeat_axis,scalar);
             where=&selected;
         }
         if(!converted[i] || ln_array_copyto(converted[i],&values,where,1,LN_UNSAFE_CASTING,err)<0) {
@@ -753,9 +851,28 @@ int ln_iterator_flush(const ln_iterator *iter,ln_array *const *buffers,
         }
         updates[i]=converted[i];
     }
-    for(int i=0;result==0 && i<iter->count;i++)if(updates[i])
-        result=transfer_chunk(iter,i,position,iter->scalar_reduction[i]?1:length,updates[i],1,
-                              iter->writemasked[i]?mask_snapshot:NULL,err);
+    for(int i=0;result==0 && i<iter->count;i++)if(updates[i]) {
+        const ln_array *chunk=buffers[i];
+        int repeat_axis=chunk->nd==2?iter->buffer_repeat_axis[i]:REPEAT_NO;
+        int scalar=iter->reduction[i] && iter->buffer_repeated[i] &&
+            repeat_axis!=REPEAT_COLUMNS;
+        ln_array *packed=updates[i];
+        const ln_array *where=NULL;
+        ln_array selected;
+        if(iter->writemasked[i] && mask_snapshot) {
+            selected=*mask_snapshot;
+            select_cells(&selected,repeat_axis,scalar);
+            if(selected.nd==2)selected.strides[0]=selected.strides[1];
+            where=&selected;
+        }
+        if(repeat_axis==REPEAT_COLUMNS)
+            result=transfer_columns(iter,i,position,chunk->dimensions[0],chunk->dimensions[1],
+                                    packed,1,where,err);
+        else {
+            ln_intp count=scalar?1:repeat_axis==REPEAT_ROWS?chunk->dimensions[1]:length;
+            result=transfer_chunk(iter,i,position,count,packed,1,where,err);
+        }
+    }
     for(int i=0;i<iter->count;i++)ln_array_free(converted[i]);
     ln_array_free(mask_snapshot);
     return result;

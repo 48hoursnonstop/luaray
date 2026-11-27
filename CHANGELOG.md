@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.206.0-dev
+
+Adds buffered reductions along axes, groups compatible accumulator blocks,
+and retains their working dtype across consecutive blocks. Masked
+reductions select each accumulator using its broadcast mask value.
+
 ## 0.205.0-dev
 
 Adds buffered reductions into one writable cell, with zero-stride views,

@@ -103,7 +103,9 @@ enum {
     LN_ARRAY_OWNDATA      = 0x0004,
     LN_ARRAY_ALIGNED      = 0x0100,
     LN_ARRAY_WRITEABLE    = 0x0400,
+    LN_ARRAY_WRITEBACKIFCOPY = 0x2000,
     LN_ARRAY_READONLY_VIEW = 0x10000, /* internal write lock, inherited by views */
+    LN_ARRAY_WRITEBACK_LOCKED = 0x20000, /* internal lock on the original array */
     LN_ARRAY_DEFAULT      = LN_ARRAY_C_CONTIGUOUS | LN_ARRAY_OWNDATA |
                             LN_ARRAY_ALIGNED | LN_ARRAY_WRITEABLE
 };

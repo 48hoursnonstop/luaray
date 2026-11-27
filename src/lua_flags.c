@@ -67,7 +67,7 @@ static int get(lua_State *L)
       case 0:value=c;break;case 1:value=f;break;
       case 2:value=!!(flags&LN_ARRAY_OWNDATA);break;
       case 3:value=aligned;break;case 4:value=write;break;
-      case 5:value=0;break;case 6:value=f&&!c;break;case 7:value=f||c;break;
+      case 5:value=!!(flags&LN_ARRAY_WRITEBACKIFCOPY);break;case 6:value=f&&!c;break;case 7:value=f||c;break;
       case 8:value=aligned&&write;break;case 9:value=aligned&&write&&c;break;
       /* Preserve the source's observed any-bit FARRAY predicate. */
       case 10:value=(aligned||write||f)&&!c;break;
@@ -105,7 +105,8 @@ int ln_lua_array_flags(lua_State *L)
         lua_pushcfunction(L,equal);lua_setfield(L,-2,"__eq");
         lua_pushcfunction(L,describe);lua_setfield(L,-2,"__tostring");
     }
-    lua_pop(L,1);lua_flags *flags=lua_newuserdatauv(L,sizeof(*flags),1);flags->snapshot=a->flags&~LN_ARRAY_READONLY_VIEW;
+    lua_pop(L,1);lua_flags *flags=lua_newuserdatauv(L,sizeof(*flags),1);
+    flags->snapshot=a->flags&~(LN_ARRAY_READONLY_VIEW|LN_ARRAY_WRITEBACK_LOCKED);
     lua_pushvalue(L,1);lua_setiuservalue(L,-2,1);luaL_setmetatable(L,FLAGS_MT);return 1;
 }
 int ln_lua_isfortran(lua_State *L)

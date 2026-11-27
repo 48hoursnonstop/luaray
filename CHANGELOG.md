@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.198.0-dev
+
+Adds `updateifcopy` for writable iterator conversions. Originals are locked
+during traversal and written back on close. Iterator copies share one
+writeback, and a failed conversion leaves the original arrays intact.
+
 ## 0.197.0-dev
 
 Adds read-only `nditer` conversion through native dtype transfers, aligned

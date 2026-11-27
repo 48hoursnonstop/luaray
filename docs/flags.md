@@ -29,7 +29,7 @@ The flags object exposes `c_contiguous`/`contiguous`, `f_contiguous`/`fortran`,
 and short aliases such as `flags["C"]`, `flags["W"]` and `flags["A"]` are accepted.
 Lua attributes and string indexing share one namespace. Unknown keys raise.
 Composite predicates follow the pinned source, including its FARRAY predicate.
-`writebackifcopy` is false: this engine does not expose that ownership protocol.
+`writebackifcopy` is true for a pending [iterator temporary](nditer.md).
 
 ## Lock a root and its views
 
@@ -91,9 +91,8 @@ The flags object retains its array through garbage collection. Equality compares
 snapshot bits. The Lua text representation is descriptive rather than Python's
 multiline representation.
 
-Other flags are read-only. `uic`/WRITEBACKIFCOPY mutation is explicitly unsupported;
-its Python base-detachment/writeback protocol is not approximated. Flag options
-must be Lua Booleans rather than arbitrary Python truth-convertible objects.
+Other flags are read-only. An iterator manages the writeback flag of its
+temporaries. Flag options require Lua Booleans.
 Object/subclass warning protocols and full Python flag-object behavior remain
 uncertified. This API is partially compatible, with differential evidence for
 layout, state changes, saved snapshots, alignment and failure rollback.

@@ -29,7 +29,7 @@ El objeto expone `c_contiguous`/`contiguous`, `f_contiguous`/`fortran`, `owndata
 abreviaturas como `flags["C"]`, `flags["W"]` y `flags["A"]`. En Lua los atributos
 y las claves de texto comparten el mismo espacio. Las claves desconocidas fallan.
 Los predicados compuestos siguen la fuente fijada, incluido FARRAY.
-`writebackifcopy` es falso: el motor no expone ese protocolo de propiedad.
+`writebackifcopy` es verdadero para un [temporal de iteración](nditer.md) pendiente.
 
 ## Bloquear el propietario y sus vistas
 
@@ -90,9 +90,7 @@ anterior. Consulta de nuevo `array.flags` para obtener el estado actual. El
 objeto retiene el array durante GC. La igualdad compara bits guardados. La
 representación textual Lua es descriptiva y no reproduce el formato Python.
 
-Los demás flags son de solo lectura. Modificar `uic`/WRITEBACKIFCOPY no está
-admitido: no se simula su protocolo Python de separación de base y escritura
-diferida. Las opciones exigen booleanos Lua, no objetos arbitrarios con
-conversión de verdad Python. Los avisos de objetos/subclases y el comportamiento
+Los demás flags son de solo lectura. El iterador gestiona la escritura diferida
+de sus temporales. Las opciones exigen booleanos Lua. Los avisos de objetos/subclases y el comportamiento
 Python completo no están certificados. La compatibilidad es parcial; se
 comprueban disposición, cambios de estado, instantáneas, alineación y restauración.

@@ -144,6 +144,32 @@ Array operands that need conversion still need copy permission. When a
 temporary is created, `it.operands` exposes that array and iteration yields
 read-only views into it.
 
+## Write through a converted operand
+
+Use `updateifcopy` with `readwrite` or `writeonly` to permit a writable temporary.
+The casting rule must allow writing the temporary back to the original dtype.
+It must also allow reading into the temporary for `readwrite`.
+
+```lua
+local original = lr.array({1, 2}, "int16")
+do
+  local writable <close> = lr.nditer(original, {
+    op_dtypes = {"float64"}, casting = "unsafe",
+    op_flags = {"readwrite", "updateifcopy"}
+  })
+  for cell in writable do cell:set(cell:item() + 2.75) end
+  assert(lr.array_equal(original, {1, 2}))
+end
+assert(lr.array_equal(original, {3, 4}))
+```
+
+While the temporary is active, the original is read-only. Closing the
+iterator restores its permission and commits the changes. Iterator copies share
+this writeback, and the first close resolves it. Each temporary starts with
+a copy of the source for `readwrite`. Initialize all used cells yourself for
+`writeonly`. A failed conversion on close leaves the original arrays intact
+and restores permissions. Use `<close>` or `close()` to receive writeback errors.
+
 ## Permissions and limits
 
 Supply `op_flags` as a shared list or a list of lists. Each operand uses one of
@@ -155,7 +181,7 @@ are accepted for LuaRay's native descriptors.
 
 Use `zerosize_ok` for empty operands. Index tracking and external loops are
 mutually exclusive. This version covers unbuffered traversal of up to 64
-operands. Casting buffers and writeback of converted writable operands are pending.
+operands. Streaming casting buffers are pending.
 
 ## Validation
 
@@ -174,3 +200,6 @@ traversal as the reference. The original discrepancies are recorded separately.
 
 The read-only conversion corpus passed 883 cases and 25,849 checks. It covers
 alignment, dtype promotion, text widths, permissions and temporary layouts.
+
+The writeback corpus passed 459 cases and 16,171 checks. Direct regressions
+cover closing, garbage collection, shared state and failed conversions.

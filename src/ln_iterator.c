@@ -176,9 +176,9 @@ static int allocate_operand(ln_iterator *iter,int operand,const int *axes,
     return 0;
 }
 
-static int cast_input(ln_iterator *iter,int index,const ln_array *input,
-                      unsigned permissions,const int *axes,const ln_dtype *target,
-                      ln_casting casting,ln_error *err)
+static int prepare_conversion(ln_iterator *iter,int index,const ln_array *input,
+                              unsigned permissions,const int *axes,const ln_dtype *target,
+                              ln_casting casting,ln_error *err)
 {
     if(!target)target=input->descr;
     if(!target->elsize && ln_string_is_dtype(target) &&
@@ -193,12 +193,17 @@ static int cast_input(ln_iterator *iter,int index,const ln_array *input,
         iter->dtypes[index]=target;
         return 0;
     }
-    if(!iter->readonly[index])
-        return iterator_error(err,"writable iterator conversion requires buffer writeback");
+    int writable=!iter->readonly[index];
+    int read=!(permissions & LN_ITER_WRITEONLY);
+    if(writable && !(permissions & LN_ITER_UPDATEIFCOPY))
+        return iterator_error(err,"writable iterator conversion requires updateifcopy");
     if(input->nd && !(permissions & (LN_ITER_COPY|LN_ITER_UPDATEIFCOPY)))
         return iterator_error(err,"iterator conversion requires copy permission or buffering");
-    if(!ln_dtype_can_cast(input->descr,target,casting))
+    if(read && !ln_dtype_can_cast(input->descr,target,casting))
         return iterator_error(err,"iterator operand cannot be cast under the selected rule");
+    if(writable && (!ln_dtype_can_cast(target,input->descr,casting) ||
+            ln_dtype_validate_transfer(target,input->descr,err)<0))
+        return iterator_error(err,"iterator result cannot be written back under the selected rule");
     ln_array *temp=ln_array_new(input->nd,input->dimensions,target,0,0,err);
     if(!temp)return -1;
     /* Omitted axes are packed most tightly, in their logical C order. The
@@ -221,13 +226,14 @@ static int cast_input(ln_iterator *iter,int index,const ln_array *input,
         if(temp->dimensions[axis]!=1)iter->strides[index][d]=temp->strides[axis];
     }
     ln_update_contiguous_flags(temp);
-    if(ln_array_copyto(temp,input,NULL,1,casting,err)<0) {
+    if(read && ln_array_copyto(temp,input,NULL,1,casting,err)<0) {
         ln_array_free(temp);
         return -1;
     }
     ln_array_free(iter->operands[index]);
     iter->operands[index]=temp;
     iter->dtypes[index]=target;
+    iter->writeback[index]=writable;
     return 0;
 }
 
@@ -325,7 +331,7 @@ int ln_iterator_initialize(ln_iterator *iter,int count,const ln_array *const *op
         const ln_dtype *dtype=request->dtypes?request->dtypes[i]:NULL;
         if(!operands[i]) {
             if(allocate_operand(iter,i,axes,dtype,err)<0)return -1;
-        } else if(cast_input(iter,i,operands[i],permissions[i],axes,dtype,request->casting,err)<0)
+        } else if(prepare_conversion(iter,i,operands[i],permissions[i],axes,dtype,request->casting,err)<0)
             return -1;
     }
     plan_loops(iter);

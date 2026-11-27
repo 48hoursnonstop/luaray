@@ -46,6 +46,7 @@ typedef struct ln_iterator {
     ln_array *operands[LN_ITER_MAX_OPERANDS];
     const ln_dtype *dtypes[LN_ITER_MAX_OPERANDS];
     int readonly[LN_ITER_MAX_OPERANDS];
+    int writeback[LN_ITER_MAX_OPERANDS];
     ln_intp strides[LN_ITER_MAX_OPERANDS][LN_MAXDIMS];
     ln_intp inner_stride[LN_ITER_MAX_OPERANDS];
 } ln_iterator;

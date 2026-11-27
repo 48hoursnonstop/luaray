@@ -146,6 +146,33 @@ Los arrays que requieran conversión necesitan permiso de copia. Si se crea
 un temporal, `it.operands` expone ese array y la iteración devuelve vistas
 de solo lectura sobre él.
 
+## Escribir mediante un operando convertido
+
+Usa `updateifcopy` con `readwrite` o `writeonly` para permitir un temporal
+escribible. La regla de conversión debe permitir devolver los datos al dtype
+original. Con `readwrite` también debe permitir la lectura hacia el temporal.
+
+```lua
+local original = lr.array({1, 2}, "int16")
+do
+  local writable <close> = lr.nditer(original, {
+    op_dtypes = {"float64"}, casting = "unsafe",
+    op_flags = {"readwrite", "updateifcopy"}
+  })
+  for cell in writable do cell:set(cell:item() + 2.75) end
+  assert(lr.array_equal(original, {1, 2}))
+end
+assert(lr.array_equal(original, {3, 4}))
+```
+
+Mientras exista el temporal, el original es de solo lectura. Al cerrar el
+iterador se restauran los permisos y se aplican los cambios. Las copias del
+iterador comparten la escritura diferida y el primer cierre la resuelve.
+`readwrite` inicializa el temporal con los datos originales. Con `writeonly`,
+inicializa las celdas que vayas a usar. Si una conversión falla al cerrar, se
+restauran los permisos y los arrays originales quedan intactos. Usa
+`<close>` o `close()` para recibir errores de escritura diferida.
+
 ## Permisos y límites
 
 Pasa `op_flags` como una lista compartida o una lista por operando. Cada operando
@@ -157,7 +184,7 @@ idéntica y `aligned` exige almacenamiento alineado. Se admiten `nbo`,
 
 Usa `zerosize_ok` para operandos vacíos. Los índices y los bloques son
 mutuamente excluyentes. Esta versión recorre hasta 64 operandos sin buffers.
-Quedan pendientes los buffers para conversiones y la devolución de datos de operandos escribibles convertidos.
+Quedan pendientes los buffers de conversión por lotes.
 
 ## Validación
 
@@ -178,3 +205,6 @@ Las diferencias originales se registran por separado.
 
 La conversión de solo lectura aprobó 883 casos y 25 849 comprobaciones. Se
 verificaron alineación, promoción, anchos de texto, permisos y disposición de temporales.
+
+La escritura diferida aprobó 459 casos y 16 171 comprobaciones. Las regresiones
+directas cubren el cierre, la recolección, las copias y las conversiones fallidas.

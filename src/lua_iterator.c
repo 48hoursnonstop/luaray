@@ -1,6 +1,7 @@
 #include "lua_iterator.h"
 #include "ln_iterator.h"
 #include "lua_array_api.h"
+#include "lua_iterator_writeback.h"
 #include <limits.h>
 #include <string.h>
 
@@ -29,13 +30,22 @@ static void require_position(lua_State *L,const lua_iterator *iter)
     if(iter->position>=iter->range_stop)luaL_error(L,"iterator is past the end");
 }
 
-static int close_iterator(lua_State *L)
+static int close_iterator_with_status(lua_State *L,int report)
 {
-    ln_iterator_destroy(&iterator(L)->plan);
+    lua_iterator *iter=iterator(L);
+    ln_error err={0};
+    int status=ln_lua_iterator_writeback(L,1,&err);
+    ln_iterator_destroy(&iter->plan);
     lua_pushnil(L);
     lua_setiuservalue(L,1,1);
+    lua_pushnil(L);
+    lua_setiuservalue(L,1,2);
+    if(report && status<0)return ln_lua_fail(L,&err);
     return 0;
 }
+
+static int close_iterator(lua_State *L) {return close_iterator_with_status(L,1);}
+static int collect_iterator(lua_State *L) {return close_iterator_with_status(L,0);}
 
 static void reset(lua_iterator *iter)
 {
@@ -125,12 +135,14 @@ static ln_array *snapshot(const ln_array *array,ln_error *err)
 static int copy_iterator(lua_State *L)
 {
     const lua_iterator *original=open_iterator(L);
-    lua_iterator *copy=lua_newuserdatauv(L,sizeof *copy,1);
+    lua_iterator *copy=lua_newuserdatauv(L,sizeof *copy,2);
     *copy=*original;
     memset(copy->plan.operands,0,sizeof copy->plan.operands);
     luaL_setmetatable(L,ITERATOR_MT);
     lua_getiuservalue(L,1,1);
     lua_setiuservalue(L,-2,1);
+    lua_getiuservalue(L,1,2);
+    lua_setiuservalue(L,-2,2);
     ln_error err={0};
     for(int i=0;i<copy->plan.count;i++) {
         copy->plan.operands[i]=snapshot(original->plan.operands[i],&err);
@@ -432,14 +444,14 @@ int ln_lua_iterator(lua_State *L)
     if(luaL_newmetatable(L,ITERATOR_MT)) {
         static const luaL_Reg metamethods[]={
             {"__index",iterator_index},{"__newindex",iterator_set},{"__len",iterator_len},
-            {"__call",next_values},{"__close",close_iterator},{"__gc",close_iterator},{NULL,NULL}
+            {"__call",next_values},{"__close",close_iterator},{"__gc",collect_iterator},{NULL,NULL}
         };
         luaL_setfuncs(L,metamethods,0);
         lua_pushboolean(L,0);
         lua_setfield(L,-2,"__metatable");
     }
     lua_pop(L,1);
-    lua_iterator *iter=lua_newuserdatauv(L,sizeof *iter,1);
+    lua_iterator *iter=lua_newuserdatauv(L,sizeof *iter,2);
     memset(iter,0,sizeof *iter);
     luaL_setmetatable(L,ITERATOR_MT);
     lua_pushvalue(L,1);
@@ -450,13 +462,6 @@ int ln_lua_iterator(lua_State *L)
         return ln_lua_fail(L,&err);
     }
     iter->range_stop=iter->plan.size;
-    for(size_t i=0;i<count;i++)if(iter->plan.operands[i]->flags & LN_ARRAY_OWNDATA) {
-        ln_array *output=iter->plan.operands[i];
-        ln_array *view=snapshot(output,&err);
-        if(!view)return ln_lua_fail(L,&err);
-        iter->plan.operands[i]=view;
-        ln_lua_push_array(L,output);
-        lua_seti(L,1,(lua_Integer)i+1);
-    }
+    if(ln_lua_iterator_outputs(L,-1,1,&iter->plan,&err)<0)return ln_lua_fail(L,&err);
     return 1;
 }

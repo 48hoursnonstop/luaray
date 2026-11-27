@@ -803,7 +803,7 @@ int ln_array_setflags(ln_array *a,int write,int align,ln_error *err)
         }else a->flags&=~LN_ARRAY_ALIGNED;
     }
     if(write==1){
-        if((a->flags&LN_ARRAY_READONLY_VIEW)||!a->owner||a->owner->readonly||
+        if((a->flags&(LN_ARRAY_READONLY_VIEW|LN_ARRAY_WRITEBACK_LOCKED))||!a->owner||a->owner->readonly||
            (!(a->flags&LN_ARRAY_OWNDATA)&&!a->owner->root_writeable)){
             a->flags=previous;seterr(err,"cannot make array writeable with a read-only storage base");return -1;
         }

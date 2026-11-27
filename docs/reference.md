@@ -6,7 +6,7 @@ or NumPy name in the [API inventory](api_inventory.md).
 | Task | Guides |
 | --- | --- |
 | Create and inspect arrays | [Creation and copying](creation.md), [array fundamentals](arrays.md), [dtypes](dtypes.md), [shape and size](metadata.md) |
-| Work with views and selections | [Layout](layout.md), [indexing and assignment](writing.md), [masked writes](masked_writes.md), [iteration](array_iteration.md), [memory flags](flags.md) |
+| Work with views and selections | [Layout](layout.md), [indexing and assignment](writing.md), [masked writes](masked_writes.md), [iteration](array_iteration.md), [ndarray iteration](nditer.md), [memory flags](flags.md) |
 | Read and save data | [Numeric text](fromstring.md), [raw binary files](raw_files.md), [NPY files](npy.md) |
 | Compute and compare values | [Unary operations](unary_math.md), [binary operations](binary_math.md), [tolerances](comparison.md), [cumulative operations](cumulative.md) |
 | Summarize data | [Histograms](histogram.md), [quantiles](quantiles.md), [covariance and correlation](covariance.md) |

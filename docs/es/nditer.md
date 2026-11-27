@@ -1,0 +1,94 @@
+---
+docs_examples: true
+---
+
+# Iterar con vistas ndarray
+
+`lr.nditer(operands, options)` devuelve vistas de la memoria de los arrays.
+Para un operando, pasa un ndarray o un escalar. Para varios, pasa una secuencia.
+Si una tabla Lua representa los elementos de un solo array, conviértela antes
+con `lr.array`.
+
+```lua
+local lr = require("luaray")
+local a = lr.array({{1, 2}, {3, 4}}, "int64")
+local totals = lr.zeros({2}, "int64")
+
+local cells <close> = lr.nditer({a, totals}, {
+  flags = {"reduce_ok"},
+  op_flags = {{"readonly"}, {"readwrite"}}
+})
+for value, total in cells do
+  total:set(total:item() + value:item())
+end
+assert(lr.array_equal(totals, {4, 6}))
+```
+
+Cada paso devuelve un ndarray de dimensión cero por operando. Si hay varios, Lua
+devuelve las vistas como valores separados. `it.value` devuelve la vista actual
+o una tabla de vistas. `it[1]` accede a la vista del primer operando. Usa
+`view:item()` para leer un escalar y `view:set(value)` para escribirlo.
+
+## Orden y bloques
+
+El orden predeterminado `"K"` sigue los strides físicos cuando los operandos
+lo permiten. Invierte un eje internamente cuando puede recorrer todos los arrays
+en orden ascendente de memoria a lo largo de ese eje. `"C"` cambia primero el
+último eje lógico y `"F"` el primero. `"A"` usa el orden F si todos los
+operandos son contiguos en orden Fortran. En los demás casos usa C.
+
+`flags = {"external_loop"}` devuelve bloques unidimensionales. Los ejes vecinos
+se combinan si sus strides permiten recorrerlos como un solo bloque nativo.
+Las vistas pueden tener strides positivos, negativos o cero.
+
+```lua
+local blocks <close> = lr.nditer(a, {order = "F", flags = {"external_loop"}})
+local sums = {}
+for column in blocks do
+  sums[#sums + 1] = lr.sum(column)
+end
+assert(table.concat(sums, ",") == "4,6")
+```
+
+## Índices y vida de las vistas
+
+- `multi_index` sigue las coordenadas lógicas. Lee o asigna una tabla de
+  coordenadas mediante `it.multi_index`.
+- `c_index` o `f_index` sigue el índice lógico plano en ese orden. Lee o asigna
+  el índice mediante `it.index`. Puedes combinar cualquiera con `multi_index`.
+- `it.iterindex` sigue el orden de recorrido. Asigna una posición para saltar
+  a ella en un iterador escalar. Todos estos índices empiezan en **1**.
+- `it.shape` devuelve la forma lógica del broadcasting con `multi_index`. En
+  los demás casos devuelve las dimensiones agrupadas, de la interna a la
+  externa. `it.ndim` cuenta esas dimensiones, `it.itersize` cuenta elementos
+  por operando y `it.nop` cuenta operandos.
+- La primera llamada a `it:next()` o al iterador de un bucle `for` devuelve
+  el valor en la posición actual. Las siguientes avanzan antes de devolver un
+  valor. `it:iternext()` avanza y devuelve si queda una posición. `it:reset()`
+  reinicia. `it:copy()` copia el estado y comparte la memoria de los operandos.
+- `it:close()` o una variable `<close>` de Lua 5.4 libera las referencias del
+  iterador. Las vistas que ya devolvió mantienen viva su memoria. Mientras
+  existan vistas, un redimensionamiento que deba reasignar esa memoria genera
+  un error.
+
+## Permisos y límites
+
+Pasa `op_flags` como una lista compartida o una lista por operando. Cada operando
+usa uno de `readonly` (predeterminado), `readwrite` o `writeonly`. Los operandos
+escribibles deben ser ndarrays. Para reducir con visitas repetidas a la misma
+celda física, usa `readwrite` con `reduce_ok`. `no_broadcast` exige una forma
+idéntica y `aligned` exige almacenamiento alineado. Se admiten `nbo`,
+`nosubtype` y `refs_ok` para los descriptores nativos de LuaRay.
+
+Usa `zerosize_ok` para operandos vacíos. Los índices y los bloques son
+mutuamente excluyentes. Esta versión recorre hasta 64 operandos sin buffers.
+Quedan pendientes los buffers para conversiones, ejes personalizados,
+asignación de salidas y rangos de iteración.
+
+## Validación
+
+Aprobaron 1 405 casos y 90 012 comprobaciones con NumPy 2.5.5. Se verificaron
+el orden de los ejes, la agrupación de dimensiones, arrays de rango 64,
+bloques con strides, vistas tipadas y escrituras en la memoria original.
+Las regresiones C y Lua también cubren la búsqueda por índice, las copias,
+los permisos y la vida de las vistas.

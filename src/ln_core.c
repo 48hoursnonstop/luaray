@@ -715,7 +715,7 @@ ln_array *ln_array_view(const ln_array *base, int nd, const ln_intp *dims,
     if(!base || nd<0 || nd>LN_MAXDIMS){seterr(err,"invalid view");return NULL;}
     ln_array *v=(ln_array*)calloc(1,sizeof(*v)); if(!v){seterr(err,"out of memory");return NULL;}
     v->nd=nd; v->descr=base->descr; v->owner=base->owner; buffer_incref(v->owner); v->data=data;
-    v->flags=(base->flags & (LN_ARRAY_ALIGNED|LN_ARRAY_WRITEABLE));
+    v->flags=(base->flags & (LN_ARRAY_ALIGNED|LN_ARRAY_WRITEABLE|LN_ARRAY_READONLY_VIEW));
     if(nd>0){v->dimensions=(ln_intp*)malloc((size_t)2*nd*sizeof(ln_intp));if(!v->dimensions){ln_array_free(v);seterr(err,"out of memory");return NULL;}v->strides=v->dimensions+nd;memcpy(v->dimensions,dims,(size_t)nd*sizeof(ln_intp));memcpy(v->strides,strides,(size_t)nd*sizeof(ln_intp));}
     ln_update_contiguous_flags(v); return v;
 }
@@ -803,7 +803,7 @@ int ln_array_setflags(ln_array *a,int write,int align,ln_error *err)
         }else a->flags&=~LN_ARRAY_ALIGNED;
     }
     if(write==1){
-        if(!a->owner||a->owner->readonly||
+        if((a->flags&LN_ARRAY_READONLY_VIEW)||!a->owner||a->owner->readonly||
            (!(a->flags&LN_ARRAY_OWNDATA)&&!a->owner->root_writeable)){
             a->flags=previous;seterr(err,"cannot make array writeable with a read-only storage base");return -1;
         }

@@ -44,3 +44,5 @@ Usa `reset()` para volver al inicio.
 ## Validación
 
 Aprobaron **583 casos / 14 350 comprobaciones** con NumPy 2.5.5. Las pruebas cubren vistas de broadcasting perezosas, iteración indexada desde uno, recorrido C con strides, conversión de escalares tipados, reinicio y fin del iterador.
+
+Usa [nditer](nditer.md) para obtener vistas escribibles o recorrer el orden físico de la memoria.

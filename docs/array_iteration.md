@@ -43,3 +43,5 @@ and `next()` advance the same iterator. Use `reset()` to restart.
 ## Validation
 
 **583 cases / 14,350 checks** passed with NumPy 2.5.5. The checks cover lazy broadcast views and one-based indexed iteration, C-order traversal with strides, typed scalar conversion, reset and exhaustion.
+
+Use [nditer](nditer.md) when you need live writable views or physical memory order.

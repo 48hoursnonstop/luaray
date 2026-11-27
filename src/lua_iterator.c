@@ -1,0 +1,350 @@
+#include "lua_iterator.h"
+#include "ln_iterator.h"
+#include "lua_array_api.h"
+#include <string.h>
+
+#define ITERATOR_MT "luaray.nditer"
+
+typedef struct lua_iterator {
+    ln_iterator plan;
+    ln_intp position;
+    int started;
+} lua_iterator;
+
+static lua_iterator *iterator(lua_State *L)
+{
+    return luaL_checkudata(L,1,ITERATOR_MT);
+}
+
+static lua_iterator *open_iterator(lua_State *L)
+{
+    lua_iterator *iter=iterator(L);
+    if(!iter->plan.count)luaL_error(L,"iterator is closed");
+    return iter;
+}
+
+static void require_position(lua_State *L,const lua_iterator *iter)
+{
+    if(iter->position>=iter->plan.size)luaL_error(L,"iterator is past the end");
+}
+
+static int close_iterator(lua_State *L)
+{
+    ln_iterator_destroy(&iterator(L)->plan);
+    lua_pushnil(L);
+    lua_setiuservalue(L,1,1);
+    return 0;
+}
+
+static int reset_iterator(lua_State *L)
+{
+    lua_iterator *iter=open_iterator(L);
+    iter->position=0;
+    iter->started=0;
+    return 0;
+}
+
+static void advance(lua_iterator *iter)
+{
+    if(iter->position>=iter->plan.size)return;
+    ln_intp step=(iter->plan.flags & LN_ITER_EXTERNAL_LOOP) && iter->plan.loop_nd?
+        iter->plan.loop_shape[0]:1;
+    iter->position+=step;
+}
+
+static int iternext(lua_State *L)
+{
+    lua_iterator *iter=iterator(L);
+    if(iter->plan.count)advance(iter);
+    lua_pushboolean(L,iter->plan.count && iter->position<iter->plan.size);
+    return 1;
+}
+
+static void push_view(lua_State *L,const lua_iterator *iter,int operand,
+                      const ln_intp *coordinates)
+{
+    ln_error err={0};
+    ln_array *view=ln_iterator_view(&iter->plan,operand,coordinates,&err);
+    if(!view)ln_lua_fail(L,&err);
+    ln_lua_push_array(L,view);
+}
+
+static int push_values(lua_State *L,const lua_iterator *iter,int as_table)
+{
+    int count=iter->plan.count;
+    ln_intp coordinates[LN_MAXDIMS];
+    ln_iterator_coordinates(&iter->plan,iter->position,coordinates);
+    luaL_checkstack(L,as_table?3:count+2,"iterator operand results");
+    if(as_table)lua_createtable(L,count,0);
+    for(int i=0;i<count;i++) {
+        push_view(L,iter,i,coordinates);
+        if(as_table)lua_seti(L,-2,i+1);
+    }
+    return as_table?1:count;
+}
+
+static int next_values(lua_State *L)
+{
+    lua_iterator *iter=iterator(L);
+    if(!iter->plan.count)return 0;
+    if(iter->started)advance(iter);
+    if(iter->position>=iter->plan.size)return 0;
+    iter->started=1;
+    return push_values(L,iter,0);
+}
+
+static ln_array *snapshot(const ln_array *array,ln_error *err)
+{
+    return ln_array_view(array,array->nd,array->dimensions,array->strides,array->data,err);
+}
+
+static int copy_iterator(lua_State *L)
+{
+    const lua_iterator *original=open_iterator(L);
+    lua_iterator *copy=lua_newuserdatauv(L,sizeof *copy,1);
+    *copy=*original;
+    memset(copy->plan.operands,0,sizeof copy->plan.operands);
+    luaL_setmetatable(L,ITERATOR_MT);
+    lua_getiuservalue(L,1,1);
+    lua_setiuservalue(L,-2,1);
+    ln_error err={0};
+    for(int i=0;i<copy->plan.count;i++) {
+        copy->plan.operands[i]=snapshot(original->plan.operands[i],&err);
+        if(!copy->plan.operands[i])return ln_lua_fail(L,&err);
+    }
+    return 1;
+}
+
+static void push_position_table(lua_State *L,const ln_intp *values,int count,int add)
+{
+    lua_createtable(L,count,0);
+    for(int i=0;i<count;i++) {
+        lua_pushinteger(L,values[i]+add);
+        lua_seti(L,-2,i+1);
+    }
+}
+
+static ln_intp flat_index(const ln_iterator *plan,const ln_intp *coordinates)
+{
+    ln_intp index=0;
+    for(int i=0;i<plan->nd;i++) {
+        int axis=plan->flags & LN_ITER_F_INDEX?plan->nd-1-i:i;
+        index=index*plan->shape[axis]+coordinates[axis];
+    }
+    return index;
+}
+
+static void push_operands(lua_State *L,int count)
+{
+    lua_getiuservalue(L,1,1);
+    lua_createtable(L,count,0);
+    for(int i=1;i<=count;i++) {
+        lua_rawgeti(L,-2,i);
+        lua_seti(L,-2,i);
+    }
+}
+
+static const luaL_Reg iterator_methods[]={
+    {"next",next_values},{"iternext",iternext},{"reset",reset_iterator},
+    {"copy",copy_iterator},{"close",close_iterator},{NULL,NULL}
+};
+
+static int iterator_index(lua_State *L)
+{
+    const lua_iterator *iter=iterator(L);
+    if(lua_isinteger(L,2)) {
+        open_iterator(L);
+        require_position(L,iter);
+        lua_Integer operand=lua_tointegerx(L,2,NULL);
+        if(operand<0)operand+=iter->plan.count+1;
+        if(operand<1 || operand>iter->plan.count)return luaL_error(L,"operand index out of range");
+        ln_intp coordinates[LN_MAXDIMS];
+        ln_iterator_coordinates(&iter->plan,iter->position,coordinates);
+        push_view(L,iter,(int)operand-1,coordinates);
+        return 1;
+    }
+    size_t length;
+    const char *key=lua_type(L,2)==LUA_TSTRING?lua_tolstring(L,2,&length):NULL;
+    if(!key || strlen(key)!=length)return 0;
+    for(const luaL_Reg *method=iterator_methods;method->name;method++) {
+        if(!strcmp(key,method->name)) {
+            lua_pushcfunction(L,method->func);
+            return 1;
+        }
+    }
+    const ln_iterator *plan=&iter->plan;
+    unsigned flags=plan->flags;
+    unsigned flat=flags & (LN_ITER_C_INDEX|LN_ITER_F_INDEX);
+    if(!strcmp(key,"finished")) {
+        lua_pushboolean(L,!plan->count || iter->position>=plan->size);
+        return 1;
+    }
+    open_iterator(L);
+    if(!strcmp(key,"nop"))lua_pushinteger(L,plan->count);
+    else if(!strcmp(key,"ndim"))lua_pushinteger(L,plan->loop_nd);
+    else if(!strcmp(key,"itersize"))lua_pushinteger(L,plan->size);
+    else if(!strcmp(key,"has_index"))lua_pushboolean(L,flat!=0);
+    else if(!strcmp(key,"has_multi_index"))lua_pushboolean(L,(flags & LN_ITER_MULTI_INDEX)!=0);
+    else if(!strcmp(key,"operands"))push_operands(L,plan->count);
+    else if(!strcmp(key,"dtypes")) {
+        lua_createtable(L,plan->count,0);
+        for(int i=0;i<plan->count;i++) {
+            ln_lua_push_dtype(L,plan->operands[i]->descr);
+            lua_seti(L,-2,i+1);
+        }
+    } else if(!strcmp(key,"shape")) {
+        require_position(L,iter);
+        if(flags & LN_ITER_MULTI_INDEX)push_position_table(L,plan->shape,plan->nd,0);
+        else push_position_table(L,plan->loop_shape,plan->loop_nd,0);
+    } else if(!strcmp(key,"iterindex")) {
+        require_position(L,iter);
+        lua_pushinteger(L,iter->position+1);
+    } else if(!strcmp(key,"multi_index") || !strcmp(key,"index")) {
+        require_position(L,iter);
+        ln_intp coordinates[LN_MAXDIMS];
+        ln_iterator_coordinates(plan,iter->position,coordinates);
+        if(key[0]=='m') {
+            if(!(flags & LN_ITER_MULTI_INDEX))return luaL_error(L,"iterator does not track multi_index");
+            push_position_table(L,coordinates,plan->nd,1);
+        } else {
+            if(!flat)return luaL_error(L,"iterator does not track a flat index");
+            lua_pushinteger(L,flat_index(plan,coordinates)+1);
+        }
+    } else if(!strcmp(key,"value")) {
+        require_position(L,iter);
+        return push_values(L,iter,plan->count>1);
+    } else return 0;
+    return 1;
+}
+
+static ln_intp checked_position(lua_State *L,int argument,ln_intp size)
+{
+    lua_Integer value=lua_tointegerx(L,argument,NULL);
+    if(!lua_isinteger(L,argument) || value<1 || value>size)
+        luaL_error(L,"iterator index out of bounds");
+    return (ln_intp)(value-1);
+}
+
+static int iterator_set(lua_State *L)
+{
+    lua_iterator *iter=open_iterator(L);
+    const ln_iterator *plan=&iter->plan;
+    unsigned flags=plan->flags;
+    size_t length;
+    const char *key=lua_type(L,2)==LUA_TSTRING?lua_tolstring(L,2,&length):NULL;
+    if(!key || strlen(key)!=length)return luaL_error(L,"iterator property is read-only");
+    ln_intp position;
+    if(!strcmp(key,"iterindex")) {
+        if(flags & LN_ITER_EXTERNAL_LOOP)return luaL_error(L,"cannot seek an external-loop iterator");
+        position=checked_position(L,3,plan->size);
+    } else {
+        ln_intp coordinates[LN_MAXDIMS];
+        if(!strcmp(key,"multi_index")) {
+            if(!(flags & LN_ITER_MULTI_INDEX))return luaL_error(L,"iterator does not track multi_index");
+            luaL_checktype(L,3,LUA_TTABLE);
+            if(lua_rawlen(L,3)!=(size_t)plan->nd || !plan->size)
+                return luaL_error(L,"invalid iterator coordinate rank or size");
+            for(int i=0;i<plan->nd;i++) {
+                lua_rawgeti(L,3,i+1);
+                coordinates[i]=checked_position(L,-1,plan->shape[i]);
+                lua_pop(L,1);
+            }
+        } else if(!strcmp(key,"index")) {
+            if(!(flags & (LN_ITER_C_INDEX|LN_ITER_F_INDEX)))
+                return luaL_error(L,"iterator does not track a flat index");
+            ln_intp index=checked_position(L,3,plan->size);
+            for(int i=0;i<plan->nd;i++) {
+                int axis=flags & LN_ITER_F_INDEX?i:plan->nd-1-i;
+                coordinates[axis]=index%plan->shape[axis];
+                index/=plan->shape[axis];
+            }
+        } else return luaL_error(L,"iterator property is read-only");
+        position=ln_iterator_position(plan,coordinates);
+    }
+    iter->position=position;
+    iter->started=0;
+    return 0;
+}
+
+static int iterator_len(lua_State *L)
+{
+    lua_pushinteger(L,open_iterator(L)->plan.count);
+    return 1;
+}
+
+typedef struct named_flag {const char *name;unsigned flag;} named_flag;
+
+static unsigned read_flags(lua_State *L,int index,const named_flag *known)
+{
+    index=lua_absindex(L,index);
+    luaL_checktype(L,index,LUA_TTABLE);
+    size_t count=lua_rawlen(L,index);
+    unsigned flags=0;
+    for(size_t i=1;i<=count;i++) {
+        lua_rawgeti(L,index,(lua_Integer)i);
+        size_t length;
+        const char *name=lua_type(L,-1)==LUA_TSTRING?lua_tolstring(L,-1,&length):NULL;
+        if(!name || strlen(name)!=length)luaL_error(L,"iterator flags must be strings");
+        const named_flag *match=known;
+        while(match->name && strcmp(match->name,name))match++;
+        if(!match->name)luaL_error(L,"unsupported iterator flag: %s",name);
+        flags|=match->flag;
+        lua_pop(L,1);
+    }
+    return flags;
+}
+
+int ln_lua_iterator(lua_State *L)
+{
+    static const named_flag iterator_flags[]={
+        {"external_loop",LN_ITER_EXTERNAL_LOOP},{"multi_index",LN_ITER_MULTI_INDEX},
+        {"c_index",LN_ITER_C_INDEX},{"f_index",LN_ITER_F_INDEX},
+        {"zerosize_ok",LN_ITER_ZEROSIZE_OK},{"reduce_ok",LN_ITER_REDUCE_OK},
+        {"refs_ok",0},{NULL,0}
+    };
+    static const named_flag operand_flags[]={
+        {"readonly",LN_ITER_READONLY},{"readwrite",LN_ITER_READWRITE},
+        {"writeonly",LN_ITER_WRITEONLY},{"no_broadcast",LN_ITER_NO_BROADCAST},
+        {"aligned",LN_ITER_ALIGNED},{"nbo",0},{"nosubtype",0},{NULL,0}
+    };
+    luaL_checktype(L,1,LUA_TTABLE);
+    size_t count=lua_rawlen(L,1);
+    if(!count || count>LN_ITER_MAX_OPERANDS)return luaL_error(L,"invalid iterator operand count");
+    size_t length;
+    const char *order=luaL_checklstring(L,2,&length);
+    if(length!=1 || !strchr("CAFK",order[0]) || !order[0])return luaL_error(L,"invalid iterator order");
+    unsigned flags=read_flags(L,3,iterator_flags);
+    luaL_checktype(L,4,LUA_TTABLE);
+    const ln_array *operands[LN_ITER_MAX_OPERANDS];
+    unsigned permissions[LN_ITER_MAX_OPERANDS];
+    for(size_t i=0;i<count;i++) {
+        lua_rawgeti(L,1,(lua_Integer)i+1);
+        operands[i]=ln_lua_test_array(L,-1);
+        if(!operands[i])return luaL_error(L,"iterator operand must be an ndarray");
+        lua_pop(L,1);
+        lua_rawgeti(L,4,(lua_Integer)i+1);
+        permissions[i]=read_flags(L,-1,operand_flags);
+        lua_pop(L,1);
+    }
+    if(luaL_newmetatable(L,ITERATOR_MT)) {
+        static const luaL_Reg metamethods[]={
+            {"__index",iterator_index},{"__newindex",iterator_set},{"__len",iterator_len},
+            {"__call",next_values},{"__close",close_iterator},{"__gc",close_iterator},{NULL,NULL}
+        };
+        luaL_setfuncs(L,metamethods,0);
+        lua_pushboolean(L,0);
+        lua_setfield(L,-2,"__metatable");
+    }
+    lua_pop(L,1);
+    lua_iterator *iter=lua_newuserdatauv(L,sizeof *iter,1);
+    memset(iter,0,sizeof *iter);
+    luaL_setmetatable(L,ITERATOR_MT);
+    lua_pushvalue(L,1);
+    lua_setiuservalue(L,-2,1);
+    ln_error err={0};
+    if(ln_iterator_initialize(&iter->plan,(int)count,operands,permissions,order[0],flags,&err)<0) {
+        ln_iterator_destroy(&iter->plan);
+        return ln_lua_fail(L,&err);
+    }
+    return 1;
+}

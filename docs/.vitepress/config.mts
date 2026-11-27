@@ -31,6 +31,7 @@ const pages = [
     ['Flat and coordinate indices', 'Índices planos y coordenadas', 'index_conversion'],
     ['Iterating index positions', 'Recorrer posiciones', 'iteration'],
     ['Iterating over array values', 'Recorrer valores de un arreglo', 'array_iteration'],
+    ['Iterating with ndarray views', 'Iterar con vistas ndarray', 'nditer'],
     ['Arrays from a callback', 'Arrays desde callbacks', 'fromfunction'],
     ['Masked writes', 'Escrituras con máscara', 'masked_writes'],
     ['Gathering values', 'Extracción por índices', 'take'],

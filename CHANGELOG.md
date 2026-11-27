@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.194.0-dev
+
+Adds unbuffered `lr.nditer` with typed scalar views, strided external blocks,
+broadcasting, C/F/A/K traversal, index tracking, and direct writes or reductions
+into arrays. Iterator views retain their storage and enforce read permissions.
+
 ## 0.193.0-dev
 
 Adds `lr.busday_offset` with signed offsets, all six business-day roll rules and

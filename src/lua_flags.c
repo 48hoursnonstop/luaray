@@ -105,7 +105,7 @@ int ln_lua_array_flags(lua_State *L)
         lua_pushcfunction(L,equal);lua_setfield(L,-2,"__eq");
         lua_pushcfunction(L,describe);lua_setfield(L,-2,"__tostring");
     }
-    lua_pop(L,1);lua_flags *flags=lua_newuserdatauv(L,sizeof(*flags),1);flags->snapshot=a->flags;
+    lua_pop(L,1);lua_flags *flags=lua_newuserdatauv(L,sizeof(*flags),1);flags->snapshot=a->flags&~LN_ARRAY_READONLY_VIEW;
     lua_pushvalue(L,1);lua_setiuservalue(L,-2,1);luaL_setmetatable(L,FLAGS_MT);return 1;
 }
 int ln_lua_isfortran(lua_State *L)

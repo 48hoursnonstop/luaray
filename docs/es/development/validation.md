@@ -1,6 +1,13 @@
 # Verificación
 
-## Código actual · 0.193.0-dev
+## Código actual · 0.194.0-dev
+
+La [guía de iteración con vistas ndarray](../nditer.md) describe las vistas
+sin buffers y la escritura directa. La comparación con NumPy 2.5.5 aprobó
+1 405 casos y 90 012 comprobaciones. También pasaron las suites de C y Lua
+y los 643 bloques Lua de 200 páginas de la documentación.
+
+## LuaRay 0.193.0-dev
 
 La [guía de desplazamientos por días hábiles](../business_day_offset.md) explica
 la nueva operación. Aprobaron 579 casos y 8 670 comprobaciones diferenciales

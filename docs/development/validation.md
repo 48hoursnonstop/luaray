@@ -1,6 +1,13 @@
 # Validation
 
-## Current source · 0.193.0-dev
+## Current source · 0.194.0-dev
+
+The [ndarray iterator guide](../nditer.md) describes unbuffered views and
+direct writes. The NumPy 2.5.5 corpus passed 1,405 cases and 90,012 checks.
+The maintained native and Lua suites passed, and all 643 Lua blocks across
+200 documentation pages ran through the public module.
+
+## LuaRay 0.193.0-dev
 
 The [business-day offset guide](../business_day_offset.md) covers the new
 calendar operation. Its differential fixture passed 579 cases and 8,670 checks

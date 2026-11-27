@@ -66,6 +66,24 @@ longdouble y longlong, aunque el `name` NumPy del descriptor difiera. Otros
 lectores antiguos, incluidos algunos controles de generadores aleatorios, aún
 exigen strings; no se certifican descriptores en todas las APIs públicas.
 
+## Elegir el orden de bytes
+
+`dtype:newbyteorder(order)` devuelve un descriptor con el orden de bytes
+elegido. Usa `"native"`, `"little"`, `"big"`, `"swap"` o `"ignore"`. Si
+omites el orden, lo invierte. Unicode de ancho fijo admite ambos órdenes
+de almacenamiento. Los arrays numéricos y temporales usan el orden nativo.
+
+```lua
+local swapped = lr.dtype("U4"):newbyteorder()
+local text = lr.array({"ñ", "水"}, swapped)
+local native <close> = lr.nditer(text, {
+  flags = {"buffered"},
+  op_flags = {"readonly", "nbo"}
+})
+local value = native:next()
+assert(value:item() == "ñ" and lr.dtype(value.dtype).isnative)
+```
+
 ## Resolver anchos sin modificar el descriptor
 
 ```lua

@@ -67,6 +67,24 @@ and longlong remain valid even when the descriptor's NumPy `name` differs.
 Other legacy readers, including some random-generator controls, still require
 strings; descriptor arguments are not certified across every public API.
 
+## Select a byte order
+
+`dtype:newbyteorder(order)` returns a descriptor with the selected byte order.
+Use `"native"`, `"little"`, `"big"`, `"swap"`, or `"ignore"`. Omitting the
+order swaps it. Fixed-width Unicode supports both storage orders. Numeric
+and temporal arrays use native storage.
+
+```lua
+local swapped = lr.dtype("U4"):newbyteorder()
+local text = lr.array({"ñ", "水"}, swapped)
+local native <close> = lr.nditer(text, {
+  flags = {"buffered"},
+  op_flags = {"readonly", "nbo"}
+})
+local value = native:next()
+assert(value:item() == "ñ" and lr.dtype(value.dtype).isnative)
+```
+
 ## Resolve widths without mutating a descriptor
 
 ```lua

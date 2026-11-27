@@ -32,7 +32,8 @@ enum ln_iter_operand_flags {
     LN_ITER_OVERLAP_ASSUME_ELEMENTWISE = 1 << 8,
     LN_ITER_CONTIG       = 1 << 9,
     LN_ITER_ARRAYMASK    = 1 << 10,
-    LN_ITER_WRITEMASKED  = 1 << 11
+    LN_ITER_WRITEMASKED  = 1 << 11,
+    LN_ITER_NATIVE_ORDER = 1 << 12
 };
 
 typedef struct ln_iterator_request {

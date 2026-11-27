@@ -663,6 +663,7 @@ int ln_lua_iterator(lua_State *L)
         {"overlap_assume_elementwise",LN_ITER_OVERLAP_ASSUME_ELEMENTWISE},
         {"contig",LN_ITER_CONTIG},
         {"arraymask",LN_ITER_ARRAYMASK},{"writemasked",LN_ITER_WRITEMASKED},
+        {"nbo",LN_ITER_NATIVE_ORDER},
         {"nbo",0},{"nosubtype",0},{NULL,0}
     };
     luaL_checktype(L,1,LUA_TTABLE);

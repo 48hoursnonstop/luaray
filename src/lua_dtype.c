@@ -19,6 +19,30 @@ const ln_dtype *ln_lua_check_dtype(lua_State *L,int index)
 }
 static const ln_dtype *input(lua_State *L)
 {return ((lua_dtype*)luaL_checkudata(L,1,DTYPE_MT))->descriptor;}
+static int new_byteorder(lua_State *L)
+{
+    const ln_dtype *dtype=input(L);
+    char order='s';
+    if(lua_gettop(L)>2)return luaL_error(L,"newbyteorder accepts one optional order");
+    if(lua_type(L,2)!=LUA_TNONE && lua_type(L,2)!=LUA_TNIL) {
+        if(lua_type(L,2)!=LUA_TSTRING)return luaL_error(L,"byte order must be a string");
+        size_t length;
+        const char *name=lua_tolstring(L,2,&length);
+        if(!length || strlen(name)!=length)return luaL_error(L,"invalid dtype byte order");
+        switch(name[0]) {
+        case 's':case 'S':order='s';break;
+        case 'n':case 'N':case '=':order='=';break;
+        case 'l':case 'L':case '<':order='<';break;
+        case 'b':case 'B':case '>':order='>';break;
+        case 'i':case 'I':case '|':order='|';break;
+        default:return luaL_error(L,"invalid dtype byte order");
+        }
+    }
+    ln_error err={0};
+    const ln_dtype *ordered=ln_dtype_new_byteorder(dtype,order,&err);
+    if(!ordered)return ln_lua_fail(L,&err);
+    return ln_lua_push_dtype(L,ordered);
+}
 static int representation(lua_State *L,const ln_dtype *dtype,int typestr,int display)
 {
     char text[160];ln_error error={0};
@@ -33,6 +57,7 @@ static int get(lua_State *L)
 {
     const ln_dtype *d=input(L);size_t length;const char *key=lua_type(L,2)==LUA_TSTRING?lua_tolstring(L,2,&length):NULL;
     if(!key||strlen(key)!=length)return luaL_error(L,"unknown dtype property");
+    if(!strcmp(key,"newbyteorder")){lua_pushcfunction(L,new_byteorder);return 1;}
     if(!strcmp(key,"name"))return representation(L,d,0,0);
     if(!strcmp(key,"str"))return representation(L,d,1,0);
     if(!strcmp(key,"kind")||!strcmp(key,"char")||!strcmp(key,"byteorder")){

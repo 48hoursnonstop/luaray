@@ -340,6 +340,10 @@ inicialízala mediante `it.operands` y usa `readwrite` con `reduce_ok`.
 
 ## Convertir operandos de solo lectura
 
+Añade `nbo` para pedir el orden de bytes nativo en un operando existente.
+Unicode de ancho fijo puede requerir un buffer o una copia completa del
+operando. Las conversiones preservan las cadenas al leer y escribir.
+
 Indica el dtype solicitado con `op_dtypes`. Añade `copy` a los flags de un
 operando de solo lectura para permitir una copia temporal cuando el dtype
 o la alineación lo requieran. Un escalar de solo lectura se puede convertir

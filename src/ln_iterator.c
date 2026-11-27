@@ -202,6 +202,13 @@ static int prepare_conversion(ln_iterator *iter,int index,const ln_array *input,
                               ln_casting casting,int force_copy,ln_error *err)
 {
     if(!target)target=input->descr;
+    int normalize_order=0;
+    if(permissions & LN_ITER_NATIVE_ORDER) {
+        const ln_dtype *declared=target;
+        target=ln_dtype_new_byteorder(target,'=',err);
+        if(!target)return -1;
+        normalize_order=target!=declared;
+    }
     if(!target->elsize && ln_string_is_dtype(target) &&
             !ln_dtype_equivalent(input->descr,target)) {
         size_t width=ln_legacy_string_width_for_dtype(input->descr);
@@ -210,7 +217,7 @@ static int prepare_conversion(ln_iterator *iter,int index,const ln_array *input,
     }
     int dtype_change=!ln_dtype_equivalent(input->descr,target);
     int misaligned=(permissions & LN_ITER_ALIGNED) && !(input->flags & LN_ARRAY_ALIGNED);
-    if(!dtype_change && !misaligned && !force_copy) {
+    if(!dtype_change && !misaligned && !force_copy && !normalize_order) {
         iter->dtypes[index]=target;
         return 0;
     }

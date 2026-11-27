@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.210.0-dev
+
+Adds `dtype:newbyteorder()` for supported descriptor orders and `nbo` for
+native-order iterator views, including Unicode buffering and writeback.
+
 ## 0.209.0-dev
 
 Adds buffering to the innermost nested iterator, including dtype

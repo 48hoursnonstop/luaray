@@ -338,6 +338,10 @@ it via `it.operands` and select `readwrite` with `reduce_ok`.
 
 ## Convert read-only operands
 
+Add `nbo` to request native byte order for an existing operand. A fixed-width
+Unicode operand may need buffering or a whole-operand copy to satisfy that
+request. View and writeback conversions preserve the string values.
+
 Supply a requested dtype with `op_dtypes`. Add `copy` to a read-only operand's
 flags to permit a temporary copy when the dtype or alignment requires it. A
 read-only scalar can be converted directly. Use `casting` to choose the rule.

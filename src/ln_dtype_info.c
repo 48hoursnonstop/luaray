@@ -2,6 +2,7 @@
  * Native arithmetic and storage retain the existing descriptor classes. */
 #include "ln_dtype_info.h"
 #include "ln_dtype_transfer.h"
+#include "ln_string.h"
 #include <stdio.h>
 #include <string.h>
 static char hostorder(void){uint16_t one=1;return *(unsigned char*)&one?'<':'>';}
@@ -21,6 +22,19 @@ char ln_dtype_byteorder(const ln_dtype *dtype)
 {
     if(dtype->kind=='S'||dtype->elsize==1)return '|';
     return dtype->byteorder==hostorder()?'=':dtype->byteorder;
+}
+const ln_dtype *ln_dtype_new_byteorder(const ln_dtype *dtype,char order,ln_error *err)
+{
+    char current=ln_dtype_byteorder(dtype),native=hostorder();
+    if(current=='|' || order=='|')return dtype;
+    if(current=='=')current=native;
+    if(order=='s')order=current=='<'?'>':'<';
+    if(order=='=')order=native;
+    if(order==current)return dtype;
+    if(dtype->type_num==LN_UNICODE)
+        return ln_string_make_dtype(1,ln_string_nchars(dtype),order,err);
+    if(err)snprintf(err->message,sizeof err->message,"non-native numeric and temporal byte orders are unsupported");
+    return NULL;
 }
 int ln_dtype_equivalent(const ln_dtype *a,const ln_dtype *b)
 {

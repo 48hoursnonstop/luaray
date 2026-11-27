@@ -142,7 +142,8 @@ return function(lr)
             error('writable nested operands require ndarrays',2)
           end
           write=true
-        elseif flag~='readonly' and flag~='aligned' and flag~='no_broadcast' and flag~='contig' then
+        elseif flag~='readonly' and flag~='aligned' and flag~='no_broadcast' and
+            flag~='contig' and flag~='nbo' then
           error('unsupported nested operand flag',2)
         end
       end
@@ -167,7 +168,9 @@ return function(lr)
       for i,mode in ipairs(op_flags) do
         local outer_mode={}
         for _,flag in ipairs(mode) do
-          if flag~='aligned' and flag~='contig' then outer_mode[#outer_mode+1]=flag end
+          if flag~='aligned' and flag~='contig' and flag~='nbo' then
+            outer_mode[#outer_mode+1]=flag
+          end
         end
         outer_op_flags[i]=outer_mode
       end

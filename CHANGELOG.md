@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.204.0-dev
+
+Adds traversal-order views for unbuffered iterators, and logical axis
+projection for iterators with multi-index tracking.
+
 ## 0.203.0-dev
 
 Adds `arraymask` and `writemasked` for buffered writeback. Boolean and

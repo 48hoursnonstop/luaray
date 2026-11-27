@@ -70,6 +70,26 @@ assert(table.concat(sums, ",") == "4,6")
   references. Views already returned keep their storage alive. A resize that
   would reallocate that storage raises an error while views retain it.
 
+## View and project a traversal
+
+`it.itviews` returns one view per operand for an unbuffered iterator.
+The axes run from slowest to fastest in traversal order, including any
+coalescing and stride reversal. The views cover the current layout from
+its origin independently of the cursor position.
+
+Use `it:remove_axis(axis)` to fix a logical axis at its first element.
+Create an unbuffered iterator with `multi_index` to use this method. Axis
+numbers start at 1, and negative numbers count from the end. Removing
+an axis resets the cursor and sets the stop to the new traversal size.
+A range's start is retained up to the new stop.
+
+```lua
+local projection <close> = lr.nditer(a, {order = "F", flags = {"multi_index"}})
+assert(lr.array_equal(projection.itviews[1], a:transpose()))
+projection:remove_axis(2)
+assert(lr.array_equal(projection.itviews[1], {1, 3}))
+```
+
 ## Iterate with buffers
 
 Add `buffered` to read operands in chunks. Use `op_dtypes` to convert elements

@@ -143,6 +143,20 @@ static int remove_multi_index(lua_State *L)
     return 0;
 }
 
+static int remove_axis(lua_State *L)
+{
+    lua_iterator *iter=open_iterator(L);
+    lua_Integer axis=luaL_checkinteger(L,2);
+    if(axis<0)axis+=iter->plan.nd+1;
+    if(axis<1 || axis>iter->plan.nd)return luaL_error(L,"iterator axis is out of bounds");
+    ln_error err={0};
+    if(ln_iterator_remove_axis(&iter->plan,(int)axis-1,&err)<0)return ln_lua_fail(L,&err);
+    iter->range_stop=iter->plan.size;
+    if(iter->range_start>iter->range_stop)iter->range_start=iter->range_stop;
+    reset(L,iter);
+    return 0;
+}
+
 static int enable_external_loop(lua_State *L)
 {
     lua_iterator *iter=open_iterator(L);
@@ -294,6 +308,7 @@ static const luaL_Reg iterator_methods[]={
     {"next",next_values},{"iternext",iternext},{"reset",reset_iterator},
     {"copy",copy_iterator},{"close",close_iterator},
     {"remove_multi_index",remove_multi_index},{"enable_external_loop",enable_external_loop},
+    {"remove_axis",remove_axis},
     {NULL,NULL}
 };
 
@@ -335,6 +350,16 @@ static int iterator_index(lua_State *L)
     else if(!strcmp(key,"has_multi_index"))lua_pushboolean(L,(flags & LN_ITER_MULTI_INDEX)!=0);
     else if(!strcmp(key,"has_delayed_bufalloc"))lua_pushboolean(L,(flags & LN_ITER_DELAY_BUFALLOC)!=0);
     else if(!strcmp(key,"operands"))push_operands(L,plan->count);
+    else if(!strcmp(key,"itviews")) {
+        ln_error err={0};
+        lua_createtable(L,plan->count,0);
+        for(int i=0;i<plan->count;i++) {
+            ln_array *view=ln_iterator_full_view(plan,i,&err);
+            if(!view)return ln_lua_fail(L,&err);
+            ln_lua_push_array(L,view);
+            lua_seti(L,-2,i+1);
+        }
+    }
     else if(!strcmp(key,"iterrange")) {
         if((lua_Integer)iter->range_stop==LLONG_MAX)
             return luaL_error(L,"one-past range endpoint exceeds Lua's integer range");

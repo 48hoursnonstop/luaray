@@ -345,6 +345,7 @@ static int can_coalesce(ln_iter_wide a,ln_intp n,ln_iter_wide b,ln_intp m)
 static void plan_loops(ln_iterator *iter)
 {
     iter->loop_nd=0;
+    memset(iter->inner_stride,0,sizeof iter->inner_stride);
     if(!iter->nd)return;
     ln_intp flat_strides[LN_MAXDIMS]={0};
     unsigned index=iter->flags & (LN_ITER_C_INDEX|LN_ITER_F_INDEX);
@@ -379,6 +380,8 @@ static void plan_loops(ln_iterator *iter)
                 merge=can_coalesce(previous[i],inner,strides[i],length);
         }
         if(merge) {
+            if(iter->loop_shape[iter->loop_nd-1]==1)
+                iter->loop_axis[iter->loop_nd-1]=axis;
             iter->loop_shape[iter->loop_nd-1]=merged;
             for(int i=0;i<stride_count;i++)if(!previous[i])previous[i]=strides[i];
         } else {
@@ -386,8 +389,6 @@ static void plan_loops(ln_iterator *iter)
             iter->loop_axis[iter->loop_nd++]=axis;
             memcpy(previous,strides,(size_t)stride_count*sizeof *strides);
         }
-        if(merge && iter->loop_shape[iter->loop_nd-1]==length)
-            iter->loop_axis[iter->loop_nd-1]=axis;
         if(iter->loop_nd==1)for(int i=0;i<iter->count;i++)iter->inner_stride[i]=(ln_intp)previous[i];
     }
 }
@@ -457,6 +458,34 @@ int ln_iterator_remove_multi_index(ln_iterator *iter,ln_error *err)
     plan_loops(iter);
     plan_buffers(iter);
     return validate_buffer_mask(iter,err);
+}
+
+int ln_iterator_remove_axis(ln_iterator *iter,int axis,ln_error *err)
+{
+    unsigned incompatible=LN_ITER_C_INDEX|LN_ITER_F_INDEX|LN_ITER_BUFFERED;
+    if(!(iter->flags & LN_ITER_MULTI_INDEX) || (iter->flags & incompatible))
+        return iterator_error(err,"axis removal requires an unbuffered iterator with only multi_index tracking");
+    if(axis<0 || axis>=iter->nd)return iterator_error(err,"iterator axis is out of bounds");
+    if(!iter->shape[axis])return iterator_error(err,"cannot fix an empty axis at its origin");
+
+    ln_intp size=1;
+    for(int d=0;d<iter->nd;d++)if(d!=axis &&
+            ln_mul_sizes_with_overflow(&size,size,iter->shape[d]))
+        return iterator_error(err,"remaining iterator shape exceeds the native range");
+    int used=0;
+    for(int d=0;d<iter->nd;d++) {
+        int current=iter->axes[d];
+        if(current!=axis)iter->axes[used++]=current-(current>axis);
+    }
+    for(int d=axis;d<iter->nd-1;d++) {
+        iter->shape[d]=iter->shape[d+1];
+        iter->reversed[d]=iter->reversed[d+1];
+        for(int i=0;i<iter->count;i++)iter->strides[i][d]=iter->strides[i][d+1];
+    }
+    iter->nd--;
+    iter->size=size;
+    plan_loops(iter);
+    return 0;
 }
 
 int ln_iterator_initialize(ln_iterator *iter,int count,const ln_array *const *operands,
@@ -572,6 +601,24 @@ ln_array *ln_iterator_view(const ln_iterator *iter,int operand,
         return ln_array_view(&base,1,&length,&iter->inner_stride[operand],data,err);
     }
     return ln_array_view(&base,0,NULL,NULL,data,err);
+}
+
+ln_array *ln_iterator_full_view(const ln_iterator *iter,int operand,ln_error *err)
+{
+    if(iter->flags & LN_ITER_BUFFERED) {
+        iterator_error(err,"full views require an unbuffered iterator");
+        return NULL;
+    }
+    ln_intp shape[LN_MAXDIMS],strides[LN_MAXDIMS],coordinates[LN_MAXDIMS]={0};
+    if(iter->size)ln_iterator_coordinates(iter,0,coordinates);
+    for(int d=0;d<iter->loop_nd;d++) {
+        int axis=iter->loop_axis[d],out=iter->loop_nd-1-d;
+        shape[out]=iter->loop_shape[d];
+        ln_iter_wide stride=iter->strides[operand][axis];
+        strides[out]=(ln_intp)(iter->reversed[axis]?-stride:stride);
+    }
+    ln_array base=view_prototype(iter,operand);
+    return ln_array_view(&base,iter->loop_nd,shape,strides,cell_address(iter,operand,coordinates),err);
 }
 
 ln_intp ln_iterator_buffer_length(const ln_iterator *iter,ln_intp position,ln_intp stop)

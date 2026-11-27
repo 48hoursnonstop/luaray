@@ -72,10 +72,12 @@ int ln_iterator_initialize(ln_iterator *iter,int count,const ln_array *const *op
                            ln_error *err);
 void ln_iterator_destroy(ln_iterator *iter);
 int ln_iterator_remove_multi_index(ln_iterator *iter,ln_error *err);
+int ln_iterator_remove_axis(ln_iterator *iter,int axis,ln_error *err);
 void ln_iterator_coordinates(const ln_iterator *iter,ln_intp position,ln_intp *coordinates);
 ln_intp ln_iterator_position(const ln_iterator *iter,const ln_intp *coordinates);
 ln_array *ln_iterator_view(const ln_iterator *iter,int operand,
                            const ln_intp *coordinates,ln_error *err);
+ln_array *ln_iterator_full_view(const ln_iterator *iter,int operand,ln_error *err);
 ln_intp ln_iterator_buffer_length(const ln_iterator *iter,ln_intp position,ln_intp stop);
 ln_array *ln_iterator_buffer(const ln_iterator *iter,int operand,
                              ln_intp position,ln_intp length,ln_error *err);

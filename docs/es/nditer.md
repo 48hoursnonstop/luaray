@@ -71,6 +71,26 @@ assert(table.concat(sums, ",") == "4,6")
   existan vistas, un redimensionamiento que deba reasignar esa memoria genera
   un error.
 
+## Ver y proyectar el recorrido
+
+`it.itviews` devuelve una vista por operando en un iterador sin buffers.
+Los ejes van del más lento al más rápido según el orden del recorrido,
+con las agrupaciones e inversiones de strides correspondientes. Las vistas
+abarcan el recorrido actual desde su origen, con independencia del cursor.
+
+Usa `it:remove_axis(axis)` para fijar un eje lógico en su primer elemento.
+Crea un iterador sin buffers con `multi_index` para usar este método. Los
+ejes se numeran desde 1 y los negativos cuentan desde el final. Al eliminar
+un eje, el cursor se reinicia y el límite pasa al nuevo tamaño del recorrido.
+El inicio del rango se conserva hasta ese nuevo límite.
+
+```lua
+local projection <close> = lr.nditer(a, {order = "F", flags = {"multi_index"}})
+assert(lr.array_equal(projection.itviews[1], a:transpose()))
+projection:remove_axis(2)
+assert(lr.array_equal(projection.itviews[1], {1, 3}))
+```
+
 ## Iterar con buffers
 
 Añade `buffered` para leer operandos por bloques. Con `op_dtypes` puedes

@@ -1,6 +1,19 @@
 # Validation
 
-## Current source · 0.205.0-dev
+## Current source · 0.206.0-dev
+
+The [ndarray iterator guide](../nditer.md) covers buffered reductions along axes. The NumPy 2.5.5
+comparison passed 822 cases and 45,000 checks. The maintained suites and
+667 Lua documentation blocks passed. ASan and UBSan passed 116 cumulative
+fixtures with 109 objects instrumented. Leak detection was disabled and
+linked dependencies were partially instrumented.
+
+In 14 masked cases, NumPy 2.5.5 wrote a different selection from the
+broadcast mask. LuaRay checked these destinations against an unmasked
+NumPy control with the broadcast mask applied separately. The original
+writeback traces were retained in the reference evidence.
+
+## LuaRay 0.205.0-dev
 
 The [ndarray iterator guide](../nditer.md) covers buffered scalar reductions. The NumPy 2.5.5
 comparison passed 360 cases and 14,556 checks. The maintained suites and

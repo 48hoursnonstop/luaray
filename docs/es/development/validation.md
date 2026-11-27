@@ -1,6 +1,19 @@
 # Verificación
 
-## Código actual · 0.205.0-dev
+## Código actual · 0.206.0-dev
+
+La [guía del iterador ndarray](../nditer.md) cubre reducciones por eje con buffers. La comparación con
+NumPy 2.5.5 aprobó 822 casos y 45 000 comprobaciones. Pasaron
+las suites mantenidas y los 667 bloques Lua de documentación. ASan y UBSan
+aprobaron 116 referencias acumuladas con 109 objetos instrumentados. La
+detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+En 14 casos con máscara, NumPy 2.5.5 escribió una selección distinta de la
+máscara por broadcasting. LuaRay comprobó los destinos con un control de
+NumPy sin máscara y aplicó la máscara por separado. Las trazas originales
+de escritura se conservaron en la evidencia de referencia.
+
+## LuaRay 0.205.0-dev
 
 La [guía del iterador ndarray](../nditer.md) cubre reducciones escalares con buffers. La comparación con
 NumPy 2.5.5 aprobó 360 casos y 14 556 comprobaciones. Pasaron

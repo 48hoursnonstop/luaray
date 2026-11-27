@@ -1,5 +1,5 @@
 {
-  "version": "0.205.0-dev",
+  "version": "0.206.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -186,7 +186,7 @@
     "Isdtype/common_type do not claim Python scalar class returns, subclass/foreign dispatch, object/structured/variableStringDType or every ABI. Isdtype matches scalar classes; descriptor equivalence has different semantics. Common_type is metadata-only and does not validate element convertibility.",
     "Ordinary scalar to clongdouble packing follows the source double-component conversion. This is not an assertion of full scalar/array casting fidelity; source Python class protocols, warnings, every ABI and every operation remain uncertified.",
     "Business day offsets reject overflow and stage computed results before writing out. Text offsets use Lua decimal ASCII digits. Full NumPy partial-write behavior and Python argument protocols are not claimed.",
-    "nditer uses one-based positions and separate Lua returns. Buffered reductions currently use one accumulator per operand."
+    "nditer uses one-based positions and separate Lua returns. Grouped masked reductions enforce the documented per-accumulator selection."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -196,14 +196,14 @@
     "src/lua_iterator.c",
     "lua/luaray/nditer.lua",
     "src/lua_iterator_writeback.c",
-    "tests/lua/iterator_reduction_regression.lua"
+    "tests/lua/iterator_axis_reduction_regression.lua"
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "iterator-reduction": 360
+    "iterator-axis-reduction": 822
   },
-  "new_reference_checks": 14556,
-  "new_check_semantics": "Buffered scalar accumulators, zero-stride block sharing, masked writeback, dtype conversion and ranges.",
+  "new_reference_checks": 45000,
+  "new_check_semantics": "Independent buffered accumulators along axes, grouped chunk timing, dtype transfer, and masks.",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -375,10 +375,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "b1abbe891726999265812e6521211c102c2769705415f6f36b01f101d14db4ab",
-      "files": 503
+      "sha256": "a93792d2e9036e3ddc6e69e956d7eca755ba7f50c16f5fdd7d1748c58123f1cc",
+      "files": 504
     },
-    "version": "0.205.0-dev",
+    "version": "0.206.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -725,15 +725,17 @@
       "matrix202-iterator-buffered-write.lua",
       "matrix203-iterator-mask.lua",
       "matrix204-iterator-views.lua",
-      "matrix205-iterator-reduction.lua"
+      "matrix205-iterator-reduction.lua",
+      "matrix206-iterator-axis-reduction.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.205.0-dev-sanitizers.log"
+    "log": "artifacts/matrix-0.206.0-dev-sanitizers.log"
   },
   "iterator_range196_differences": {
     "cases": 270,
     "condition": "The original NumPy 2.5.5 indexed range traversal differs from the same logical window of a full traversal. Full traversal slices verify the affected cases separately."
   },
-  "buffered_index_control_cases": 24
+  "buffered_index_control_cases": 24,
+  "masked_reduction206_disagreements": 14
 }

@@ -1,6 +1,14 @@
 # Validation
 
-## Current source · 0.202.0-dev
+## Current source · 0.203.0-dev
+
+The [ndarray iterator guide](../nditer.md) covers mask-controlled buffered writeback. The NumPy 2.5.5
+comparison passed 447 cases and 11,237 checks. The maintained suites and
+661 Lua documentation blocks passed. ASan and UBSan passed 113 cumulative
+fixtures with 109 objects instrumented. Leak detection was disabled and
+linked dependencies were partially instrumented.
+
+## LuaRay 0.202.0-dev
 
 The [ndarray iterator guide](../nditer.md) covers writable streaming buffers and chunk writeback. The NumPy 2.5.5
 comparison passed 594 cases and 23,950 checks. The maintained suites and

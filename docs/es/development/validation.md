@@ -1,6 +1,14 @@
 # Verificación
 
-## Código actual · 0.202.0-dev
+## Código actual · 0.203.0-dev
+
+La [guía del iterador ndarray](../nditer.md) cubre escritura por bloques con máscaras. La comparación con
+NumPy 2.5.5 aprobó 447 casos y 11 237 comprobaciones. Pasaron
+las suites mantenidas y los 661 bloques Lua de documentación. ASan y UBSan
+aprobaron 113 referencias acumuladas con 109 objetos instrumentados. La
+detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.202.0-dev
 
 La [guía del iterador ndarray](../nditer.md) cubre buffers escribibles y escritura por bloques. La comparación con
 NumPy 2.5.5 aprobó 594 casos y 23 950 comprobaciones. Pasaron

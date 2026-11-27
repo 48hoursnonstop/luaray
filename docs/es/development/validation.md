@@ -1,6 +1,42 @@
 # Verificación
 
-## Código actual · 0.199.0-dev
+## Código actual · 0.203.0-dev
+
+La [guía del iterador ndarray](../nditer.md) cubre escritura por bloques con máscaras. La comparación con
+NumPy 2.5.5 aprobó 447 casos y 11 237 comprobaciones. Pasaron
+las suites mantenidas y los 661 bloques Lua de documentación. ASan y UBSan
+aprobaron 113 referencias acumuladas con 109 objetos instrumentados. La
+detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.202.0-dev
+
+La [guía del iterador ndarray](../nditer.md) cubre buffers escribibles y escritura por bloques. La comparación con
+NumPy 2.5.5 aprobó 594 casos y 23 950 comprobaciones. Pasaron
+las suites mantenidas y los 659 bloques Lua de documentación. ASan y UBSan
+aprobaron 112 referencias acumuladas con 109 objetos instrumentados. La
+detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.201.0-dev
+
+La [guía del iterador ndarray](../nditer.md) cubre bloques contiguos e inicialización diferida. La comparación con
+NumPy 2.5.5 aprobó 372 casos y 22 059 comprobaciones. Pasaron
+las suites mantenidas y los 657 bloques Lua de documentación. ASan y UBSan
+aprobaron 111 referencias acumuladas con 109 objetos instrumentados. La
+detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.200.0-dev
+
+La [guía del iterador ndarray](../nditer.md) cubre buffers de solo lectura y bloques con rangos. La comparación con
+NumPy 2.5.5 aprobó 725 casos y 55 750 comprobaciones. Pasaron
+las suites mantenidas y los 655 bloques Lua de documentación. ASan y UBSan
+aprobaron 110 referencias acumuladas con 109 objetos instrumentados. La
+detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+Los 24 casos con buffers y seguimiento de índices compararon los índices con
+un recorrido independiente sin buffers. NumPy 2.5.5 devolvió coordenadas
+atrasadas o índices planos inválidos. Los datos provinieron de su recorrido con buffers.
+
+## LuaRay 0.199.0-dev
 
 La [guía del iterador ndarray](../nditer.md) cubre operandos solapados y excepciones elemento a elemento. La comparación con
 NumPy 2.5.5 aprobó 300 casos y 5 092 comprobaciones. Pasaron

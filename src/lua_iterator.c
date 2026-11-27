@@ -1,13 +1,14 @@
 #include "lua_iterator.h"
 #include "ln_iterator.h"
 #include "lua_array_api.h"
+#include <limits.h>
 #include <string.h>
 
 #define ITERATOR_MT "luaray.nditer"
 
 typedef struct lua_iterator {
     ln_iterator plan;
-    ln_intp position;
+    ln_intp position,range_start,range_stop;
     int started;
 } lua_iterator;
 
@@ -25,7 +26,7 @@ static lua_iterator *open_iterator(lua_State *L)
 
 static void require_position(lua_State *L,const lua_iterator *iter)
 {
-    if(iter->position>=iter->plan.size)luaL_error(L,"iterator is past the end");
+    if(iter->position>=iter->range_stop)luaL_error(L,"iterator is past the end");
 }
 
 static int close_iterator(lua_State *L)
@@ -36,17 +37,40 @@ static int close_iterator(lua_State *L)
     return 0;
 }
 
+static void reset(lua_iterator *iter)
+{
+    iter->position=iter->range_start;
+    iter->started=0;
+}
+
 static int reset_iterator(lua_State *L)
 {
+    reset(open_iterator(L));
+    return 0;
+}
+
+static int remove_multi_index(lua_State *L)
+{
     lua_iterator *iter=open_iterator(L);
-    iter->position=0;
-    iter->started=0;
+    ln_iterator_remove_multi_index(&iter->plan);
+    reset(iter);
+    return 0;
+}
+
+static int enable_external_loop(lua_State *L)
+{
+    lua_iterator *iter=open_iterator(L);
+    unsigned blocked=LN_ITER_MULTI_INDEX|LN_ITER_C_INDEX|LN_ITER_F_INDEX|LN_ITER_RANGED;
+    if(iter->plan.flags & blocked)
+        return luaL_error(L,"unbuffered external loops cannot track indices or ranges");
+    iter->plan.flags|=LN_ITER_EXTERNAL_LOOP;
+    reset(iter);
     return 0;
 }
 
 static void advance(lua_iterator *iter)
 {
-    if(iter->position>=iter->plan.size)return;
+    if(iter->position>=iter->range_stop)return;
     ln_intp step=(iter->plan.flags & LN_ITER_EXTERNAL_LOOP) && iter->plan.loop_nd?
         iter->plan.loop_shape[0]:1;
     iter->position+=step;
@@ -56,7 +80,7 @@ static int iternext(lua_State *L)
 {
     lua_iterator *iter=iterator(L);
     if(iter->plan.count)advance(iter);
-    lua_pushboolean(L,iter->plan.count && iter->position<iter->plan.size);
+    lua_pushboolean(L,iter->plan.count && iter->position<iter->range_stop);
     return 1;
 }
 
@@ -88,7 +112,7 @@ static int next_values(lua_State *L)
     lua_iterator *iter=iterator(L);
     if(!iter->plan.count)return 0;
     if(iter->started)advance(iter);
-    if(iter->position>=iter->plan.size)return 0;
+    if(iter->position>=iter->range_stop)return 0;
     iter->started=1;
     return push_values(L,iter,0);
 }
@@ -119,7 +143,7 @@ static void push_position_table(lua_State *L,const ln_intp *values,int count,int
 {
     lua_createtable(L,count,0);
     for(int i=0;i<count;i++) {
-        lua_pushinteger(L,values[i]+add);
+        lua_pushinteger(L,(lua_Integer)values[i]+add);
         lua_seti(L,-2,i+1);
     }
 }
@@ -146,7 +170,9 @@ static void push_operands(lua_State *L,int count)
 
 static const luaL_Reg iterator_methods[]={
     {"next",next_values},{"iternext",iternext},{"reset",reset_iterator},
-    {"copy",copy_iterator},{"close",close_iterator},{NULL,NULL}
+    {"copy",copy_iterator},{"close",close_iterator},
+    {"remove_multi_index",remove_multi_index},{"enable_external_loop",enable_external_loop},
+    {NULL,NULL}
 };
 
 static int iterator_index(lua_State *L)
@@ -176,7 +202,7 @@ static int iterator_index(lua_State *L)
     unsigned flags=plan->flags;
     unsigned flat=flags & (LN_ITER_C_INDEX|LN_ITER_F_INDEX);
     if(!strcmp(key,"finished")) {
-        lua_pushboolean(L,!plan->count || iter->position>=plan->size);
+        lua_pushboolean(L,!plan->count || iter->position>=iter->range_stop);
         return 1;
     }
     open_iterator(L);
@@ -186,6 +212,12 @@ static int iterator_index(lua_State *L)
     else if(!strcmp(key,"has_index"))lua_pushboolean(L,flat!=0);
     else if(!strcmp(key,"has_multi_index"))lua_pushboolean(L,(flags & LN_ITER_MULTI_INDEX)!=0);
     else if(!strcmp(key,"operands"))push_operands(L,plan->count);
+    else if(!strcmp(key,"iterrange")) {
+        if((lua_Integer)iter->range_stop==LLONG_MAX)
+            return luaL_error(L,"one-past range endpoint exceeds Lua's integer range");
+        ln_intp bounds[]={iter->range_start,iter->range_stop};
+        push_position_table(L,bounds,2,1);
+    }
     else if(!strcmp(key,"dtypes")) {
         lua_createtable(L,plan->count,0);
         for(int i=0;i<plan->count;i++) {
@@ -225,6 +257,16 @@ static ln_intp checked_position(lua_State *L,int argument,ln_intp size)
     return (ln_intp)(value-1);
 }
 
+static ln_intp range_boundary(lua_State *L,int index,ln_intp size)
+{
+    lua_rawgeti(L,3,index);
+    lua_Integer bound=lua_tointegerx(L,-1,NULL);
+    if(!lua_isinteger(L,-1) || bound<1 || bound-1>size)
+        luaL_error(L,"iterator range endpoint out of bounds");
+    lua_pop(L,1);
+    return (ln_intp)(bound-1);
+}
+
 static int iterator_set(lua_State *L)
 {
     lua_iterator *iter=open_iterator(L);
@@ -234,7 +276,17 @@ static int iterator_set(lua_State *L)
     const char *key=lua_type(L,2)==LUA_TSTRING?lua_tolstring(L,2,&length):NULL;
     if(!key || strlen(key)!=length)return luaL_error(L,"iterator property is read-only");
     ln_intp position;
-    if(!strcmp(key,"iterindex")) {
+    if(!strcmp(key,"iterrange")) {
+        if(!(flags & LN_ITER_RANGED))return luaL_error(L,"iterator range requires ranged");
+        luaL_checktype(L,3,LUA_TTABLE);
+        if(lua_rawlen(L,3)!=2)return luaL_error(L,"iterator range requires two endpoints");
+        ln_intp first=range_boundary(L,1,plan->size),stop=range_boundary(L,2,plan->size);
+        if(first>stop)return luaL_error(L,"iterator range begins after its end");
+        iter->range_start=first;
+        iter->range_stop=stop;
+        reset(iter);
+        return 0;
+    } else if(!strcmp(key,"iterindex")) {
         if(flags & LN_ITER_EXTERNAL_LOOP)return luaL_error(L,"cannot seek an external-loop iterator");
         position=checked_position(L,3,plan->size);
     } else {
@@ -261,6 +313,8 @@ static int iterator_set(lua_State *L)
         } else return luaL_error(L,"iterator property is read-only");
         position=ln_iterator_position(plan,coordinates);
     }
+    if(position<iter->range_start || position>=iter->range_stop)
+        return luaL_error(L,"index is outside the iterator range");
     iter->position=position;
     iter->started=0;
     return 0;
@@ -322,6 +376,7 @@ int ln_lua_iterator(lua_State *L)
         {"external_loop",LN_ITER_EXTERNAL_LOOP},{"multi_index",LN_ITER_MULTI_INDEX},
         {"c_index",LN_ITER_C_INDEX},{"f_index",LN_ITER_F_INDEX},
         {"zerosize_ok",LN_ITER_ZEROSIZE_OK},{"reduce_ok",LN_ITER_REDUCE_OK},
+        {"ranged",LN_ITER_RANGED},
         {"refs_ok",0},{NULL,0}
     };
     static const named_flag operand_flags[]={
@@ -390,6 +445,7 @@ int ln_lua_iterator(lua_State *L)
         ln_iterator_destroy(&iter->plan);
         return ln_lua_fail(L,&err);
     }
+    iter->range_stop=iter->plan.size;
     for(size_t i=0;i<count;i++)if(!operands[i]) {
         ln_array *output=iter->plan.operands[i];
         ln_array *view=snapshot(output,&err);

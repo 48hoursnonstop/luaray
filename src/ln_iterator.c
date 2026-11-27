@@ -180,6 +180,7 @@ static int can_coalesce(ln_iter_wide a,ln_intp n,ln_iter_wide b,ln_intp m)
 
 static void plan_loops(ln_iterator *iter)
 {
+    iter->loop_nd=0;
     if(!iter->nd)return;
     ln_intp flat_strides[LN_MAXDIMS]={0};
     unsigned index=iter->flags & (LN_ITER_C_INDEX|LN_ITER_F_INDEX);
@@ -224,6 +225,13 @@ static void plan_loops(ln_iterator *iter)
     }
 }
 
+void ln_iterator_remove_multi_index(ln_iterator *iter)
+{
+    if(!(iter->flags & LN_ITER_MULTI_INDEX))return;
+    iter->flags&=~LN_ITER_MULTI_INDEX;
+    plan_loops(iter);
+}
+
 int ln_iterator_initialize(ln_iterator *iter,int count,const ln_array *const *operands,
                            const unsigned *permissions,const ln_iterator_request *request,
                            ln_error *err)
@@ -240,6 +248,8 @@ int ln_iterator_initialize(ln_iterator *iter,int count,const ln_array *const *op
         return iterator_error(err,"c_index and f_index cannot be combined");
     if((flags & LN_ITER_EXTERNAL_LOOP) && (indices || (flags & LN_ITER_MULTI_INDEX)))
         return iterator_error(err,"external_loop cannot track indices");
+    if((flags & LN_ITER_EXTERNAL_LOOP) && (flags & LN_ITER_RANGED))
+        return iterator_error(err,"unbuffered ranges cannot use external_loop");
     iter->count=count;
     iter->flags=flags;
     if(infer_shape(iter,operands,request,err)<0)return -1;

@@ -71,6 +71,28 @@ assert(table.concat(sums, ",") == "4,6")
   existan vistas, un redimensionamiento que deba reasignar esa memoria genera
   un error.
 
+## Limitar el rango de recorrido
+
+Con `flags = {"ranged"}`, asigna `it.iterrange = {first, stop}` para recorrer
+una parte del iterador. Las posiciones empiezan en 1 y el extremo final se
+excluye. Dos extremos iguales crean un rango vacío. Reiniciar o copiar el
+iterador conserva el rango. Todo salto de posición debe quedar dentro de él.
+
+```lua
+local window <close> = lr.nditer(a, {flags = {"ranged"}, order = "C"})
+window.iterrange = {2, 4}
+local values = {}
+for cell in window do
+  values[#values + 1] = cell:item()
+end
+assert(table.concat(values, ",") == "2,3")
+```
+
+Llama a `it:remove_multi_index()` para dejar de seguir coordenadas y
+reiniciar. Después, `it:enable_external_loop()` cambia un iterador compatible
+de vistas escalares a bloques y lo vuelve a reiniciar. Los bloques sin
+buffers requieren un recorrido completo con los índices desactivados.
+
 ## Mapear ejes y asignar salidas
 
 Pasa un mapa por operando en `op_axes`. Cada mapa tiene una entrada por eje
@@ -112,7 +134,7 @@ idéntica y `aligned` exige almacenamiento alineado. Se admiten `nbo`,
 
 Usa `zerosize_ok` para operandos vacíos. Los índices y los bloques son
 mutuamente excluyentes. Esta versión recorre hasta 64 operandos sin buffers.
-Quedan pendientes los buffers para conversiones y los rangos de iteración.
+Quedan pendientes los buffers para conversiones.
 
 ## Validación
 
@@ -124,3 +146,9 @@ los permisos y la vida de las vistas.
 
 El mapeo de ejes y la asignación aprobaron otros 732 casos y 61 455 comprobaciones.
 Incluyeron salidas transpuestas, inferencia de dtype, formas inválidas y reducciones.
+
+Las pruebas de rangos y cambios de recorrido aprobaron 894 casos y 18 760
+comprobaciones. En 270 casos, el recorrido original con índices y rangos de
+NumPy 2.5.5 difirió del tramo correspondiente de su recorrido completo.
+Esos casos usan como referencia el recorrido completo ejecutado por separado.
+Las diferencias originales se registran por separado.

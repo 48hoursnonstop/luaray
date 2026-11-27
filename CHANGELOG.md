@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.196.0-dev
+
+Adds bounded `nditer` ranges with one-based half-open endpoints. Iterators
+can stop tracking coordinates and switch to strided blocks at runtime.
+Range checks bound every seek and advance.
+
 ## 0.195.0-dev
 
 Adds explicit `nditer` axis maps and shape constraints. Iteration can allocate

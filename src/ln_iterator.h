@@ -11,7 +11,8 @@ enum ln_iter_flags {
     LN_ITER_C_INDEX       = 1 << 2,
     LN_ITER_F_INDEX       = 1 << 3,
     LN_ITER_ZEROSIZE_OK   = 1 << 4,
-    LN_ITER_REDUCE_OK     = 1 << 5
+    LN_ITER_REDUCE_OK     = 1 << 5,
+    LN_ITER_RANGED        = 1 << 6
 };
 
 enum ln_iter_operand_flags {
@@ -50,6 +51,7 @@ int ln_iterator_initialize(ln_iterator *iter,int count,const ln_array *const *op
                            const unsigned *permissions,const ln_iterator_request *request,
                            ln_error *err);
 void ln_iterator_destroy(ln_iterator *iter);
+void ln_iterator_remove_multi_index(ln_iterator *iter);
 void ln_iterator_coordinates(const ln_iterator *iter,ln_intp position,ln_intp *coordinates);
 ln_intp ln_iterator_position(const ln_iterator *iter,const ln_intp *coordinates);
 ln_array *ln_iterator_view(const ln_iterator *iter,int operand,

@@ -49,7 +49,9 @@ return function(lr)
     if type(options)~='table' then error('nditer options must be a table',2) end
     for key in pairs(options) do
       if key~='order' and key~='flags' and key~='op_flags' and key~='op_axes' and
-          key~='itershape' and key~='op_dtypes' and key~='casting' then error('unsupported nditer option',2) end
+          key~='itershape' and key~='op_dtypes' and key~='casting' and key~='buffersize' then
+        error('unsupported nditer option',2)
+      end
     end
     local inputs=type(input)=='table' and sequence(input,'operands') or {input}
     if #inputs<1 or #inputs>64 then error('nditer requires one to 64 operands',2) end
@@ -73,6 +75,8 @@ return function(lr)
     if type(order)~='string' then error('nditer order must be a string',2) end
     local casting=options.casting==nil and 'safe' or options.casting
     if type(casting)~='string' then error('nditer casting must be a string',2) end
+    local buffersize=options.buffersize==nil and 0 or options.buffersize
+    if math.type(buffersize)~='integer' then error('nditer buffer size must be a Lua integer',2) end
     local arrays,dtypes,readable,missing,promote={},{},{},{},{}
     for i,operand in ipairs(inputs) do
       local array=type(operand)=='userdata' and operand.ndim~=nil
@@ -110,6 +114,6 @@ return function(lr)
       local common=lr.result_type(table.unpack(readable))
       for _,i in ipairs(missing) do dtypes[i]=common end
     end
-    return iterator(arrays,order:upper(),flags,op_flags,maps,shape,dtypes,casting)
+    return iterator(arrays,order:upper(),flags,op_flags,maps,shape,dtypes,casting,buffersize)
   end
 end

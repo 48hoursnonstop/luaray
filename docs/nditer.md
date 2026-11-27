@@ -70,6 +70,33 @@ assert(table.concat(sums, ",") == "4,6")
   references. Views already returned keep their storage alive. A resize that
   would reallocate that storage raises an error while views retain it.
 
+## Stream read-only buffers
+
+Add `buffered` to read operands in chunks. Use `op_dtypes` to convert elements
+as each chunk loads. `buffersize` sets the target number of elements per
+chunk and defaults to 8192. With `grow_inner`, a direct strided block can
+exceed that size. A block may stay on the original storage when its layout
+and dtype already fit. Materialized blocks retain their values as iteration
+advances or closes.
+
+```lua
+local buffered <close> = lr.nditer(a, {
+  flags = {"buffered", "external_loop"},
+  op_dtypes = {"float64"},
+  buffersize = 2
+})
+local total = 0
+for block in buffered do
+  assert(block.dtype == "float64" and block.size <= 2)
+  total = total + lr.sum(block)
+end
+assert(total == 10)
+```
+
+Buffered external loops can use `ranged`. A buffered scalar iterator supports
+seeking through `iterindex` and reading its logical indices. For a writable
+operand that needs conversion, use `updateifcopy` with an unbuffered iterator.
+
 ## Restrict the traversal range
 
 With `flags = {"ranged"}`, assign `it.iterrange = {first, stop}` to visit a
@@ -204,8 +231,7 @@ ndarrays. For reductions that repeatedly visit the same physical cell, use
 are accepted for LuaRay's native descriptors.
 
 Use `zerosize_ok` for empty operands. Index tracking and external loops are
-mutually exclusive. This version covers unbuffered traversal of up to 64
-operands. Streaming casting buffers are pending.
+mutually exclusive. An iterator accepts up to 64 operands.
 
 ## Validation
 

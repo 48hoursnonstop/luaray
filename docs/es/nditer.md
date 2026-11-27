@@ -71,6 +71,35 @@ assert(table.concat(sums, ",") == "4,6")
   existan vistas, un redimensionamiento que deba reasignar esa memoria genera
   un error.
 
+## Leer por bloques con buffers
+
+Añade `buffered` para leer operandos por bloques. Con `op_dtypes` puedes
+convertir los elementos al cargar cada bloque. `buffersize` indica el número
+objetivo de elementos por bloque y su valor predeterminado es 8192.
+Con `grow_inner`, un bloque que usa directamente los strides originales
+puede superar ese tamaño. Cuando el diseño en memoria y el dtype lo permiten,
+el bloque usa el almacenamiento original. Los bloques materializados
+conservan sus valores al avanzar o cerrar el iterador.
+
+```lua
+local buffered <close> = lr.nditer(a, {
+  flags = {"buffered", "external_loop"},
+  op_dtypes = {"float64"},
+  buffersize = 2
+})
+local total = 0
+for block in buffered do
+  assert(block.dtype == "float64" and block.size <= 2)
+  total = total + lr.sum(block)
+end
+assert(total == 10)
+```
+
+Los bucles externos con buffers admiten `ranged`. Un iterador escalar con
+buffers permite desplazarse mediante `iterindex` y leer sus índices lógicos.
+Si necesitas convertir un operando escribible, usa `updateifcopy` con un
+iterador sin buffers.
+
 ## Limitar el rango de recorrido
 
 Con `flags = {"ranged"}`, asigna `it.iterrange = {first, stop}` para recorrer
@@ -207,8 +236,7 @@ idéntica y `aligned` exige almacenamiento alineado. Se admiten `nbo`,
 `nosubtype` y `refs_ok` para los descriptores nativos de LuaRay.
 
 Usa `zerosize_ok` para operandos vacíos. Los índices y los bloques son
-mutuamente excluyentes. Esta versión recorre hasta 64 operandos sin buffers.
-Quedan pendientes los buffers de conversión por lotes.
+mutuamente excluyentes. Un iterador admite hasta 64 operandos.
 
 ## Validación
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.200.0-dev
+
+Adds read-only buffered iteration with chunked dtype conversion, configurable
+buffer sizes, and ranged external loops. Direct views retain their strides
+when the layout permits. Materialized views keep their data after iteration.
+
 ## 0.199.0-dev
 
 Adds `copy_if_overlap` to protect reads from overlapping writes. Identical

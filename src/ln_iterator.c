@@ -33,6 +33,8 @@ static int prepare_operand(ln_iterator *iter,int index,const ln_array *operand,
     if(access!=LN_ITER_READONLY && access!=LN_ITER_READWRITE && access!=LN_ITER_WRITEONLY)
         return iterator_error(err,"each iterator operand requires exactly one access mode");
     int writable=access!=LN_ITER_READONLY;
+    if(writable && (iter->flags & LN_ITER_BUFFERED))
+        return iterator_error(err,"buffered iteration requires readonly operands");
     if(writable && (permissions & (LN_ITER_COPY|LN_ITER_UPDATEIFCOPY))==LN_ITER_COPY)
         return iterator_error(err,"copy requires a readonly operand; writable copies require updateifcopy");
     if(!operand && (!(permissions & LN_ITER_ALLOCATE) || !writable))
@@ -197,13 +199,19 @@ static int prepare_conversion(ln_iterator *iter,int index,const ln_array *input,
     int read=!(permissions & LN_ITER_WRITEONLY);
     if(writable && !(permissions & LN_ITER_UPDATEIFCOPY) && !force_copy)
         return iterator_error(err,"writable iterator conversion requires updateifcopy");
-    if(input->nd && !(permissions & (LN_ITER_COPY|LN_ITER_UPDATEIFCOPY)) && !force_copy)
-        return iterator_error(err,"iterator conversion requires copy permission or buffering");
     if(read && !ln_dtype_can_cast(input->descr,target,casting))
         return iterator_error(err,"iterator operand cannot be cast under the selected rule");
     if(writable && (!ln_dtype_can_cast(target,input->descr,casting) ||
             ln_dtype_validate_transfer(target,input->descr,err)<0))
         return iterator_error(err,"iterator result cannot be written back under the selected rule");
+    if(input->nd && !(permissions & (LN_ITER_COPY|LN_ITER_UPDATEIFCOPY)) && !force_copy) {
+        if(!(iter->flags & LN_ITER_BUFFERED))
+            return iterator_error(err,"iterator conversion requires copy permission or buffering");
+        if(ln_dtype_validate_transfer(input->descr,target,err)<0)return -1;
+        iter->dtypes[index]=target;
+        iter->deferred[index]=1;
+        return 0;
+    }
     ln_array *temp=ln_array_new(input->nd,input->dimensions,target,0,0,err);
     if(!temp)return -1;
     /* Omitted axes are packed most tightly, in their logical C order. The
@@ -359,11 +367,59 @@ static void plan_loops(ln_iterator *iter)
             iter->loop_shape[iter->loop_nd-1]=merged;
             for(int i=0;i<stride_count;i++)if(!previous[i])previous[i]=strides[i];
         } else {
-            iter->loop_shape[iter->loop_nd++]=length;
+            iter->loop_shape[iter->loop_nd]=length;
+            iter->loop_axis[iter->loop_nd++]=axis;
             memcpy(previous,strides,(size_t)stride_count*sizeof *strides);
         }
+        if(merge && iter->loop_shape[iter->loop_nd-1]==length)
+            iter->loop_axis[iter->loop_nd-1]=axis;
         if(iter->loop_nd==1)for(int i=0;i<iter->count;i++)iter->inner_stride[i]=(ln_intp)previous[i];
     }
+}
+
+/* Prefer a larger chunk when its useful elements grow at least as quickly
+ * as the number of transfers. This follows NumPy's buffering cost model. */
+static void plan_buffers(ln_iterator *iter)
+{
+    if(!(iter->flags & LN_ITER_BUFFERED) || !iter->size)return;
+    ln_intp span=iter->loop_nd?iter->loop_shape[0]:1;
+    ln_intp best_span=span,core=1;
+    int best_dim=0,cost=1,single[LN_ITER_MAX_OPERANDS];
+    int grow=!!(iter->flags & LN_ITER_GROW_INNER);
+    for(int i=0;i<iter->count;i++) {
+        single[i]=1;
+        cost+=iter->deferred[i];
+    }
+    int best_cost=cost;
+    for(int dim=1;dim<iter->loop_nd;dim++) {
+        if(span>=iter->buffer_size && (cost>1 || !grow))break;
+        int axis=iter->loop_axis[dim];
+        for(int i=0;i<iter->count;i++)if(single[i]==dim) {
+            ln_iter_wide stride=iter->strides[i][axis];
+            if(iter->reversed[axis])stride=-stride;
+            if((ln_iter_wide)iter->inner_stride[i]*span==stride)single[i]++;
+            else cost+=!iter->deferred[i];
+        }
+        ln_intp inner=span;
+        span*=iter->loop_shape[dim];
+        ln_intp usable=span;
+        if(usable>iter->buffer_size && (cost>1 || !grow))usable=iter->buffer_size;
+        if(cost*(double)best_span<=best_cost*(double)usable) {
+            best_dim=dim;
+            best_span=span;
+            best_cost=cost;
+            core=inner;
+        }
+    }
+    for(int i=0;i<iter->count;i++) {
+        iter->buffered[i]=iter->deferred[i] || single[i]<=best_dim;
+        iter->buffer_repeated[i]=single[i]>best_dim && iter->inner_stride[i]==0;
+    }
+    iter->buffer_core=core;
+    iter->buffer_span=best_span;
+    iter->buffer_capacity=best_span;
+    if(best_span>iter->buffer_size && (best_cost>1 || !grow))
+        iter->buffer_capacity=core*(iter->buffer_size/core);
 }
 
 void ln_iterator_remove_multi_index(ln_iterator *iter)
@@ -371,6 +427,7 @@ void ln_iterator_remove_multi_index(ln_iterator *iter)
     if(!(iter->flags & LN_ITER_MULTI_INDEX))return;
     iter->flags&=~LN_ITER_MULTI_INDEX;
     plan_loops(iter);
+    plan_buffers(iter);
 }
 
 int ln_iterator_initialize(ln_iterator *iter,int count,const ln_array *const *operands,
@@ -389,10 +446,11 @@ int ln_iterator_initialize(ln_iterator *iter,int count,const ln_array *const *op
         return iterator_error(err,"c_index and f_index cannot be combined");
     if((flags & LN_ITER_EXTERNAL_LOOP) && (indices || (flags & LN_ITER_MULTI_INDEX)))
         return iterator_error(err,"external_loop cannot track indices");
-    if((flags & LN_ITER_EXTERNAL_LOOP) && (flags & LN_ITER_RANGED))
+    if((flags & LN_ITER_EXTERNAL_LOOP) && (flags & LN_ITER_RANGED) && !(flags & LN_ITER_BUFFERED))
         return iterator_error(err,"unbuffered ranges cannot use external_loop");
     iter->count=count;
     iter->flags=flags;
+    iter->buffer_size=request->buffer_size>0?request->buffer_size:8192;
     if(infer_shape(iter,operands,request,err)<0)return -1;
     if(!iter->size && !(flags & LN_ITER_ZEROSIZE_OK))
         return iterator_error(err,"zero-sized iteration requires zerosize_ok");
@@ -415,6 +473,7 @@ int ln_iterator_initialize(ln_iterator *iter,int count,const ln_array *const *op
             return -1;
     }
     plan_loops(iter);
+    plan_buffers(iter);
     return 0;
 }
 
@@ -440,23 +499,84 @@ ln_intp ln_iterator_position(const ln_iterator *iter,const ln_intp *coordinates)
     return position;
 }
 
-ln_array *ln_iterator_view(const ln_iterator *iter,int operand,
-                           const ln_intp *coordinates,ln_error *err)
+static char *cell_address(const ln_iterator *iter,int operand,const ln_intp *coordinates)
 {
-    const ln_array *source=iter->operands[operand];
-    ln_array base=*source;
+    ln_iter_wide offset=0;
+    for(int axis=0;axis<iter->nd;axis++)
+        offset+=(ln_iter_wide)coordinates[axis]*iter->strides[operand][axis];
+    return iter->operands[operand]->data+(ln_intp)offset;
+}
+
+static ln_array view_prototype(const ln_iterator *iter,int operand)
+{
+    ln_array base=*iter->operands[operand];
     base.descr=iter->dtypes[operand];
     if(iter->readonly[operand]) {
         base.flags&=~LN_ARRAY_WRITEABLE;
         base.flags|=LN_ARRAY_READONLY_VIEW;
     }
-    ln_iter_wide offset=0;
-    for(int axis=0;axis<iter->nd;axis++)
-        offset+=(ln_iter_wide)coordinates[axis]*iter->strides[operand][axis];
-    char *data=source->data+(ln_intp)offset;
+    return base;
+}
+
+ln_array *ln_iterator_view(const ln_iterator *iter,int operand,
+                           const ln_intp *coordinates,ln_error *err)
+{
+    ln_array base=view_prototype(iter,operand);
+    char *data=cell_address(iter,operand,coordinates);
     if(iter->flags & LN_ITER_EXTERNAL_LOOP) {
         ln_intp length=iter->loop_nd?iter->loop_shape[0]:1;
         return ln_array_view(&base,1,&length,&iter->inner_stride[operand],data,err);
     }
     return ln_array_view(&base,0,NULL,NULL,data,err);
+}
+
+ln_intp ln_iterator_buffer_length(const ln_iterator *iter,ln_intp position,ln_intp stop)
+{
+    ln_intp offset=position%iter->buffer_core;
+    ln_intp length=offset?iter->buffer_core-offset:iter->buffer_span-position%iter->buffer_span;
+    if(length>stop-position)length=stop-position;
+    if(length>iter->buffer_capacity)length=iter->buffer_capacity;
+    return length;
+}
+
+ln_array *ln_iterator_buffer(const ln_iterator *iter,int operand,
+                             ln_intp position,ln_intp length,ln_error *err)
+{
+    ln_intp coordinates[LN_MAXDIMS];
+    ln_iterator_coordinates(iter,position,coordinates);
+    char *data=cell_address(iter,operand,coordinates);
+    ln_intp stride=iter->inner_stride[operand];
+    if(!iter->buffered[operand]) {
+        ln_array base=view_prototype(iter,operand);
+        return ln_array_view(&base,1,&length,&stride,data,err);
+    }
+    const ln_dtype *target=iter->dtypes[operand];
+    ln_intp count=iter->buffer_repeated[operand]?1:length;
+    ln_array *buffer=ln_array_new(1,&count,target,0,0,err);
+    if(!buffer)return NULL;
+    ln_intp inner=iter->loop_nd?iter->loop_shape[0]:1;
+    for(ln_intp done=0;done<count;) {
+        ln_intp run=inner-(position+done)%inner;
+        if(run>count-done)run=count-done;
+        if(done) {
+            ln_iterator_coordinates(iter,position+done,coordinates);
+            data=cell_address(iter,operand,coordinates);
+        }
+        if(ln_cast_strided_numeric(data,stride,iter->operands[operand]->descr,
+                                  buffer->data+done*(ln_intp)target->elsize,
+                                  (ln_intp)target->elsize,target,run,err)<0) {
+            ln_array_free(buffer);
+            return NULL;
+        }
+        done+=run;
+    }
+    buffer->flags&=~LN_ARRAY_WRITEABLE;
+    buffer->flags|=LN_ARRAY_READONLY_VIEW;
+    if(iter->buffer_repeated[operand]) {
+        ln_intp zero=0;
+        ln_array *view=ln_array_view(buffer,1,&length,&zero,buffer->data,err);
+        ln_array_free(buffer);
+        return view;
+    }
+    return buffer;
 }

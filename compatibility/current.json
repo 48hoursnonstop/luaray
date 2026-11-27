@@ -1,5 +1,5 @@
 {
-  "version": "0.194.0-dev",
+  "version": "0.197.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -186,7 +186,7 @@
     "Isdtype/common_type do not claim Python scalar class returns, subclass/foreign dispatch, object/structured/variableStringDType or every ABI. Isdtype matches scalar classes; descriptor equivalence has different semantics. Common_type is metadata-only and does not validate element convertibility.",
     "Ordinary scalar to clongdouble packing follows the source double-component conversion. This is not an assertion of full scalar/array casting fidelity; source Python class protocols, warnings, every ABI and every operation remain uncertified.",
     "Business day offsets reject overflow and stage computed results before writing out. Text offsets use Lua decimal ASCII digits. Full NumPy partial-write behavior and Python argument protocols are not claimed.",
-    "nditer uses one-based positions and separate Lua returns for multiple operands. Cast buffers, explicit operand axes, allocation and range restrictions are pending."
+    "nditer uses one-based positions and separate Lua returns. Indexed range verification retains original NumPy disagreements separately. Streaming buffers remain pending."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -195,15 +195,14 @@
     "src/ln_iterator.c",
     "src/lua_iterator.c",
     "lua/luaray/nditer.lua",
-    "tests/native/test_iterator_core.c",
-    "tests/lua/nditer_regression.lua"
+    "tests/lua/iterator_casting_regression.lua"
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "nditer": 1405
+    "iterator-casting": 883
   },
-  "new_reference_checks": 90012,
-  "new_check_semantics": "Native unbuffered axis ordering and coalescing, views, broadcasting, index state, access and lifetime.",
+  "new_reference_checks": 25849,
+  "new_check_semantics": "Whole-array read-only iterator conversions, aligned copies, common dtypes and preserved traversal.",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -375,10 +374,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "cd8102702fc491b6782410b92e1d77a6a930cf438bd436df1348961bd1769ad7",
-      "files": 490
+      "sha256": "df94d1aca5aa3cfb98e08400279b7c19e700def44ccb384268eb59ce0104e60e",
+      "files": 493
     },
-    "version": "0.194.0-dev",
+    "version": "0.197.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -712,10 +711,17 @@
       "matrix191-business-days.lua",
       "matrix192-business-day-count.lua",
       "matrix193-business-day-offset.lua",
-      "matrix194-nditer.lua"
+      "matrix194-nditer.lua",
+      "matrix195-iterator-mapping.lua",
+      "matrix196-iterator-range.lua",
+      "matrix197-iterator-casting.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.194.0-dev-sanitizers.log"
+    "log": "artifacts/matrix-0.197.0-dev-sanitizers.log"
+  },
+  "iterator_range196_differences": {
+    "cases": 270,
+    "condition": "The original NumPy 2.5.5 indexed range traversal differs from the same logical window of a full traversal. Full traversal slices verify the affected cases separately."
   }
 }

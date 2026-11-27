@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.193.0-dev
+
+Adds `lr.busday_offset` with signed offsets, all six business-day roll rules and
+the two direction aliases, custom holiday calendars, broadcasting, and writable
+output views. Generic datetime construction accepts all-NaT text arrays.
+
 ## 0.192.0-dev
 
 - Standardized Lua documentation examples and API references on the `lr` alias.

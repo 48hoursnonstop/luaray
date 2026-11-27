@@ -45,6 +45,38 @@ int main(void)
     assert(!ln_busday_count(a,b,mask,none,&err));
     assert(strstr(err.message,"NaT"));
 
+    const ln_dtype *int64=ln_dtype_by_num(sizeof(long)==sizeof(int64_t)?LN_LONG:LN_LONGLONG);
+    ln_array *offsets=ln_array_new(1,&two,int64,0,0,&err);
+    assert(offsets);
+    const int64_t steps[]={1,-1};
+    memcpy(offsets->data,steps,sizeof steps);
+    first=0;
+    memcpy(a->data,&first,sizeof first);
+    memcpy(mask->data,weekdays,sizeof weekdays);
+    ln_array *shifted=ln_busday_offset(a,offsets,mask,holidays,LN_BUSDAY_RAISE,&err);
+    assert(shifted && shifted->descr==days && ln_array_size(shifted)==2);
+    int64_t shifted_days[2];
+    memcpy(shifted_days,shifted->data,sizeof shifted_days);
+    assert(shifted_days[0]==5 && shifted_days[1]==-1);
+    ln_array_free(shifted);
+
+    memset(mask->data,1,(size_t)seven);
+    memcpy(offsets->data,&extreme[1],sizeof first);
+    shifted=ln_busday_offset(a,offsets,mask,none,LN_BUSDAY_RAISE,&err);
+    assert(shifted);
+    memcpy(shifted_days,shifted->data,sizeof shifted_days);
+    assert(shifted_days[0]==INT64_MAX && shifted_days[1]==-1);
+    ln_array_free(shifted);
+    first=1;
+    memcpy(a->data,&first,sizeof first);
+    assert(!ln_busday_offset(a,offsets,mask,none,LN_BUSDAY_RAISE,&err));
+    assert(strstr(err.message,"datetime64[D] range"));
+    memcpy(a->data,&extreme[0],sizeof first);
+    memcpy(offsets->data,steps,sizeof steps);
+    assert(!ln_busday_offset(a,offsets,mask,none,LN_BUSDAY_PRECEDING,&err));
+    assert(strstr(err.message,"datetime64[D] range"));
+
+    ln_array_free(offsets);
     ln_array_free(none);
     ln_array_free(b);
     ln_array_free(a);

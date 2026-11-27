@@ -1,9 +1,13 @@
 -- NumPy 2.5.5 datetime_busday.c and datetime_busdaycal.c.
 return function(lr)
   local count_days=lr._busday_count
+  local offset_days=lr._busday_offset
   lr._busday_count=nil
+  lr._busday_offset=nil
   local calendars=setmetatable({},{__mode='k'})
   local names={Mon=1,Tue=2,Wed=3,Thu=4,Fri=5,Sat=6,Sun=7}
+  local rolls={raise=0,nat=1,following=2,forward=2,preceding=3,backward=3,
+    modifiedfollowing=4,modifiedpreceding=5}
 
   local calendar_methods={
     __name='luaray.busdaycalendar',
@@ -61,11 +65,11 @@ return function(lr)
     return lr.asanyarray(lr.logical_and(active,lr.logical_not(lr.isnat(dates))))
   end
 
-  local function settings(cfg,query)
+  local function settings(cfg,query,extra)
     if cfg==nil then return {} end
     if type(cfg)~='table' then error('business day options must be a table',3) end
     for key in pairs(cfg) do
-      if key~='weekmask' and key~='holidays' and
+      if key~='weekmask' and key~='holidays' and key~=extra and
           (not query or (key~='calendar' and key~='out')) then
         error('unknown business day option',3)
       end
@@ -123,7 +127,7 @@ return function(lr)
     return ordered
   end
 
-  local function count_operand(input)
+  local function date_operand(input)
     if type(input)=='string' then
       input=lr.array({input},'datetime64'):reshape({})
     elseif type(input)~='userdata' then
@@ -137,9 +141,50 @@ return function(lr)
   function lr.busday_count(first,last,options)
     local config=settings(options,true)
     local state=resolve_calendar(config)
-    local count=count_days(count_operand(first),count_operand(last),state.weekmask,state.holidays)
+    local count=count_days(date_operand(first),date_operand(last),state.weekmask,state.holidays)
     if config.out~=nil then return assign_output(config.out,count) end
     if count.ndim==0 then return count:item() end
     return count
+  end
+
+  local function convert_offsets(input,depth)
+    if type(input)=='string' then
+      local text=input:match('^%s*(.-)%s*$')
+      if not text:match('^[+-]?%d[%d_]*$') or text:find('_[^%d]') or text:sub(-1)=='_' then
+        error('offset text must contain a base-10 integer',3)
+      end
+      -- Lua's explicit-base tonumber wraps on overflow. Its ordinary decimal
+      -- parser instead reports values outside int64 as floating-point numbers.
+      local value=tonumber((text:gsub('_','')))
+      if math.type(value)~='integer' then error('offset exceeds int64 range',3) end
+      return value
+    elseif type(input)=='table' then
+      if depth>=64 then error('offset dimensions exceed the array rank limit',3) end
+      local result={}
+      for key,value in pairs(input) do result[key]=convert_offsets(value,depth+1) end
+      return result
+    end
+    return input
+  end
+
+  local function offset_operand(input)
+    if type(input)=='userdata' and input.ndim~=nil then
+      if not lr.can_cast(input.dtype,'int64','safe') then
+        error('offset array cannot be safely cast to int64',3)
+      end
+      return lr.asanyarray(input,{dtype='int64'})
+    end
+    return lr.array(convert_offsets(input,0),'int64')
+  end
+
+  function lr.busday_offset(input,offsets,options)
+    local config=settings(options,true,'roll')
+    local roll=rolls[config.roll==nil and 'raise' or config.roll]
+    if roll==nil then error('invalid business day roll rule',2) end
+    local state=resolve_calendar(config)
+    local result=offset_days(date_operand(input),offset_operand(offsets),state.weekmask,state.holidays,roll)
+    if config.out~=nil then return assign_output(config.out,result) end
+    if result.ndim==0 then return result:item() end
+    return result
   end
 end

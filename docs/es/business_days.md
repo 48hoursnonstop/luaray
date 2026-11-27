@@ -40,3 +40,5 @@ los resultados de broadcasting.
 ## Validación
 
 Aprobaron **597 casos / 6 824 comprobaciones** con NumPy 2.5.5. Las pruebas cubren máscaras de días de la semana, festivos ordenados y únicos, NaT, conversión segura de fechas, consultas escalares y con broadcasting y arreglos de salida modificables.
+
+Consulta el [conteo](business_day_count.md) y el [desplazamiento](business_day_offset.md) por días hábiles para usar el calendario en consultas.

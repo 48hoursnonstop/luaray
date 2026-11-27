@@ -34,10 +34,12 @@ numéricos familiares; la [guía de arrays](arrays.md) explica cómo se usan des
 - **¿Buscas una operación?** Usa la referencia del menú lateral o busca su nombre.
 - **¿Vienes de NumPy?** Consulta [disponibilidad y límites de API](api_inventory.md).
 
-::: info Versión de desarrollo · 0.192.0-dev
+::: info Versión de desarrollo · 0.193.0-dev
 LuaRay usa NumPy 2.5.5 como referencia principal. La compatibilidad depende de la
 operación y del dtype. El [inventario](api_inventory.md) registra nombres disponibles
 y funciones pendientes; las APIs disponibles siguen clasificadas como parciales.
 :::
 
 Los [cambios en 0.192](release_192.md) reúnen todo el trabajo desde la 0.173.
+
+Usa los [desplazamientos por días hábiles](business_day_offset.md) para mover fechas con calendarios personalizados.

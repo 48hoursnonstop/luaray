@@ -13,7 +13,7 @@ or NumPy name in the [API inventory](api_inventory.md).
 | Work with signals | [Fourier transforms](fft.md), [FFT helpers](fft_helpers.md), [windows](windows.md), [convolution](convolution.md) |
 | Work with matrices and tensors | [Linear algebra](linalg.md), [products](vector_products.md), [Einstein summation](einsum.md) |
 | Generate samples and fit models | [Random generators](random.md), [interpolation](interpolation.md), [polynomial fitting](polyfit.md) |
-| Work with dates | [Dates and durations](temporal_ranges.md), [business-day calendars](business_days.md), [business-day intervals](business_day_count.md) |
+| Work with dates | [Dates and durations](temporal_ranges.md), [business-day calendars](business_days.md), [business-day intervals](business_day_count.md), [business-day offsets](business_day_offset.md) |
 
 See [changes in 0.192](release_192.md) for the operations added or expanded since
 0.173, and [validation](development/validation.md) for the checks behind this release.

@@ -1,5 +1,5 @@
 {
-  "version": "0.192.0-dev",
+  "version": "0.193.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -8,8 +8,8 @@
   "status": "implemented_partial",
   "availability_inventory": {
     "scoped_names": 675,
-    "available_callables": 503,
-    "missing_bindings": 171,
+    "available_callables": 504,
+    "missing_bindings": 170,
     "not_applicable_to_lua": 1,
     "complete_apis_declared": 0,
     "scope": "Direct public callable names; not overall compatibility"
@@ -184,17 +184,18 @@
     "Fromiter supports fixed native scalar dtypes and strict Lua callback iteration; structured/subarray/object/variableStringDType, like, Python iteration/length-hint protocols and higher-rank elements remain unsupported. Temporal scalar userdata retain existing construction limits; typed rank-zero arrays use raw casting. The constructor cannot suspend across a callback; coroutine.wrap producers run on their own coroutine.",
     "Finfo/iinfo constants were verified on Linux x86 native formats only. Full Python scalar classes, mutable/cached-property behavior and multiline representations, custom/non-native-endian dtypes and every ABI remain uncertified. Wide constants use documented independent typed scalar adaptations.",
     "Isdtype/common_type do not claim Python scalar class returns, subclass/foreign dispatch, object/structured/variableStringDType or every ABI. Isdtype matches scalar classes; descriptor equivalence has different semantics. Common_type is metadata-only and does not validate element convertibility.",
-    "Ordinary scalar to clongdouble packing follows the source double-component conversion. This is not an assertion of full scalar/array casting fidelity; source Python class protocols, warnings, every ABI and every operation remain uncertified."
+    "Ordinary scalar to clongdouble packing follows the source double-component conversion. This is not an assertion of full scalar/array casting fidelity; source Python class protocols, warnings, every ABI and every operation remain uncertified.",
+    "Business day offsets reject overflow and stage computed results before writing out. Text offsets use Lua decimal ASCII digits. Full NumPy partial-write behavior and Python argument protocols are not claimed."
   ],
   "apis": {
-    "numpy.busday_count": "implemented_partial"
+    "numpy.busday_offset": "implemented_partial"
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "e07c01461860104cd3058bba036864f259a2e1662e1a04d840300aa6b190f1ab",
-      "files": 482
+      "sha256": "acc482f22dbe5c781141ceb4acc85650e7403e34a6c27ce7ad76be64b339ad46",
+      "files": 483
     },
-    "version": "0.192.0-dev",
+    "version": "0.193.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -520,25 +521,26 @@
       "matrix189-polyfit.lua",
       "matrix190-array-iteration.lua",
       "matrix191-business-days.lua",
-      "matrix192-business-day-count.lua"
+      "matrix192-business-day-count.lua",
+      "matrix193-business-day-offset.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.192.0-dev-sanitizers.log"
+    "log": "artifacts/matrix-0.193.0-dev-sanitizers.log"
   },
   "evidence": [
     "src/ln_busday.c",
     "src/lua_busday.c",
     "lua/luaray/business_days.lua",
     "tests/native/test_busday_core.c",
-    "tests/lua/business_day_count_regression.lua"
+    "tests/lua/business_day_offset_regression.lua"
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "business-day-count": 346
+    "business-day-offset": 579
   },
-  "new_reference_checks": 5125,
-  "new_check_semantics": "The checks cover signed intervals, endpoint rules, typed day casting, weekend masks, normalized holidays and broadcasting. The native tests also exercise NaT and overflow at the representable tick limits.",
+  "new_reference_checks": 8670,
+  "new_check_semantics": "Roll selection, month boundaries, NaT, typed dates and offsets, broadcasting, calendars, safe outputs and signed ranges.",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -705,6 +707,7 @@
         "cases": 346,
         "checks": 5125
       }
-    ]
+    ],
+    "version": "0.192.0-dev"
   }
 }

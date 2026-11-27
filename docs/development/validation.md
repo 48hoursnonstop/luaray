@@ -1,5 +1,16 @@
 # Validation
 
+## Current source · 0.193.0-dev
+
+The [business-day offset guide](../business_day_offset.md) covers the new
+calendar operation. Its differential fixture passed 579 cases and 8,670 checks
+against NumPy 2.5.5. All 82 maintained native suites, 165 maintained Lua suites,
+7 public Lua programs and 639 documentation blocks across 198 pages passed.
+
+The ASan/UBSan audit passed with 105 instrumented objects and 103 cumulative
+reference files. The 161 frozen differential fixtures passed in the regular build. Linked
+dependencies received partial instrumentation, and leak detection was disabled.
+
 ## LuaRay 0.192.0-dev
 
 | Check | Scope |

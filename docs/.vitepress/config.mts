@@ -82,6 +82,7 @@ const pages = [
     ['Date and duration ranges', 'Rangos de fechas y duraciones', 'temporal_ranges'],
     ['Business day calendars', 'Calendarios de días hábiles', 'business_days'],
     ['Counting business days', 'Contar días hábiles', 'business_day_count'],
+    ['Shifting dates by business days', 'Desplazar fechas por días hábiles', 'business_day_offset'],
     ['Finite differences', 'Diferencias finitas', 'differences'],
     ['Numerical gradients', 'Gradientes numéricos', 'gradient'],
     ['Trapezoidal integration', 'Integración trapezoidal', 'integration'],

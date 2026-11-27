@@ -1,5 +1,17 @@
 # Verificación
 
+## Código actual · 0.193.0-dev
+
+La [guía de desplazamientos por días hábiles](../business_day_offset.md) explica
+la nueva operación. Aprobaron 579 casos y 8 670 comprobaciones diferenciales
+con NumPy 2.5.5. También aprobaron 82 suites nativas, 165 suites Lua, 7 programas
+públicos y 639 bloques de documentación en 198 páginas.
+
+La auditoría con ASan/UBSan aprobó con 105 objetos instrumentados y 103 archivos
+acumulados de referencia. También aprobaron los 161 archivos congelados en la compilación regular.
+Las dependencias enlazadas recibieron instrumentación parcial y la detección
+de fugas estaba desactivada.
+
 ## LuaRay 0.192.0-dev
 
 | Prueba | Alcance |

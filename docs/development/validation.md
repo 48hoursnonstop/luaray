@@ -1,6 +1,16 @@
 # Validation
 
-## Current source · 0.195.0-dev
+## Current source · 0.196.0-dev
+
+The [iterator range guide](../nditer.md) covers 894 range and loop-control
+cases, which passed 18,760 checks. The original NumPy results differ in 270
+indexed range cases. Each uses the independently executed full traversal as its
+reference. Maintained suites, 161 frozen fixtures and 647 documentation blocks
+passed. ASan and UBSan passed 106 cumulative fixtures with 108 instrumented
+objects. Leak detection was disabled and linked dependencies were partially
+instrumented.
+
+## LuaRay 0.195.0-dev
 
 The [ndarray iterator guide](../nditer.md) covers axis mappings and allocated
 outputs. The NumPy 2.5.5 comparison passed 732 cases and 61,455 checks.

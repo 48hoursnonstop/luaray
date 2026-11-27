@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.207.0-dev
+
+Adds linked read-only nested iterators over logical axis groups. Each
+inner iterator follows its parent's cursor while returned views retain
+their original locations.
+
 ## 0.206.0-dev
 
 Adds buffered reductions along axes, groups compatible accumulator blocks,

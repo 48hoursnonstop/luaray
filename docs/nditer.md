@@ -90,6 +90,31 @@ projection:remove_axis(2)
 assert(lr.array_equal(projection.itviews[1], {1, 3}))
 ```
 
+## Nest iterators over axis groups
+
+`lr.nested_iters(operands, axis_groups, options)` returns one iterator per
+group. Moving an outer iterator resets its inner iterators at the new
+position. Use one-based axis numbers and assign each axis to one group.
+Omitted axes stay at their first element. An empty group contributes one
+position.
+
+Nested iteration currently uses unbuffered read-only operands with an
+accessible origin. Specify `order` or `flags` as with `lr.nditer`.
+`external_loop` applies to the innermost iterator.
+
+```lua
+local rows, entries = lr.nested_iters(a, {{1}, {2}})
+local sums = {}
+for _ in rows do
+  local sum = 0
+  for value in entries do sum = sum + value:item() end
+  sums[#sums + 1] = sum
+end
+rows:close()
+entries:close()
+assert(table.concat(sums, ",") == "3,7")
+```
+
 ## Iterate with buffers
 
 Add `buffered` to read operands in chunks. Use `op_dtypes` to convert elements

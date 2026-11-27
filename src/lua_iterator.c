@@ -14,7 +14,7 @@ typedef struct lua_iterator {
     ln_intp buffer_start,buffer_stop;
     ln_array *buffers[LN_ITER_MAX_OPERANDS];
     uint64_t pending;
-    int started,active;
+    int started,active,nested;
 } lua_iterator;
 
 static lua_iterator *iterator(lua_State *L)
@@ -97,6 +97,75 @@ static void load_chunk(lua_State *L,lua_iterator *iter,ln_intp position,ln_intp 
     if(stage_chunk(iter,&iter->plan,position,stop,mode,&err)<0)ln_lua_fail(L,&err);
 }
 
+static void reset_descendants(lua_State *L,int head,lua_iterator *parent)
+{
+    if(!parent->nested)return;
+    int top=lua_gettop(L);
+    luaL_checkstack(L,LN_MAXDIMS,"nested iterator depth");
+    for(int depth=1;depth<LN_MAXDIMS && parent->position<parent->range_stop;depth++) {
+        if(lua_getiuservalue(L,head,3)!=LUA_TUSERDATA)break;
+        lua_iterator *child=luaL_checkudata(L,-1,ITERATOR_MT);
+        if(!child->plan.count)break;
+        ln_iterator_rebase(&child->plan,&parent->plan,parent->position);
+        child->position=child->range_start;
+        child->started=0;
+        parent=child;
+        head=lua_gettop(L);
+    }
+    lua_settop(L,top);
+}
+
+static int same_input_layout(const ln_array *a,const ln_array *b)
+{
+    return a->owner==b->owner && a->data==b->data && a->descr==b->descr && a->nd==b->nd &&
+        !memcmp(a->dimensions,b->dimensions,(size_t)a->nd*sizeof a->dimensions[0]) &&
+        !memcmp(a->strides,b->strides,(size_t)a->nd*sizeof a->strides[0]);
+}
+
+int ln_lua_nested_attach(lua_State *L)
+{
+    luaL_checktype(L,1,LUA_TTABLE);
+    size_t count=lua_rawlen(L,1);
+    if(count<2 || count>LN_MAXDIMS)return luaL_error(L,"nested iterator count is out of range");
+    lua_iterator *levels[LN_MAXDIMS];
+    uint64_t used[LN_ITER_MAX_OPERANDS]={0};
+    for(size_t level=0;level<count;level++) {
+        lua_rawgeti(L,1,(lua_Integer)level+1);
+        lua_iterator *iter=luaL_checkudata(L,-1,ITERATOR_MT);
+        lua_pop(L,1);
+        if(!iter->plan.count || iter->nested || (iter->plan.flags & LN_ITER_BUFFERED))
+            return luaL_error(L,"nested iteration requires fresh unbuffered iterators");
+        if(level+1<count && (iter->plan.flags & LN_ITER_EXTERNAL_LOOP))
+            return luaL_error(L,"nested external loops belong to the innermost iterator");
+        for(size_t prev=0;prev<level;prev++)if(levels[prev]==iter)
+            return luaL_error(L,"nested iterator levels must be distinct");
+        if(level && iter->plan.count!=levels[0]->plan.count)
+            return luaL_error(L,"nested iterator operand counts must match");
+        for(int i=0;i<iter->plan.count;i++) {
+            const ln_array *input=iter->plan.operands[i];
+            if(!iter->plan.readonly[i] || !ln_array_size(input) || iter->plan.origin[i])
+                return luaL_error(L,"nested iteration requires read-only operands with an accessible origin");
+            if(level && !same_input_layout(input,levels[0]->plan.operands[i]))
+                return luaL_error(L,"nested iterators must share operand layouts");
+            if(used[i] & iter->plan.used_axes[i])
+                return luaL_error(L,"nested iterator axes must be disjoint");
+            used[i]|=iter->plan.used_axes[i];
+        }
+        levels[level]=iter;
+    }
+    for(size_t level=0;level<count;level++) {
+        levels[level]->nested=1;
+        if(level+1==count)break;
+        lua_rawgeti(L,1,(lua_Integer)level+1);
+        lua_rawgeti(L,1,(lua_Integer)level+2);
+        lua_setiuservalue(L,-2,3);
+        lua_pop(L,1);
+    }
+    lua_rawgeti(L,1,1);
+    reset_descendants(L,lua_gettop(L),levels[0]);
+    return 0;
+}
+
 static int close_iterator_with_status(lua_State *L,int report)
 {
     lua_iterator *iter=iterator(L);
@@ -109,6 +178,8 @@ static int close_iterator_with_status(lua_State *L,int report)
     lua_setiuservalue(L,1,1);
     lua_pushnil(L);
     lua_setiuservalue(L,1,2);
+    lua_pushnil(L);
+    lua_setiuservalue(L,1,3);
     if(report && status<0)return ln_lua_fail(L,&err);
     if(report && writeback_status<0)return ln_lua_fail(L,&writeback_err);
     return 0;
@@ -123,6 +194,7 @@ static void reset(lua_State *L,lua_iterator *iter)
     iter->plan.flags&=~LN_ITER_DELAY_BUFALLOC;
     iter->position=iter->range_start;
     iter->started=0;
+    reset_descendants(L,1,iter);
 }
 
 static int reset_iterator(lua_State *L)
@@ -143,6 +215,7 @@ static int remove_multi_index(lua_State *L)
     iter->plan=plan;
     iter->position=iter->range_start;
     iter->started=0;
+    reset_descendants(L,1,iter);
     return 0;
 }
 
@@ -163,6 +236,9 @@ static int remove_axis(lua_State *L)
 static int enable_external_loop(lua_State *L)
 {
     lua_iterator *iter=open_iterator(L);
+    if(lua_getiuservalue(L,1,3)==LUA_TUSERDATA)
+        return luaL_error(L,"nested external loops belong to the innermost iterator");
+    lua_pop(L,1);
     unsigned flags=iter->plan.flags;
     unsigned blocked=LN_ITER_MULTI_INDEX|LN_ITER_C_INDEX|LN_ITER_F_INDEX;
     if((flags & blocked) || ((flags & LN_ITER_RANGED) && !(flags & LN_ITER_BUFFERED)))
@@ -186,6 +262,7 @@ static void advance(lua_State *L,lua_iterator *iter)
     ln_intp next=iter->position+step;
     load_chunk(L,iter,next,iter->range_stop,ADVANCE_CHUNK);
     iter->position=next;
+    reset_descendants(L,1,iter);
 }
 
 static int iternext(lua_State *L)
@@ -254,9 +331,10 @@ static ln_array *snapshot(const ln_array *array,ln_error *err)
 static int copy_iterator(lua_State *L)
 {
     const lua_iterator *original=open_iterator(L);
-    lua_iterator *copy=lua_newuserdatauv(L,sizeof *copy,2);
+    lua_iterator *copy=lua_newuserdatauv(L,sizeof *copy,3);
     *copy=*original;
     copy->active=0;
+    copy->nested=0;
     memset(copy->plan.operands,0,sizeof copy->plan.operands);
     memset(copy->buffers,0,sizeof copy->buffers);
     luaL_setmetatable(L,ITERATOR_MT);
@@ -449,6 +527,7 @@ static int iterator_set(lua_State *L)
         iter->range_stop=stop;
         iter->position=first;
         iter->started=0;
+        reset_descendants(L,1,iter);
         return 0;
     } else if(!strcmp(key,"iterindex")) {
         require_buffer(L,iter);
@@ -485,6 +564,7 @@ static int iterator_set(lua_State *L)
     load_chunk(L,iter,position,iter->range_stop,SEEK_CHUNK);
     iter->position=position;
     iter->started=0;
+    reset_descendants(L,1,iter);
     return 0;
 }
 
@@ -616,7 +696,7 @@ int ln_lua_iterator(lua_State *L)
         lua_setfield(L,-2,"__metatable");
     }
     lua_pop(L,1);
-    lua_iterator *iter=lua_newuserdatauv(L,sizeof *iter,2);
+    lua_iterator *iter=lua_newuserdatauv(L,sizeof *iter,3);
     memset(iter,0,sizeof *iter);
     luaL_setmetatable(L,ITERATOR_MT);
     lua_pushvalue(L,1);

@@ -1,6 +1,8 @@
 return function(lr)
   local iterator=lr._iterator
+  local attach_nested=lr._nested_attach
   lr._iterator=nil
+  lr._nested_attach=nil
 
   local function sequence(value,name)
     if type(value)~='table' then error(name..' must be a sequence',3) end
@@ -115,5 +117,45 @@ return function(lr)
       for _,i in ipairs(missing) do dtypes[i]=common end
     end
     return iterator(arrays,order:upper(),flags,op_flags,maps,shape,dtypes,casting,buffersize)
+  end
+
+  function lr.nested_iters(input,axis_groups,options)
+    local groups=sequence(axis_groups,'nested axis groups')
+    if #groups<2 or #groups>64 then error('provide two to 64 nested axis groups',2) end
+    if options==nil then options={} end
+    if type(options)~='table' then error('nested iterator options must be a table',2) end
+    for key in pairs(options) do
+      if key~='order' and key~='flags' then error('unsupported nested iterator option',2) end
+    end
+    if input==nil then error('nested iteration requires operands',2) end
+    local operands=type(input)=='table' and sequence(input,'operands') or {input}
+    if #operands<1 or #operands>64 then error('provide one to 64 operands',2) end
+    local arrays={}
+    for i,operand in ipairs(operands) do arrays[i]=lr.asanyarray(operand) end
+    local flags=sequence(options.flags==nil and {} or options.flags,'iterator flags')
+    local outer_flags={}
+    for _,flag in ipairs(flags) do
+      if flag=='buffered' then error('nested iteration requires unbuffered operands',2) end
+      if flag~='external_loop' then outer_flags[#outer_flags+1]=flag end
+    end
+    local seen,levels={},{}
+    for level,group in ipairs(groups) do
+      local mapping,maps={},{}
+      for i,axis in ipairs(sequence(group,'nested axis group')) do
+        if math.type(axis)~='integer' or axis<1 or axis>64 or seen[axis] then
+          error('nested axes must be distinct positive integers',2)
+        end
+        mapping[i]=axis
+        seen[axis]=true
+      end
+      for i=1,#arrays do maps[i]=mapping end
+      levels[level]=lr.nditer(arrays,{
+        order=options.order,
+        flags=level==#groups and flags or outer_flags,
+        op_axes=maps
+      })
+    end
+    attach_nested(levels)
+    return table.unpack(levels)
   end
 end

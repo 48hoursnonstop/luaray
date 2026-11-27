@@ -63,6 +63,8 @@ typedef struct ln_iterator {
     int deferred[LN_ITER_MAX_OPERANDS],buffered[LN_ITER_MAX_OPERANDS];
     int buffer_repeated[LN_ITER_MAX_OPERANDS];
     int buffer_repeat_axis[LN_ITER_MAX_OPERANDS];
+    uint64_t used_axes[LN_ITER_MAX_OPERANDS];
+    ln_intp origin[LN_ITER_MAX_OPERANDS];
     ln_intp strides[LN_ITER_MAX_OPERANDS][LN_MAXDIMS];
     ln_intp inner_stride[LN_ITER_MAX_OPERANDS];
     ln_intp outer_stride[LN_ITER_MAX_OPERANDS];
@@ -77,6 +79,7 @@ void ln_iterator_destroy(ln_iterator *iter);
 int ln_iterator_remove_multi_index(ln_iterator *iter,ln_error *err);
 int ln_iterator_remove_axis(ln_iterator *iter,int axis,ln_error *err);
 void ln_iterator_coordinates(const ln_iterator *iter,ln_intp position,ln_intp *coordinates);
+void ln_iterator_rebase(ln_iterator *child,const ln_iterator *parent,ln_intp position);
 ln_intp ln_iterator_position(const ln_iterator *iter,const ln_intp *coordinates);
 ln_array *ln_iterator_view(const ln_iterator *iter,int operand,
                            const ln_intp *coordinates,ln_error *err);

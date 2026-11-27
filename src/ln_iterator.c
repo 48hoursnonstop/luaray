@@ -1,5 +1,6 @@
 #include "ln_iterator.h"
 #include "ln_order.h"
+#include "ln_string.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -24,29 +25,33 @@ void ln_iterator_destroy(ln_iterator *iter)
 }
 
 static int prepare_operand(ln_iterator *iter,int index,const ln_array *operand,
-                           unsigned permissions,ln_error *err)
+                           unsigned permissions,const int *axes,ln_error *err)
 {
     unsigned access=permissions & (LN_ITER_READONLY|LN_ITER_READWRITE|LN_ITER_WRITEONLY);
     if(access!=LN_ITER_READONLY && access!=LN_ITER_READWRITE && access!=LN_ITER_WRITEONLY)
         return iterator_error(err,"each iterator operand requires exactly one access mode");
     int writable=access!=LN_ITER_READONLY;
-    if(writable && !(operand->flags & LN_ARRAY_WRITEABLE))
+    if(!operand && (!(permissions & LN_ITER_ALLOCATE) || !writable))
+        return iterator_error(err,"missing iterator operand requires allocation and write access");
+    if(operand && writable && !(operand->flags & LN_ARRAY_WRITEABLE))
         return iterator_error(err,"writable iterator operand requires a writable array");
-    if((permissions & LN_ITER_ALIGNED) && !(operand->flags & LN_ARRAY_ALIGNED))
+    if(operand && (permissions & LN_ITER_ALIGNED) && !(operand->flags & LN_ARRAY_ALIGNED))
         return iterator_error(err,"aligned iterator operand requires aligned storage");
-    if((permissions & LN_ITER_NO_BROADCAST) && operand->nd!=iter->nd)
+    if(operand && !axes && (permissions & LN_ITER_NO_BROADCAST) && operand->nd!=iter->nd)
         return iterator_error(err,"iterator operand may not broadcast");
     for(int axis=0;axis<iter->nd;axis++) {
-        int local_axis=axis+operand->nd-iter->nd;
+        int local_axis=axes?axes[axis]:operand?axis+operand->nd-iter->nd:axis;
+        if(!operand && local_axis>=0)continue;
         ln_intp length=local_axis<0?1:operand->dimensions[local_axis];
         if(length!=iter->shape[axis]) {
-            if(permissions & LN_ITER_NO_BROADCAST)
+            if((permissions & LN_ITER_NO_BROADCAST) && (!axes || local_axis>=0))
                 return iterator_error(err,"iterator operand may not broadcast");
             if(writable && (!(iter->flags & LN_ITER_REDUCE_OK) || access==LN_ITER_WRITEONLY))
                 return iterator_error(err,"broadcast writable operands require readwrite and reduce_ok");
         }
         if(length!=1)iter->strides[index][axis]=operand->strides[local_axis];
     }
+    if(!operand)return 0;
     ln_array *view=ln_array_view(operand,operand->nd,operand->dimensions,operand->strides,operand->data,err);
     if(!view)return -1;
     if(!writable) {
@@ -54,22 +59,24 @@ static int prepare_operand(ln_iterator *iter,int index,const ln_array *operand,
         view->flags|=LN_ARRAY_READONLY_VIEW;
     }
     iter->operands[index]=view;
+    iter->dtypes[index]=operand->descr;
     return 0;
 }
 
-static int plan_axes(ln_iterator *iter,const ln_array *const *operands,char order,ln_error *err)
+static int plan_axes(ln_iterator *iter,const ln_array *const *operands,char order,
+                     int allocating,ln_error *err)
 {
     if(order=='A') {
         order='F';
         for(int i=0;i<iter->count;i++) {
-            if(!(operands[i]->flags & LN_ARRAY_F_CONTIGUOUS)) {order='C';break;}
+            if(operands[i] && !(operands[i]->flags & LN_ARRAY_F_CONTIGUOUS)) {order='C';break;}
         }
     }
     if(order=='K') {
         const ln_intp *rows[LN_ITER_MAX_OPERANDS];
         for(int i=0;i<iter->count;i++)rows[i]=iter->strides[i];
         if(ln_keeporder_axes(iter->nd,iter->count,rows,iter->axes,err)<0)return -1;
-        for(int axis=0;axis<iter->nd;axis++) {
+        for(int axis=0;!allocating && axis<iter->nd;axis++) {
             int negative=0,positive=0;
             for(int i=0;i<iter->count;i++) {
                 ln_intp stride=iter->strides[i][axis];
@@ -81,6 +88,88 @@ static int plan_axes(ln_iterator *iter,const ln_array *const *operands,char orde
     } else {
         for(int i=0;i<iter->nd;i++)iter->axes[i]=order=='F'?i:iter->nd-1-i;
     }
+    return 0;
+}
+
+static int infer_shape(ln_iterator *iter,const ln_array *const *operands,
+                       const ln_iterator_request *request,ln_error *err)
+{
+    iter->nd=request->nd;
+    if(iter->nd<0) {
+        iter->nd=0;
+        for(int i=0;i<iter->count;i++)
+            if(operands[i] && operands[i]->nd>iter->nd)iter->nd=operands[i]->nd;
+    }
+    for(int d=0;d<iter->nd;d++) {
+        ln_intp requested=request->shape?request->shape[d]:-1;
+        iter->shape[d]=requested<0?1:requested;
+    }
+    for(int i=0;i<iter->count;i++) {
+        const ln_array *op=operands[i];
+        const int *axes=request->axes?request->axes[i]:NULL;
+        if(!axes && op && op->nd>iter->nd)
+            return iterator_error(err,"operand rank exceeds the selected iterator rank");
+        uint64_t mapped=0;
+        for(int d=0;d<iter->nd;d++) {
+            int axis=axes?axes[d]:op?d+op->nd-iter->nd:d;
+            if(axis<0)continue;
+            if(axis>=(op?op->nd:iter->nd))return iterator_error(err,"operand axis out of range");
+            uint64_t bit=UINT64_C(1)<<axis;
+            if(mapped & bit)return iterator_error(err,"operand axis appears twice");
+            mapped|=bit;
+            if(!op)continue;
+            ln_intp length=op->dimensions[axis];
+            if(length!=1 && length!=iter->shape[d]) {
+                if(iter->shape[d]!=1 || (request->shape && request->shape[d]>=0))
+                    return iterator_error(err,"operands cannot broadcast to the iterator shape");
+                iter->shape[d]=length;
+            }
+        }
+    }
+    iter->size=1;
+    for(int d=0;d<iter->nd;d++) {
+        if(ln_mul_sizes_with_overflow(&iter->size,iter->size,iter->shape[d]))
+            return iterator_error(err,"iterator shape size exceeds the native range");
+    }
+    return 0;
+}
+
+static int allocate_operand(ln_iterator *iter,int operand,const int *axes,
+                            const ln_dtype *dtype,ln_error *err)
+{
+    if(!dtype)return iterator_error(err,"missing dtype for allocated operand");
+    ln_intp shape[LN_MAXDIMS],strides[LN_MAXDIMS];
+    int nd=0,highest=-1;
+    for(int d=0;d<iter->nd;d++) {
+        int axis=axes?axes[d]:d;
+        if(axis<0)continue;
+        shape[axis]=iter->shape[d];
+        nd++;
+        if(axis>highest)highest=axis;
+    }
+    if(highest+1!=nd)return iterator_error(err,"allocated operand axes must be contiguous");
+    const ln_dtype *storage_dtype=dtype;
+    /* The output constructor finalizes unsized text to one character. The
+     * iterator's descriptor and layout still use the requested zero width. */
+    if(!dtype->elsize && ln_string_is_dtype(dtype)) {
+        storage_dtype=ln_string_make_dtype(dtype->kind=='U',1,dtype->byteorder,err);
+        if(!storage_dtype)return -1;
+    }
+    ln_array *out=ln_array_new(nd,shape,storage_dtype,0,0,err);
+    if(!out)return -1;
+    iter->operands[operand]=out;
+    iter->dtypes[operand]=dtype;
+    ln_intp stride=(ln_intp)dtype->elsize;
+    int empty=ln_array_size(out)==0;
+    for(int step=0;step<iter->nd;step++) {
+        int d=iter->axes[step],axis=axes?axes[d]:d;
+        if(axis<0)continue;
+        strides[axis]=empty?0:stride;
+        if(!empty)stride*=shape[axis];
+        if(shape[axis]!=1)iter->strides[operand][d]=strides[axis];
+    }
+    if(nd)memcpy(out->strides,strides,(size_t)nd*sizeof *strides);
+    ln_update_contiguous_flags(out);
     return 0;
 }
 
@@ -136,26 +225,37 @@ static void plan_loops(ln_iterator *iter)
 }
 
 int ln_iterator_initialize(ln_iterator *iter,int count,const ln_array *const *operands,
-                           const unsigned *permissions,char order,unsigned flags,ln_error *err)
+                           const unsigned *permissions,const ln_iterator_request *request,
+                           ln_error *err)
 {
+    if(count<1 || count>LN_ITER_MAX_OPERANDS || !operands || !permissions || !request)
+        return iterator_error(err,"invalid iterator request");
+    char order=request->order;
+    unsigned flags=request->flags;
     unsigned indices=flags & (LN_ITER_C_INDEX|LN_ITER_F_INDEX);
-    if(count<1 || count>LN_ITER_MAX_OPERANDS || !operands || !permissions)
-        return iterator_error(err,"invalid iterator operand count");
     if(!order || !strchr("CAFK",order))return iterator_error(err,"invalid iterator order");
-    for(int i=0;i<count;i++)if(!operands[i])return iterator_error(err,"missing iterator operand");
+    if(request->nd< -1 || request->nd>LN_MAXDIMS)
+        return iterator_error(err,"iterator rank out of range");
     if(indices==(LN_ITER_C_INDEX|LN_ITER_F_INDEX))
         return iterator_error(err,"c_index and f_index cannot be combined");
     if((flags & LN_ITER_EXTERNAL_LOOP) && (indices || (flags & LN_ITER_MULTI_INDEX)))
         return iterator_error(err,"external_loop cannot track indices");
     iter->count=count;
     iter->flags=flags;
-    if(ln_broadcast_shape(count,operands,&iter->nd,iter->shape,err)<0)return -1;
-    iter->size=1;
-    for(int d=0;d<iter->nd;d++)iter->size*=iter->shape[d];
+    if(infer_shape(iter,operands,request,err)<0)return -1;
     if(!iter->size && !(flags & LN_ITER_ZEROSIZE_OK))
         return iterator_error(err,"zero-sized iteration requires zerosize_ok");
-    for(int i=0;i<count;i++)if(prepare_operand(iter,i,operands[i],permissions[i],err)<0)return -1;
-    if(plan_axes(iter,operands,order,err)<0)return -1;
+    int allocating=0;
+    for(int i=0;i<count;i++) {
+        if(prepare_operand(iter,i,operands[i],permissions[i],request->axes?request->axes[i]:NULL,err)<0)
+            return -1;
+        allocating|=operands[i]==NULL;
+    }
+    if(plan_axes(iter,operands,order,allocating,err)<0)return -1;
+    for(int i=0;i<count;i++)if(!operands[i]) {
+        if(allocate_operand(iter,i,request->axes?request->axes[i]:NULL,
+                            request->dtypes?request->dtypes[i]:NULL,err)<0)return -1;
+    }
     plan_loops(iter);
     return 0;
 }
@@ -186,13 +286,15 @@ ln_array *ln_iterator_view(const ln_iterator *iter,int operand,
                            const ln_intp *coordinates,ln_error *err)
 {
     const ln_array *source=iter->operands[operand];
+    ln_array base=*source;
+    base.descr=iter->dtypes[operand];
     ln_iter_wide offset=0;
     for(int axis=0;axis<iter->nd;axis++)
         offset+=(ln_iter_wide)coordinates[axis]*iter->strides[operand][axis];
     char *data=source->data+(ln_intp)offset;
     if(iter->flags & LN_ITER_EXTERNAL_LOOP) {
         ln_intp length=iter->loop_nd?iter->loop_shape[0]:1;
-        return ln_array_view(source,1,&length,&iter->inner_stride[operand],data,err);
+        return ln_array_view(&base,1,&length,&iter->inner_stride[operand],data,err);
     }
-    return ln_array_view(source,0,NULL,NULL,data,err);
+    return ln_array_view(&base,0,NULL,NULL,data,err);
 }

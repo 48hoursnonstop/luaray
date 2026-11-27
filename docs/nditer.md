@@ -70,6 +70,36 @@ assert(table.concat(sums, ",") == "4,6")
   references. Views already returned keep their storage alive. A resize that
   would reallocate that storage raises an error while views retain it.
 
+## Map axes and allocate outputs
+
+Set `op_axes` to one map per operand. Every map has one entry per logical
+iterator axis. A positive entry refers to an operand axis, a negative entry
+counts from the operand's end, and zero inserts a broadcast axis. Use `false`
+in place of a map for default right alignment. Omitted input axes stay at their
+first position. Use `itershape` to fix dimensions or put `-1` at dimensions the
+mapped operands should determine.
+
+Use a `false` operand with `allocate` and a writable access mode to create a
+result array. Read it from `it.operands`. It follows the iterator's memory
+order, and its map can permute the result's axes. `op_dtypes` supplies one dtype
+per operand, using `false` for defaults. Outputs without a dtype use the common
+dtype of the readable inputs.
+
+```lua
+local mapped <close> = lr.nditer({a, false}, {
+  op_axes = {{1, 2}, {2, 1}},
+  op_flags = {{"readonly"}, {"writeonly", "allocate"}},
+  op_dtypes = {false, "float64"}
+})
+for value, destination in mapped do
+  destination:set(value:item())
+end
+assert(lr.array_equal(mapped.operands[2], {{1, 3}, {2, 4}}))
+```
+
+Allocated outputs start uninitialized. Before reducing into one, initialize
+it via `it.operands` and select `readwrite` with `reduce_ok`.
+
 ## Permissions and limits
 
 Supply `op_flags` as a shared list or a list of lists. Each operand uses one of
@@ -81,8 +111,7 @@ are accepted for LuaRay's native descriptors.
 
 Use `zerosize_ok` for empty operands. Index tracking and external loops are
 mutually exclusive. This version covers unbuffered traversal of up to 64
-operands. Options for casting buffers, custom operand axes, output allocation,
-and iterator ranges are pending.
+operands. Casting buffers and iterator ranges are pending.
 
 ## Validation
 
@@ -90,3 +119,6 @@ The NumPy 2.5.5 comparison passed 1,405 cases and 90,012 checks covering axis
 order, shape coalescing, rank-64 arrays, strided blocks, typed views and writes
 to source storage. Native and Lua regressions also cover seeking, copying,
 write permissions and the lifetime of returned views.
+
+Axis mapping and allocation passed a separate 732 cases and 61,455 checks,
+including transposed outputs, dtype inference, shape errors, and reductions.

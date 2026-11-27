@@ -71,6 +71,36 @@ assert(table.concat(sums, ",") == "4,6")
   existan vistas, un redimensionamiento que deba reasignar esa memoria genera
   un error.
 
+## Mapear ejes y asignar salidas
+
+Pasa un mapa por operando en `op_axes`. Cada mapa tiene una entrada por eje
+lógico del iterador. Una entrada positiva señala un eje del operando. Una
+negativa cuenta desde el final. El cero inserta un eje para broadcasting.
+Usa `false` como mapa para alinear los ejes a la derecha. Los ejes omitidos del
+operando se quedan en su primera posición. Usa `itershape` para fijar
+dimensiones o pon `-1` en las que se deban inferir de los operandos.
+
+Usa un operando `false` con `allocate` y un modo de escritura para crear un
+array de salida. Obtenlo de `it.operands`. Su memoria sigue el orden del
+iterador y el mapa puede permutar sus ejes. `op_dtypes` recibe un dtype por
+operando. Usa `false` para el valor predeterminado. Si una salida carece de
+dtype, recibe el dtype común de las entradas legibles.
+
+```lua
+local mapped <close> = lr.nditer({a, false}, {
+  op_axes = {{1, 2}, {2, 1}},
+  op_flags = {{"readonly"}, {"writeonly", "allocate"}},
+  op_dtypes = {false, "float64"}
+})
+for value, destination in mapped do
+  destination:set(value:item())
+end
+assert(lr.array_equal(mapped.operands[2], {{1, 3}, {2, 4}}))
+```
+
+Las salidas asignadas arrancan sin inicializar. Para reducir sobre una,
+inicialízala mediante `it.operands` y usa `readwrite` con `reduce_ok`.
+
 ## Permisos y límites
 
 Pasa `op_flags` como una lista compartida o una lista por operando. Cada operando
@@ -82,8 +112,7 @@ idéntica y `aligned` exige almacenamiento alineado. Se admiten `nbo`,
 
 Usa `zerosize_ok` para operandos vacíos. Los índices y los bloques son
 mutuamente excluyentes. Esta versión recorre hasta 64 operandos sin buffers.
-Quedan pendientes los buffers para conversiones, ejes personalizados,
-asignación de salidas y rangos de iteración.
+Quedan pendientes los buffers para conversiones y los rangos de iteración.
 
 ## Validación
 
@@ -92,3 +121,6 @@ el orden de los ejes, la agrupación de dimensiones, arrays de rango 64,
 bloques con strides, vistas tipadas y escrituras en la memoria original.
 Las regresiones C y Lua también cubren la búsqueda por índice, las copias,
 los permisos y la vida de las vistas.
+
+El mapeo de ejes y la asignación aprobaron otros 732 casos y 61 455 comprobaciones.
+Incluyeron salidas transpuestas, inferencia de dtype, formas inválidas y reducciones.

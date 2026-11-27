@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.195.0-dev
+
+Adds explicit `nditer` axis maps and shape constraints. Iteration can allocate
+native output arrays in traversal order, project or permute operands, broadcast
+additional dimensions, and perform reductions into allocated outputs.
+
 ## 0.194.0-dev
 
 Adds unbuffered `lr.nditer` with typed scalar views, strided external blocks,

@@ -189,7 +189,7 @@ static int iterator_index(lua_State *L)
     else if(!strcmp(key,"dtypes")) {
         lua_createtable(L,plan->count,0);
         for(int i=0;i<plan->count;i++) {
-            ln_lua_push_dtype(L,plan->operands[i]->descr);
+            ln_lua_push_dtype(L,plan->dtypes[i]);
             lua_seti(L,-2,i+1);
         }
     } else if(!strcmp(key,"shape")) {
@@ -294,6 +294,28 @@ static unsigned read_flags(lua_State *L,int index,const named_flag *known)
     return flags;
 }
 
+static void read_mapping(lua_State *L,int index,const ln_array *op,int *axes,int *rank)
+{
+    index=lua_absindex(L,index);
+    luaL_checktype(L,index,LUA_TTABLE);
+    size_t nd=lua_rawlen(L,index);
+    if(nd>LN_MAXDIMS || (*rank>=0 && nd!=(size_t)*rank))
+        luaL_error(L,"operand axis mappings must match the iterator rank");
+    *rank=(int)nd;
+    for(size_t d=0;d<nd;d++) {
+        lua_rawgeti(L,index,(lua_Integer)d+1);
+        if(!lua_isinteger(L,-1))luaL_error(L,"operand axes must be Lua integers");
+        lua_Integer axis=lua_tointegerx(L,-1,NULL);
+        if(axis<0) {
+            if(!op || axis < -op->nd)luaL_error(L,"operand axis out of range");
+            axis+=op->nd+1;
+        }
+        if(axis>(op?op->nd:(int)nd))luaL_error(L,"operand axis out of range");
+        axes[d]=(int)axis-1;
+        lua_pop(L,1);
+    }
+}
+
 int ln_lua_iterator(lua_State *L)
 {
     static const named_flag iterator_flags[]={
@@ -305,7 +327,8 @@ int ln_lua_iterator(lua_State *L)
     static const named_flag operand_flags[]={
         {"readonly",LN_ITER_READONLY},{"readwrite",LN_ITER_READWRITE},
         {"writeonly",LN_ITER_WRITEONLY},{"no_broadcast",LN_ITER_NO_BROADCAST},
-        {"aligned",LN_ITER_ALIGNED},{"nbo",0},{"nosubtype",0},{NULL,0}
+        {"aligned",LN_ITER_ALIGNED},{"allocate",LN_ITER_ALLOCATE},
+        {"nbo",0},{"nosubtype",0},{NULL,0}
     };
     luaL_checktype(L,1,LUA_TTABLE);
     size_t count=lua_rawlen(L,1);
@@ -317,13 +340,34 @@ int ln_lua_iterator(lua_State *L)
     luaL_checktype(L,4,LUA_TTABLE);
     const ln_array *operands[LN_ITER_MAX_OPERANDS];
     unsigned permissions[LN_ITER_MAX_OPERANDS];
+    int axis_data[LN_ITER_MAX_OPERANDS][LN_MAXDIMS];
+    const int *axes[LN_ITER_MAX_OPERANDS]={0};
+    const ln_dtype *dtypes[LN_ITER_MAX_OPERANDS]={0};
+    ln_intp shape[LN_MAXDIMS];
+    ln_iterator_request request={.order=order[0],.flags=flags,.nd=-1,.axes=axes,.dtypes=dtypes};
+    if(lua_type(L,6)==LUA_TTABLE) {
+        ln_lua_shape(L,6,shape,&request.nd);
+        request.shape=shape;
+    }
     for(size_t i=0;i<count;i++) {
         lua_rawgeti(L,1,(lua_Integer)i+1);
         operands[i]=ln_lua_test_array(L,-1);
-        if(!operands[i])return luaL_error(L,"iterator operand must be an ndarray");
+        if(!operands[i] && (lua_type(L,-1)!=LUA_TBOOLEAN || lua_toboolean(L,-1)))
+            return luaL_error(L,"iterator operand must be an ndarray or an allocated output");
         lua_pop(L,1);
         lua_rawgeti(L,4,(lua_Integer)i+1);
         permissions[i]=read_flags(L,-1,operand_flags);
+        lua_pop(L,1);
+        if(lua_type(L,5)==LUA_TTABLE) {
+            lua_rawgeti(L,5,(lua_Integer)i+1);
+            if(lua_type(L,-1)==LUA_TTABLE) {
+                read_mapping(L,-1,operands[i],axis_data[i],&request.nd);
+                axes[i]=axis_data[i];
+            }
+            lua_pop(L,1);
+        }
+        lua_rawgeti(L,7,(lua_Integer)i+1);
+        if(lua_type(L,-1)!=LUA_TBOOLEAN)dtypes[i]=ln_lua_check_dtype(L,-1);
         lua_pop(L,1);
     }
     if(luaL_newmetatable(L,ITERATOR_MT)) {
@@ -342,9 +386,17 @@ int ln_lua_iterator(lua_State *L)
     lua_pushvalue(L,1);
     lua_setiuservalue(L,-2,1);
     ln_error err={0};
-    if(ln_iterator_initialize(&iter->plan,(int)count,operands,permissions,order[0],flags,&err)<0) {
+    if(ln_iterator_initialize(&iter->plan,(int)count,operands,permissions,&request,&err)<0) {
         ln_iterator_destroy(&iter->plan);
         return ln_lua_fail(L,&err);
+    }
+    for(size_t i=0;i<count;i++)if(!operands[i]) {
+        ln_array *output=iter->plan.operands[i];
+        ln_array *view=snapshot(output,&err);
+        if(!view)return ln_lua_fail(L,&err);
+        iter->plan.operands[i]=view;
+        ln_lua_push_array(L,output);
+        lua_seti(L,1,(lua_Integer)i+1);
     }
     return 1;
 }

@@ -28,29 +28,79 @@ return function(lr)
     return result
   end
 
+  local function operand_axes(input,count)
+    if input==nil then return nil end
+    local maps=sequence(input,'op_axes')
+    if #maps~=count then error('op_axes must match the number of operands',3) end
+    local mapped=false
+    for _,axes in ipairs(maps) do
+      if axes~=false then
+        sequence(axes,'operand axis mapping')
+        mapped=true
+      end
+    end
+    if not mapped then error('op_axes requires at least one explicit axis mapping',3) end
+    return maps
+  end
+
   function lr.nditer(input,options)
     if input==nil then error('nditer requires operands',2) end
     if options==nil then options={} end
     if type(options)~='table' then error('nditer options must be a table',2) end
     for key in pairs(options) do
-      if key~='order' and key~='flags' and key~='op_flags' then error('unsupported nditer option',2) end
+      if key~='order' and key~='flags' and key~='op_flags' and key~='op_axes' and
+          key~='itershape' and key~='op_dtypes' then error('unsupported nditer option',2) end
     end
     local inputs=type(input)=='table' and sequence(input,'operands') or {input}
     if #inputs<1 or #inputs>64 then error('nditer requires one to 64 operands',2) end
     local flags=sequence(options.flags==nil and {} or options.flags,'iterator flags')
     local op_flags=permissions(options.op_flags,#inputs)
+    local maps=operand_axes(options.op_axes,#inputs)
+    local shape=options.itershape
+    if shape~=nil then
+      sequence(shape,'itershape')
+      for _,length in ipairs(shape) do
+        if math.type(length)~='integer' then error('itershape requires integer dimensions',2) end
+      end
+    end
+    local requested=options.op_dtypes
+    if requested~=nil and #sequence(requested,'op_dtypes')~=#inputs then
+      error('op_dtypes must match the number of operands',2)
+    end
     local order=options.order==nil and 'K' or options.order
     if type(order)~='string' then error('nditer order must be a string',2) end
-    local arrays={}
+    local arrays,dtypes,readable,missing={},{},{},{}
     for i,operand in ipairs(inputs) do
       local array=type(operand)=='userdata' and operand.ndim~=nil
+      local allocate,writeonly=false,false
       for _,flag in ipairs(op_flags[i]) do
-        if not array and (flag=='readwrite' or flag=='writeonly') then
-          error('writable iterator operands require ndarrays',2)
+        if flag=='allocate' then allocate=true end
+        if flag=='writeonly' then writeonly=true end
+      end
+      local absent=operand==false and allocate
+      if not array and not absent then
+        for _,flag in ipairs(op_flags[i]) do
+          if flag=='readwrite' or flag=='writeonly' then error('writable iterator operands require ndarrays',2) end
         end
       end
-      arrays[i]=lr.asanyarray(operand)
+      local dtype=requested and requested[i] or false
+      if dtype then dtype=lr.dtype(dtype) end
+      if absent then
+        arrays[i]=false
+        if not dtype then missing[#missing+1]=i end
+      else
+        arrays[i]=lr.asanyarray(operand)
+        local actual=lr.dtype(arrays[i].dtype)
+        if dtype and dtype~=actual then error('iterator dtype conversion requires buffering',2) end
+        if not writeonly then readable[#readable+1]=actual end
+      end
+      dtypes[i]=dtype
     end
-    return iterator(arrays,order:upper(),flags,op_flags)
+    if #missing>0 then
+      if #readable==0 then error('cannot infer dtype for allocated iterator output',2) end
+      local common=lr.result_type(table.unpack(readable))
+      for _,i in ipairs(missing) do dtypes[i]=common end
+    end
+    return iterator(arrays,order:upper(),flags,op_flags,maps,shape,dtypes)
   end
 end

@@ -21,7 +21,8 @@ int main(void)
     const ln_array *operands[]={reversed,array};
     unsigned permissions[]={LN_ITER_READONLY,LN_ITER_READONLY};
     ln_iterator iter={0};
-    assert(ln_iterator_initialize(&iter,1,operands,permissions,'K',LN_ITER_EXTERNAL_LOOP,&error)==0);
+    ln_iterator_request request={.order='K',.flags=LN_ITER_EXTERNAL_LOOP,.nd=-1};
+    assert(ln_iterator_initialize(&iter,1,operands,permissions,&request,&error)==0);
     assert(iter.size==6 && iter.loop_nd==1 && iter.loop_shape[0]==6 && iter.reversed[1]);
     ln_intp coordinates[LN_MAXDIMS];
     ln_iterator_coordinates(&iter,0,coordinates);
@@ -33,7 +34,8 @@ int main(void)
     ln_iterator_destroy(&iter);
 
     ln_iterator paired={0};
-    assert(ln_iterator_initialize(&paired,2,operands,permissions,'K',LN_ITER_MULTI_INDEX,&error)==0);
+    request.flags=LN_ITER_MULTI_INDEX;
+    assert(ln_iterator_initialize(&paired,2,operands,permissions,&request,&error)==0);
     assert(paired.loop_nd==2 && !paired.reversed[1]);
     ln_iterator_coordinates(&paired,4,coordinates);
     assert(coordinates[0]==1 && coordinates[1]==1);
@@ -42,7 +44,8 @@ int main(void)
 
     ln_iterator rejected={0};
     permissions[1]=LN_ITER_READWRITE|LN_ITER_READONLY;
-    assert(ln_iterator_initialize(&rejected,2,operands,permissions,'C',0,&error)<0);
+    request.flags=0;
+    assert(ln_iterator_initialize(&rejected,2,operands,permissions,&request,&error)<0);
     ln_iterator_destroy(&rejected);
     assert(!ln_array_setflags(array,1,-1,&error));
     ln_array_free(reversed);

@@ -141,6 +141,30 @@ writer:close()
 assert(lr.array_equal(output, {7, 7, 9, 9}))
 ```
 
+### Aplicar una máscara a la escritura
+
+Marca un operando con `arraymask` y los destinos con `writemasked`. Un destino
+materializado escribe donde la máscara booleana o `uint8` correspondiente
+es distinta de cero. Consulta la máscara explícitamente al escribir mediante
+una vista directa. La máscara se aplica al escribir, así que cada bloque
+expone todas sus posiciones durante el recorrido.
+
+```lua
+local output = lr.array({1, 2, 3, 4}, "int16")
+local mask = lr.array({true, false, false, true}, "bool")
+local selected <close> = lr.nditer({output, mask}, {
+  flags = {"buffered", "external_loop"},
+  op_flags = {{"readwrite", "writemasked"}, {"readonly", "arraymask"}},
+  op_dtypes = {"float64", false},
+  casting = "unsafe",
+  buffersize = 2
+})
+for block in selected do
+  block:fill(8)
+end
+assert(lr.array_equal(output, {8, 2, 3, 8}))
+```
+
 ## Limitar el rango de recorrido
 
 Con `flags = {"ranged"}`, asigna `it.iterrange = {first, stop}` para recorrer

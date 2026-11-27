@@ -1,5 +1,6 @@
 #include "ln_iterator.h"
 #include "ln_dtype_info.h"
+#include "ln_mapping.h"
 #include "ln_order.h"
 #include "ln_string.h"
 #include "ln_write.h"
@@ -33,6 +34,16 @@ static int prepare_operand(ln_iterator *iter,int index,const ln_array *operand,
     if(access!=LN_ITER_READONLY && access!=LN_ITER_READWRITE && access!=LN_ITER_WRITEONLY)
         return iterator_error(err,"each iterator operand requires exactly one access mode");
     int writable=access!=LN_ITER_READONLY;
+    if(permissions & LN_ITER_WRITEMASKED) {
+        if(!writable || (permissions & LN_ITER_ARRAYMASK))
+            return iterator_error(err,"writemasked requires a separate writable operand");
+        iter->writemasked[index]=1;
+    }
+    if(permissions & LN_ITER_ARRAYMASK) {
+        if(iter->mask_operand>=0 || !operand)
+            return iterator_error(err,"provide exactly one existing arraymask operand");
+        iter->mask_operand=index;
+    }
     if(writable && (permissions & (LN_ITER_COPY|LN_ITER_UPDATEIFCOPY))==LN_ITER_COPY)
         return iterator_error(err,"copy requires a readonly operand; writable copies require updateifcopy");
     if(!operand && (!(permissions & LN_ITER_ALLOCATE) || !writable))
@@ -426,12 +437,26 @@ static void plan_buffers(ln_iterator *iter)
         iter->buffer_capacity=core*(iter->buffer_size/core);
 }
 
-void ln_iterator_remove_multi_index(ln_iterator *iter)
+static int validate_buffer_mask(const ln_iterator *iter,ln_error *err)
 {
-    if(!(iter->flags & LN_ITER_MULTI_INDEX))return;
+    if(iter->mask_operand<0 || !(iter->flags & LN_ITER_BUFFERED))return 0;
+    int mask=iter->mask_operand;
+    const ln_dtype *source=iter->operands[mask]->descr,*effective=iter->dtypes[mask];
+    for(int i=0;i<iter->count;i++)if(iter->writemasked[i] &&
+            (iter->buffered[i] || iter->deferred[i]) &&
+            ((source->type_num!=LN_BOOL && source->type_num!=LN_UBYTE) ||
+             (effective->type_num!=LN_BOOL && effective->type_num!=LN_UBYTE)))
+        return iterator_error(err,"masked buffer writes require a bool or uint8 mask");
+    return 0;
+}
+
+int ln_iterator_remove_multi_index(ln_iterator *iter,ln_error *err)
+{
+    if(!(iter->flags & LN_ITER_MULTI_INDEX))return 0;
     iter->flags&=~LN_ITER_MULTI_INDEX;
     plan_loops(iter);
     plan_buffers(iter);
+    return validate_buffer_mask(iter,err);
 }
 
 int ln_iterator_initialize(ln_iterator *iter,int count,const ln_array *const *operands,
@@ -455,16 +480,20 @@ int ln_iterator_initialize(ln_iterator *iter,int count,const ln_array *const *op
         return iterator_error(err,"unbuffered ranges cannot use external_loop");
     iter->count=count;
     iter->flags=flags;
+    iter->mask_operand=-1;
     iter->buffer_size=request->buffer_size>0?request->buffer_size:8192;
     if(infer_shape(iter,operands,request,err)<0)return -1;
     if(!iter->size && !(flags & LN_ITER_ZEROSIZE_OK))
         return iterator_error(err,"zero-sized iteration requires zerosize_ok");
-    int allocating=0;
+    int allocating=0,writemasked=0;
     for(int i=0;i<count;i++) {
         if(prepare_operand(iter,i,operands[i],permissions[i],request->axes?request->axes[i]:NULL,err)<0)
             return -1;
         allocating|=operands[i]==NULL;
+        writemasked|=iter->writemasked[i];
     }
+    if(writemasked!=(iter->mask_operand>=0))
+        return iterator_error(err,"arraymask and writemasked must be used together");
     if(plan_axes(iter,operands,order,allocating,err)<0)return -1;
     int force_copy[LN_ITER_MAX_OPERANDS]={0};
     if(flags & LN_ITER_COPY_IF_OVERLAP)plan_overlap(count,operands,permissions,force_copy);
@@ -489,7 +518,7 @@ int ln_iterator_initialize(ln_iterator *iter,int count,const ln_array *const *op
     }
     plan_loops(iter);
     plan_buffers(iter);
-    return 0;
+    return validate_buffer_mask(iter,err);
 }
 
 void ln_iterator_coordinates(const ln_iterator *iter,ln_intp position,ln_intp *coordinates)
@@ -555,7 +584,8 @@ ln_intp ln_iterator_buffer_length(const ln_iterator *iter,ln_intp position,ln_in
 }
 
 static int transfer_chunk(const ln_iterator *iter,int operand,ln_intp position,
-                          ln_intp count,ln_array *buffer,int writing,ln_error *err)
+                          ln_intp count,ln_array *buffer,int writing,
+                          const ln_array *mask,ln_error *err)
 {
     ln_intp coordinates[LN_MAXDIMS];
     const ln_dtype *dtype=iter->operands[operand]->descr;
@@ -567,10 +597,23 @@ static int transfer_chunk(const ln_iterator *iter,int operand,ln_intp position,
         if(run>count-done)run=count-done;
         ln_iterator_coordinates(iter,position+done,coordinates);
         char *data=cell_address(iter,operand,coordinates),*packed=buffer->data+done*width;
-        int status=writing?
-            ln_cast_strided_numeric(packed,width,buffer->descr,data,stride,dtype,run,err):
-            ln_cast_strided_numeric(data,stride,dtype,packed,width,buffer->descr,run,err);
-        if(status<0)return -1;
+        if(mask) {
+            ln_intp mask_stride=mask->strides[0];
+            const char *scan=mask->data+done*mask_stride;
+            for(ln_intp end=0;end<run;) {
+                while(end<run && !scan[end*mask_stride])end++;
+                ln_intp begin=end;
+                while(end<run && scan[end*mask_stride])end++;
+                if(end>begin && ln_cast_strided_numeric(packed+begin*width,width,
+                        buffer->descr,data+begin*stride,stride,dtype,end-begin,err)<0)
+                    return -1;
+            }
+        } else {
+            int status=writing?
+                ln_cast_strided_numeric(packed,width,buffer->descr,data,stride,dtype,run,err):
+                ln_cast_strided_numeric(data,stride,dtype,packed,width,buffer->descr,run,err);
+            if(status<0)return -1;
+        }
         done+=run;
     }
     return 0;
@@ -590,7 +633,7 @@ ln_array *ln_iterator_buffer(const ln_iterator *iter,int operand,
     ln_intp count=iter->buffer_repeated[operand]?1:length;
     ln_array *buffer=ln_array_new(1,&count,target,0,iter->writeonly[operand],err);
     if(!buffer)return NULL;
-    if(!iter->writeonly[operand] && transfer_chunk(iter,operand,position,count,buffer,0,err)<0) {
+    if(!iter->writeonly[operand] && transfer_chunk(iter,operand,position,count,buffer,0,NULL,err)<0) {
         ln_array_free(buffer);
         return NULL;
     }
@@ -608,10 +651,19 @@ ln_array *ln_iterator_buffer(const ln_iterator *iter,int operand,
 }
 
 int ln_iterator_flush(const ln_iterator *iter,ln_array *const *buffers,
-                      ln_intp position,ln_intp length,ln_error *err)
+                      const ln_array *mask,ln_intp position,ln_intp length,ln_error *err)
 {
     if(!length)return 0;
     ln_array *converted[LN_ITER_MAX_OPERANDS]={0},*updates[LN_ITER_MAX_OPERANDS]={0};
+    ln_array *mask_snapshot=NULL;
+    for(int i=0;mask && i<iter->count;i++)if(buffers[i] && iter->writemasked[i]) {
+        /* Keep selection stable across validation and every destination write. */
+        ln_array boolean_mask=*mask;
+        boolean_mask.descr=ln_dtype_by_num(LN_BOOL);
+        mask_snapshot=ln_array_copy_c(&boolean_mask,err);
+        if(!mask_snapshot)return -1;
+        break;
+    }
     int result=0;
     /* Resolve every potentially failing cast before updating any operand. */
     for(int i=0;i<iter->count;i++)if(buffers[i]) {
@@ -622,14 +674,17 @@ int ln_iterator_flush(const ln_iterator *iter,ln_array *const *buffers,
             continue;
         }
         converted[i]=ln_array_new(1,&length,dtype,0,0,err);
-        if(!converted[i] || ln_array_copyto(converted[i],chunk,NULL,1,LN_UNSAFE_CASTING,err)<0) {
+        const ln_array *where=iter->writemasked[i]?mask_snapshot:NULL;
+        if(!converted[i] || ln_array_copyto(converted[i],chunk,where,1,LN_UNSAFE_CASTING,err)<0) {
             result=-1;
             break;
         }
         updates[i]=converted[i];
     }
     for(int i=0;result==0 && i<iter->count;i++)if(updates[i])
-        result=transfer_chunk(iter,i,position,length,updates[i],1,err);
+        result=transfer_chunk(iter,i,position,length,updates[i],1,
+                              iter->writemasked[i]?mask_snapshot:NULL,err);
     for(int i=0;i<iter->count;i++)ln_array_free(converted[i]);
+    ln_array_free(mask_snapshot);
     return result;
 }

@@ -1,5 +1,5 @@
 local np=require('luaray_core')
-assert(np._version=='0.202.0-dev')
+assert(np._version=='0.203.0-dev')
 local function equal(x,y)assert(x==y,tostring(x)..' ~= '..tostring(y))end
 local empty=np.atleast_1d()
 equal(#empty,0)

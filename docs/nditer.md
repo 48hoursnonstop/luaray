@@ -138,6 +138,30 @@ writer:close()
 assert(lr.array_equal(output, {7, 7, 9, 9}))
 ```
 
+### Mask buffered writes
+
+Mark one operand as `arraymask` and each destination as `writemasked`.
+A materialized destination writes back where the corresponding boolean or
+`uint8` mask is nonzero. Check the mask explicitly when writing a direct
+view. Masking operates at writeback, so each buffered block still exposes
+all of its positions during iteration.
+
+```lua
+local output = lr.array({1, 2, 3, 4}, "int16")
+local mask = lr.array({true, false, false, true}, "bool")
+local selected <close> = lr.nditer({output, mask}, {
+  flags = {"buffered", "external_loop"},
+  op_flags = {{"readwrite", "writemasked"}, {"readonly", "arraymask"}},
+  op_dtypes = {"float64", false},
+  casting = "unsafe",
+  buffersize = 2
+})
+for block in selected do
+  block:fill(8)
+end
+assert(lr.array_equal(output, {8, 2, 3, 8}))
+```
+
 ## Restrict the traversal range
 
 With `flags = {"ranged"}`, assign `it.iterrange = {first, stop}` to visit a

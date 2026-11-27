@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.203.0-dev
+
+Adds `arraymask` and `writemasked` for buffered writeback. Boolean and
+unsigned byte masks select cells during validation and writeback.
+
 ## 0.202.0-dev
 
 Adds writable streaming buffers with chunk-level writeback, readwrite and

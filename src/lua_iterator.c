@@ -56,7 +56,8 @@ static int flush_chunk(lua_iterator *iter,ln_error *err)
     ln_array *updates[LN_ITER_MAX_OPERANDS]={0};
     for(int i=0;i<iter->plan.count;i++)if(iter->pending & (UINT64_C(1)<<i))
         updates[i]=iter->buffers[i];
-    return ln_iterator_flush(&iter->plan,updates,iter->buffer_start,
+    int mask=iter->plan.mask_operand;
+    return ln_iterator_flush(&iter->plan,updates,mask<0?NULL:iter->buffers[mask],iter->buffer_start,
                              iter->buffer_stop-iter->buffer_start,err);
 }
 
@@ -131,8 +132,8 @@ static int remove_multi_index(lua_State *L)
 {
     lua_iterator *iter=open_iterator(L);
     ln_iterator plan=iter->plan;
-    ln_iterator_remove_multi_index(&plan);
     ln_error err={0};
+    if(ln_iterator_remove_multi_index(&plan,&err)<0)return ln_lua_fail(L,&err);
     if(stage_chunk(iter,&plan,iter->range_start,iter->range_stop,1,&err)<0)
         return ln_lua_fail(L,&err);
     plan.flags&=~LN_ITER_DELAY_BUFALLOC;
@@ -519,6 +520,7 @@ int ln_lua_iterator(lua_State *L)
         {"copy",LN_ITER_COPY},{"updateifcopy",LN_ITER_UPDATEIFCOPY},
         {"overlap_assume_elementwise",LN_ITER_OVERLAP_ASSUME_ELEMENTWISE},
         {"contig",LN_ITER_CONTIG},
+        {"arraymask",LN_ITER_ARRAYMASK},{"writemasked",LN_ITER_WRITEMASKED},
         {"nbo",0},{"nosubtype",0},{NULL,0}
     };
     luaL_checktype(L,1,LUA_TTABLE);

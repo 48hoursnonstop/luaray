@@ -1,5 +1,5 @@
 {
-  "version": "0.198.0-dev",
+  "version": "0.199.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -196,14 +196,14 @@
     "src/lua_iterator.c",
     "lua/luaray/nditer.lua",
     "src/lua_iterator_writeback.c",
-    "tests/lua/iterator_writeback_regression.lua"
+    "tests/lua/iterator_overlap_regression.lua"
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "iterator-writeback": 459
+    "iterator-overlap": 300
   },
-  "new_reference_checks": 16171,
-  "new_check_semantics": "Temporary writable operands, casting in both directions, permissions, direct and deferred updates, and shared copy resolution.",
+  "new_reference_checks": 5092,
+  "new_check_semantics": "Read-write alias resolution, exact elementwise exemptions, disjoint strided inputs, and writeback traces.",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -375,10 +375,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "5bf6cb1bfd962c30294329a610890887094342d1950a81849c48c770c16009e1",
-      "files": 496
+      "sha256": "331d3f591a3ca37d09042385021723e18c190c0ba99aad34d27adbeea7344b45",
+      "files": 497
     },
-    "version": "0.198.0-dev",
+    "version": "0.199.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -718,11 +718,12 @@
       "matrix195-iterator-mapping.lua",
       "matrix196-iterator-range.lua",
       "matrix197-iterator-casting.lua",
-      "matrix198-iterator-writeback.lua"
+      "matrix198-iterator-writeback.lua",
+      "matrix199-iterator-overlap.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.198.0-dev-sanitizers.log"
+    "log": "artifacts/matrix-0.199.0-dev-sanitizers.log"
   },
   "iterator_range196_differences": {
     "cases": 270,

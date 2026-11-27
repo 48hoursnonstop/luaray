@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.202.0-dev
+
+Adds writable streaming buffers with chunk-level writeback, readwrite and
+writeonly operands, and cast validation before committing a chunk. Direct
+writes remain available when the operand layout fits the iterator.
+
 ## 0.201.0-dev
 
 Adds contiguous operand blocks and delayed buffer allocation. A reset

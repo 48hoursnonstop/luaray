@@ -33,8 +33,6 @@ static int prepare_operand(ln_iterator *iter,int index,const ln_array *operand,
     if(access!=LN_ITER_READONLY && access!=LN_ITER_READWRITE && access!=LN_ITER_WRITEONLY)
         return iterator_error(err,"each iterator operand requires exactly one access mode");
     int writable=access!=LN_ITER_READONLY;
-    if(writable && (iter->flags & LN_ITER_BUFFERED))
-        return iterator_error(err,"buffered iteration requires readonly operands");
     if(writable && (permissions & (LN_ITER_COPY|LN_ITER_UPDATEIFCOPY))==LN_ITER_COPY)
         return iterator_error(err,"copy requires a readonly operand; writable copies require updateifcopy");
     if(!operand && (!(permissions & LN_ITER_ALLOCATE) || !writable))
@@ -43,6 +41,7 @@ static int prepare_operand(ln_iterator *iter,int index,const ln_array *operand,
         return iterator_error(err,"writable iterator operand requires a writable array");
     iter->readonly[index]=!writable;
     iter->contiguous[index]=(permissions & LN_ITER_CONTIG)!=0;
+    iter->writeonly[index]=access==LN_ITER_WRITEONLY;
     if(operand && !axes && (permissions & LN_ITER_NO_BROADCAST) && operand->nd!=iter->nd)
         return iterator_error(err,"iterator operand may not broadcast");
     for(int axis=0;axis<iter->nd;axis++) {
@@ -56,6 +55,9 @@ static int prepare_operand(ln_iterator *iter,int index,const ln_array *operand,
                 return iterator_error(err,"broadcast writable operands require readwrite and reduce_ok");
         }
         if(length!=1)iter->strides[index][axis]=operand->strides[local_axis];
+        if(writable && (iter->flags & LN_ITER_BUFFERED) && iter->shape[axis]>1 &&
+                !iter->strides[index][axis])
+            return iterator_error(err,"buffered writable reductions are unsupported");
     }
     if(!operand)return 0;
     ln_array *view=ln_array_view(operand,operand->nd,operand->dimensions,operand->strides,operand->data,err);
@@ -198,17 +200,18 @@ static int prepare_conversion(ln_iterator *iter,int index,const ln_array *input,
     }
     int writable=!iter->readonly[index];
     int read=!(permissions & LN_ITER_WRITEONLY);
-    if(writable && !(permissions & LN_ITER_UPDATEIFCOPY) && !force_copy)
-        return iterator_error(err,"writable iterator conversion requires updateifcopy");
+    if(writable && !(permissions & LN_ITER_UPDATEIFCOPY) && !force_copy &&
+            !(iter->flags & LN_ITER_BUFFERED))
+        return iterator_error(err,"writable iterator conversion requires updateifcopy or buffering");
     if(read && !ln_dtype_can_cast(input->descr,target,casting))
         return iterator_error(err,"iterator operand cannot be cast under the selected rule");
     if(writable && (!ln_dtype_can_cast(target,input->descr,casting) ||
             ln_dtype_validate_transfer(target,input->descr,err)<0))
         return iterator_error(err,"iterator result cannot be written back under the selected rule");
-    if(input->nd && !(permissions & (LN_ITER_COPY|LN_ITER_UPDATEIFCOPY)) && !force_copy) {
+    if((input->nd || writable) && !(permissions & (LN_ITER_COPY|LN_ITER_UPDATEIFCOPY)) && !force_copy) {
         if(!(iter->flags & LN_ITER_BUFFERED))
             return iterator_error(err,"iterator conversion requires copy permission or buffering");
-        if(ln_dtype_validate_transfer(input->descr,target,err)<0)return -1;
+        if(read && ln_dtype_validate_transfer(input->descr,target,err)<0)return -1;
         iter->dtypes[index]=target;
         iter->deferred[index]=1;
         return 0;
@@ -551,39 +554,50 @@ ln_intp ln_iterator_buffer_length(const ln_iterator *iter,ln_intp position,ln_in
     return length;
 }
 
-ln_array *ln_iterator_buffer(const ln_iterator *iter,int operand,
-                             ln_intp position,ln_intp length,ln_error *err)
+static int transfer_chunk(const ln_iterator *iter,int operand,ln_intp position,
+                          ln_intp count,ln_array *buffer,int writing,ln_error *err)
 {
     ln_intp coordinates[LN_MAXDIMS];
-    ln_iterator_coordinates(iter,position,coordinates);
-    char *data=cell_address(iter,operand,coordinates);
+    const ln_dtype *dtype=iter->operands[operand]->descr;
     ln_intp stride=iter->inner_stride[operand];
-    if(!iter->buffered[operand]) {
-        ln_array base=view_prototype(iter,operand);
-        return ln_array_view(&base,1,&length,&stride,data,err);
-    }
-    const ln_dtype *target=iter->dtypes[operand];
-    ln_intp count=iter->buffer_repeated[operand]?1:length;
-    ln_array *buffer=ln_array_new(1,&count,target,0,0,err);
-    if(!buffer)return NULL;
+    ln_intp width=(ln_intp)buffer->descr->elsize;
     ln_intp inner=iter->loop_nd?iter->loop_shape[0]:1;
     for(ln_intp done=0;done<count;) {
         ln_intp run=inner-(position+done)%inner;
         if(run>count-done)run=count-done;
-        if(done) {
-            ln_iterator_coordinates(iter,position+done,coordinates);
-            data=cell_address(iter,operand,coordinates);
-        }
-        if(ln_cast_strided_numeric(data,stride,iter->operands[operand]->descr,
-                                  buffer->data+done*(ln_intp)target->elsize,
-                                  (ln_intp)target->elsize,target,run,err)<0) {
-            ln_array_free(buffer);
-            return NULL;
-        }
+        ln_iterator_coordinates(iter,position+done,coordinates);
+        char *data=cell_address(iter,operand,coordinates),*packed=buffer->data+done*width;
+        int status=writing?
+            ln_cast_strided_numeric(packed,width,buffer->descr,data,stride,dtype,run,err):
+            ln_cast_strided_numeric(data,stride,dtype,packed,width,buffer->descr,run,err);
+        if(status<0)return -1;
         done+=run;
     }
-    buffer->flags&=~LN_ARRAY_WRITEABLE;
-    buffer->flags|=LN_ARRAY_READONLY_VIEW;
+    return 0;
+}
+
+ln_array *ln_iterator_buffer(const ln_iterator *iter,int operand,
+                             ln_intp position,ln_intp length,ln_error *err)
+{
+    if(!iter->buffered[operand]) {
+        ln_intp coordinates[LN_MAXDIMS];
+        ln_iterator_coordinates(iter,position,coordinates);
+        ln_array base=view_prototype(iter,operand);
+        return ln_array_view(&base,1,&length,&iter->inner_stride[operand],
+                             cell_address(iter,operand,coordinates),err);
+    }
+    const ln_dtype *target=iter->dtypes[operand];
+    ln_intp count=iter->buffer_repeated[operand]?1:length;
+    ln_array *buffer=ln_array_new(1,&count,target,0,iter->writeonly[operand],err);
+    if(!buffer)return NULL;
+    if(!iter->writeonly[operand] && transfer_chunk(iter,operand,position,count,buffer,0,err)<0) {
+        ln_array_free(buffer);
+        return NULL;
+    }
+    if(iter->readonly[operand]) {
+        buffer->flags&=~LN_ARRAY_WRITEABLE;
+        buffer->flags|=LN_ARRAY_READONLY_VIEW;
+    }
     if(iter->buffer_repeated[operand]) {
         ln_intp zero=0;
         ln_array *view=ln_array_view(buffer,1,&length,&zero,buffer->data,err);
@@ -591,4 +605,31 @@ ln_array *ln_iterator_buffer(const ln_iterator *iter,int operand,
         return view;
     }
     return buffer;
+}
+
+int ln_iterator_flush(const ln_iterator *iter,ln_array *const *buffers,
+                      ln_intp position,ln_intp length,ln_error *err)
+{
+    if(!length)return 0;
+    ln_array *converted[LN_ITER_MAX_OPERANDS]={0},*updates[LN_ITER_MAX_OPERANDS]={0};
+    int result=0;
+    /* Resolve every potentially failing cast before updating any operand. */
+    for(int i=0;i<iter->count;i++)if(buffers[i]) {
+        const ln_dtype *dtype=iter->operands[i]->descr;
+        ln_array *chunk=buffers[i];
+        if(chunk->descr==dtype) {
+            updates[i]=chunk;
+            continue;
+        }
+        converted[i]=ln_array_new(1,&length,dtype,0,0,err);
+        if(!converted[i] || ln_array_copyto(converted[i],chunk,NULL,1,LN_UNSAFE_CASTING,err)<0) {
+            result=-1;
+            break;
+        }
+        updates[i]=converted[i];
+    }
+    for(int i=0;result==0 && i<iter->count;i++)if(updates[i])
+        result=transfer_chunk(iter,i,position,length,updates[i],1,err);
+    for(int i=0;i<iter->count;i++)ln_array_free(converted[i]);
+    return result;
 }

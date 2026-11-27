@@ -70,7 +70,7 @@ assert(table.concat(sums, ",") == "4,6")
   references. Views already returned keep their storage alive. A resize that
   would reallocate that storage raises an error while views retain it.
 
-## Stream read-only buffers
+## Iterate with buffers
 
 Add `buffered` to read operands in chunks. Use `op_dtypes` to convert elements
 as each chunk loads. `buffersize` sets the target number of elements per
@@ -94,8 +94,7 @@ assert(total == 10)
 ```
 
 Buffered external loops can use `ranged`. A buffered scalar iterator supports
-seeking through `iterindex` and reading its logical indices. For a writable
-operand that needs conversion, use `updateifcopy` with an unbuffered iterator.
+seeking through `iterindex` and reading its logical indices.
 
 Add `contig` to an operand's flags to require a forward stride of one element.
 Buffering packs strided or broadcast values where needed. Add
@@ -113,6 +112,30 @@ assert(delayed.has_delayed_bufalloc)
 delayed:reset()
 assert(not delayed.has_delayed_bufalloc)
 assert(delayed:next().flags.c_contiguous)
+```
+
+### Write through a buffer
+
+Use `readwrite` or `writeonly` to write to a buffer. Direct views write to
+their underlying array immediately. A materialized block writes back when
+the iterator leaves that block, resets, or closes. Fill every element of an
+exposed `writeonly` block before leaving it. Retained materialized views keep
+their own storage after writeback. Use an unbuffered `reduce_ok` iterator for
+reductions that revisit a writable array cell.
+
+```lua
+local output = lr.zeros({4}, "int16")
+local writer <close> = lr.nditer(output, {
+  flags = {"buffered", "external_loop"},
+  op_flags = {"writeonly"},
+  op_dtypes = {"float64"},
+  casting = "unsafe",
+  buffersize = 2
+})
+writer:next():fill(7)
+writer:next():fill(9)
+writer:close()
+assert(lr.array_equal(output, {7, 7, 9, 9}))
 ```
 
 ## Restrict the traversal range

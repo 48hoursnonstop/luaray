@@ -53,7 +53,7 @@ typedef struct ln_iterator {
     int loop_axis[LN_MAXDIMS];
     ln_array *operands[LN_ITER_MAX_OPERANDS];
     const ln_dtype *dtypes[LN_ITER_MAX_OPERANDS];
-    int readonly[LN_ITER_MAX_OPERANDS];
+    int readonly[LN_ITER_MAX_OPERANDS],writeonly[LN_ITER_MAX_OPERANDS];
     int contiguous[LN_ITER_MAX_OPERANDS];
     int writeback[LN_ITER_MAX_OPERANDS];
     int deferred[LN_ITER_MAX_OPERANDS],buffered[LN_ITER_MAX_OPERANDS];
@@ -76,5 +76,7 @@ ln_array *ln_iterator_view(const ln_iterator *iter,int operand,
 ln_intp ln_iterator_buffer_length(const ln_iterator *iter,ln_intp position,ln_intp stop);
 ln_array *ln_iterator_buffer(const ln_iterator *iter,int operand,
                              ln_intp position,ln_intp length,ln_error *err);
+int ln_iterator_flush(const ln_iterator *iter,ln_array *const *buffers,
+                      ln_intp position,ln_intp length,ln_error *err);
 
 #endif

@@ -71,7 +71,7 @@ assert(table.concat(sums, ",") == "4,6")
   existan vistas, un redimensionamiento que deba reasignar esa memoria genera
   un error.
 
-## Leer por bloques con buffers
+## Iterar con buffers
 
 Añade `buffered` para leer operandos por bloques. Con `op_dtypes` puedes
 convertir los elementos al cargar cada bloque. `buffersize` indica el número
@@ -97,8 +97,6 @@ assert(total == 10)
 
 Los bucles externos con buffers admiten `ranged`. Un iterador escalar con
 buffers permite desplazarse mediante `iterindex` y leer sus índices lógicos.
-Si necesitas convertir un operando escribible, usa `updateifcopy` con un
-iterador sin buffers.
 
 Añade `contig` a los flags de un operando para exigir un stride positivo de un
 elemento. El buffer agrupa los valores con stride irregular o repetidos por
@@ -116,6 +114,31 @@ assert(delayed.has_delayed_bufalloc)
 delayed:reset()
 assert(not delayed.has_delayed_bufalloc)
 assert(delayed:next().flags.c_contiguous)
+```
+
+### Escribir a través de un buffer
+
+Usa `readwrite` o `writeonly` para escribir por bloques. Una vista directa
+escribe inmediatamente en el array subyacente. Un bloque materializado
+escribe sus valores al salir del bloque, reiniciar o cerrar el iterador.
+Rellena todos los elementos de un bloque `writeonly` antes de salir de él.
+Las vistas materializadas conservan su almacenamiento después de escribir.
+Para reducciones que vuelven a visitar una celda escribible, usa `reduce_ok`
+en un iterador sin buffers.
+
+```lua
+local output = lr.zeros({4}, "int16")
+local writer <close> = lr.nditer(output, {
+  flags = {"buffered", "external_loop"},
+  op_flags = {"writeonly"},
+  op_dtypes = {"float64"},
+  casting = "unsafe",
+  buffersize = 2
+})
+writer:next():fill(7)
+writer:next():fill(9)
+writer:close()
+assert(lr.array_equal(output, {7, 7, 9, 9}))
 ```
 
 ## Limitar el rango de recorrido

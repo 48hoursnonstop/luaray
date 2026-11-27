@@ -1,5 +1,6 @@
 #include "lua_iterator.h"
 #include "ln_iterator.h"
+#include "ln_write.h"
 #include "lua_array_api.h"
 #include "lua_iterator_writeback.h"
 #include <limits.h>
@@ -12,7 +13,8 @@ typedef struct lua_iterator {
     ln_intp position,range_start,range_stop;
     ln_intp buffer_start,buffer_stop;
     ln_array *buffers[LN_ITER_MAX_OPERANDS];
-    int started;
+    uint64_t pending;
+    int started,active;
 } lua_iterator;
 
 static lua_iterator *iterator(lua_State *L)
@@ -45,18 +47,30 @@ static void clear_buffers(lua_iterator *iter)
         iter->buffers[i]=NULL;
     }
     iter->buffer_start=iter->buffer_stop=0;
+    iter->pending=0;
+}
+
+static int flush_chunk(lua_iterator *iter,ln_error *err)
+{
+    if(!iter->active || !iter->pending)return 0;
+    ln_array *updates[LN_ITER_MAX_OPERANDS]={0};
+    for(int i=0;i<iter->plan.count;i++)if(iter->pending & (UINT64_C(1)<<i))
+        updates[i]=iter->buffers[i];
+    return ln_iterator_flush(&iter->plan,updates,iter->buffer_start,
+                             iter->buffer_stop-iter->buffer_start,err);
 }
 
 static int stage_chunk(lua_iterator *iter,const ln_iterator *plan,ln_intp position,
                        ln_intp stop,int reset,ln_error *err)
 {
     if(!(plan->flags & LN_ITER_BUFFERED))return 0;
+    if(!reset && position>=iter->buffer_start && position<iter->buffer_stop &&
+            iter->buffer_stop<=stop)return 0;
+    if(flush_chunk(iter,err)<0)return -1;
     if(position>=stop) {
         clear_buffers(iter);
         return 0;
     }
-    if(!reset && position>=iter->buffer_start && position<iter->buffer_stop &&
-            iter->buffer_stop<=stop)return 0;
     ln_intp size=ln_iterator_buffer_length(plan,position,stop);
     ln_array *staged[LN_ITER_MAX_OPERANDS]={0};
     for(int i=0;i<plan->count;i++) {
@@ -82,8 +96,9 @@ static void load_chunk(lua_State *L,lua_iterator *iter,ln_intp position,ln_intp 
 static int close_iterator_with_status(lua_State *L,int report)
 {
     lua_iterator *iter=iterator(L);
-    ln_error err={0};
-    int status=ln_lua_iterator_writeback(L,1,&err);
+    ln_error err={0},writeback_err={0};
+    int status=flush_chunk(iter,&err);
+    int writeback_status=ln_lua_iterator_writeback(L,1,&writeback_err);
     clear_buffers(iter);
     ln_iterator_destroy(&iter->plan);
     lua_pushnil(L);
@@ -91,6 +106,7 @@ static int close_iterator_with_status(lua_State *L,int report)
     lua_pushnil(L);
     lua_setiuservalue(L,1,2);
     if(report && status<0)return ln_lua_fail(L,&err);
+    if(report && writeback_status<0)return ln_lua_fail(L,&writeback_err);
     return 0;
 }
 
@@ -159,7 +175,7 @@ static int iternext(lua_State *L)
     return 1;
 }
 
-static void push_view(lua_State *L,const lua_iterator *iter,int operand,
+static void push_view(lua_State *L,lua_iterator *iter,int operand,
                       const ln_intp *coordinates)
 {
     ln_error err={0};
@@ -175,10 +191,12 @@ static void push_view(lua_State *L,const lua_iterator *iter,int operand,
         }
     } else view=ln_iterator_view(&iter->plan,operand,coordinates,&err);
     if(!view)ln_lua_fail(L,&err);
+    if(iter->plan.buffered[operand] && !iter->plan.readonly[operand])
+        iter->pending|=UINT64_C(1)<<operand;
     ln_lua_push_array(L,view);
 }
 
-static int push_values(lua_State *L,const lua_iterator *iter,int as_table)
+static int push_values(lua_State *L,lua_iterator *iter,int as_table)
 {
     int count=iter->plan.count;
     ln_intp coordinates[LN_MAXDIMS];
@@ -213,22 +231,32 @@ static int copy_iterator(lua_State *L)
     const lua_iterator *original=open_iterator(L);
     lua_iterator *copy=lua_newuserdatauv(L,sizeof *copy,2);
     *copy=*original;
+    copy->active=0;
     memset(copy->plan.operands,0,sizeof copy->plan.operands);
     memset(copy->buffers,0,sizeof copy->buffers);
     luaL_setmetatable(L,ITERATOR_MT);
     lua_getiuservalue(L,1,1);
     lua_setiuservalue(L,-2,1);
-    lua_getiuservalue(L,1,2);
-    lua_setiuservalue(L,-2,2);
     ln_error err={0};
     for(int i=0;i<copy->plan.count;i++) {
         copy->plan.operands[i]=snapshot(original->plan.operands[i],&err);
         if(!copy->plan.operands[i])return ln_lua_fail(L,&err);
-        if(original->buffers[i]) {
-            copy->buffers[i]=snapshot(original->buffers[i],&err);
+        ln_array *buffer=original->buffers[i];
+        if(!buffer)continue;
+        if(copy->plan.buffered[i] && !copy->plan.readonly[i]) {
+            copy->buffers[i]=ln_array_new_keeporder(buffer,buffer->descr,&err);
+            if(!copy->buffers[i] ||
+                    ln_array_copyto(copy->buffers[i],buffer,NULL,1,LN_NO_CASTING,&err)<0)
+                return ln_lua_fail(L,&err);
+            copy->buffers[i]->strides[0]=buffer->strides[0];
+        } else {
+            copy->buffers[i]=snapshot(buffer,&err);
             if(!copy->buffers[i])return ln_lua_fail(L,&err);
         }
     }
+    lua_getiuservalue(L,1,2);
+    lua_setiuservalue(L,-2,2);
+    copy->active=1;
     return 1;
 }
 
@@ -270,7 +298,7 @@ static const luaL_Reg iterator_methods[]={
 
 static int iterator_index(lua_State *L)
 {
-    const lua_iterator *iter=iterator(L);
+    lua_iterator *iter=iterator(L);
     if(lua_isinteger(L,2)) {
         open_iterator(L);
         require_position(L,iter);
@@ -560,8 +588,9 @@ int ln_lua_iterator(lua_State *L)
         return ln_lua_fail(L,&err);
     }
     iter->range_stop=iter->plan.size;
-    if(ln_lua_iterator_outputs(L,-1,1,&iter->plan,&err)<0)return ln_lua_fail(L,&err);
     if(!(iter->plan.flags & LN_ITER_DELAY_BUFALLOC))
         load_chunk(L,iter,0,iter->range_stop,1);
+    if(ln_lua_iterator_outputs(L,-1,1,&iter->plan,&err)<0)return ln_lua_fail(L,&err);
+    iter->active=1;
     return 1;
 }

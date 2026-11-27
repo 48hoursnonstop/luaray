@@ -1,5 +1,5 @@
 {
-  "version": "0.203.0-dev",
+  "version": "0.204.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -196,14 +196,14 @@
     "src/lua_iterator.c",
     "lua/luaray/nditer.lua",
     "src/lua_iterator_writeback.c",
-    "tests/lua/iterator_mask_regression.lua"
+    "tests/lua/iterator_views_regression.lua"
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "iterator-mask": 447
+    "iterator-views": 391
   },
-  "new_reference_checks": 11237,
-  "new_check_semantics": "Masked buffered writeback, direct view semantics, bool and uint8 masks, broadcast mask strides, and invalid flag combinations.",
+  "new_reference_checks": 17725,
+  "new_check_semantics": "Traversal views, mapped and broadcast axes, current-position independence, and unbuffered axis removal.",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -375,10 +375,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "5acaf86a5b98e9503311cdf413bdd10af0358665f4f591a2eac0a8d643e31125",
-      "files": 501
+      "sha256": "1e95c0c942687cf960b038e7a30e7dd43fca95f88eafaae6476ce76fc52f6ede",
+      "files": 502
     },
-    "version": "0.203.0-dev",
+    "version": "0.204.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -723,11 +723,12 @@
       "matrix200-iterator-buffering.lua",
       "matrix201-iterator-layout.lua",
       "matrix202-iterator-buffered-write.lua",
-      "matrix203-iterator-mask.lua"
+      "matrix203-iterator-mask.lua",
+      "matrix204-iterator-views.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.203.0-dev-sanitizers.log"
+    "log": "artifacts/matrix-0.204.0-dev-sanitizers.log"
   },
   "iterator_range196_differences": {
     "cases": 270,

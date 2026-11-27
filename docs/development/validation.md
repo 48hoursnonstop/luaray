@@ -1,6 +1,14 @@
 # Validation
 
-## Current source · 0.203.0-dev
+## Current source · 0.204.0-dev
+
+The [ndarray iterator guide](../nditer.md) covers full traversal views and logical axis projection. The NumPy 2.5.5
+comparison passed 391 cases and 17,725 checks. The maintained suites and
+663 Lua documentation blocks passed. ASan and UBSan passed 114 cumulative
+fixtures with 109 objects instrumented. Leak detection was disabled and
+linked dependencies were partially instrumented.
+
+## LuaRay 0.203.0-dev
 
 The [ndarray iterator guide](../nditer.md) covers mask-controlled buffered writeback. The NumPy 2.5.5
 comparison passed 447 cases and 11,237 checks. The maintained suites and

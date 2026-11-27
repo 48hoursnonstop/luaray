@@ -49,11 +49,13 @@ return function(lr)
     if type(options)~='table' then error('nditer options must be a table',2) end
     for key in pairs(options) do
       if key~='order' and key~='flags' and key~='op_flags' and key~='op_axes' and
-          key~='itershape' and key~='op_dtypes' then error('unsupported nditer option',2) end
+          key~='itershape' and key~='op_dtypes' and key~='casting' then error('unsupported nditer option',2) end
     end
     local inputs=type(input)=='table' and sequence(input,'operands') or {input}
     if #inputs<1 or #inputs>64 then error('nditer requires one to 64 operands',2) end
     local flags=sequence(options.flags==nil and {} or options.flags,'iterator flags')
+    local use_common=false
+    for _,flag in ipairs(flags) do if flag=='common_dtype' then use_common=true end end
     local op_flags=permissions(options.op_flags,#inputs)
     local maps=operand_axes(options.op_axes,#inputs)
     local shape=options.itershape
@@ -69,7 +71,9 @@ return function(lr)
     end
     local order=options.order==nil and 'K' or options.order
     if type(order)~='string' then error('nditer order must be a string',2) end
-    local arrays,dtypes,readable,missing={},{},{},{}
+    local casting=options.casting==nil and 'safe' or options.casting
+    if type(casting)~='string' then error('nditer casting must be a string',2) end
+    local arrays,dtypes,readable,missing,promote={},{},{},{},{}
     for i,operand in ipairs(inputs) do
       local array=type(operand)=='userdata' and operand.ndim~=nil
       local allocate,writeonly=false,false
@@ -88,19 +92,24 @@ return function(lr)
       if absent then
         arrays[i]=false
         if not dtype then missing[#missing+1]=i end
+        if dtype and use_common then promote[#promote+1]=dtype end
       else
         arrays[i]=lr.asanyarray(operand)
-        local actual=lr.dtype(arrays[i].dtype)
-        if dtype and dtype~=actual then error('iterator dtype conversion requires buffering',2) end
-        if not writeonly then readable[#readable+1]=actual end
+        local effective=dtype or lr.dtype(arrays[i].dtype)
+        if not writeonly then readable[#readable+1]=effective end
+        if use_common then promote[#promote+1]=effective end
       end
       dtypes[i]=dtype
     end
-    if #missing>0 then
+    if use_common then
+      if #promote==0 then error('cannot infer a common iterator dtype',2) end
+      local common=lr.result_type(table.unpack(promote))
+      for i=1,#inputs do dtypes[i]=common end
+    elseif #missing>0 then
       if #readable==0 then error('cannot infer dtype for allocated iterator output',2) end
       local common=lr.result_type(table.unpack(readable))
       for _,i in ipairs(missing) do dtypes[i]=common end
     end
-    return iterator(arrays,order:upper(),flags,op_flags,maps,shape,dtypes)
+    return iterator(arrays,order:upper(),flags,op_flags,maps,shape,dtypes,casting)
   end
 end

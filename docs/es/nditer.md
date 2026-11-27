@@ -123,6 +123,29 @@ assert(lr.array_equal(mapped.operands[2], {{1, 3}, {2, 4}}))
 Las salidas asignadas arrancan sin inicializar. Para reducir sobre una,
 inicialízala mediante `it.operands` y usa `readwrite` con `reduce_ok`.
 
+## Convertir operandos de solo lectura
+
+Indica el dtype solicitado con `op_dtypes`. Añade `copy` a los flags de un
+operando de solo lectura para permitir una copia temporal cuando el dtype
+o la alineación lo requieran. Un escalar de solo lectura se puede convertir
+directamente. Usa `casting` para elegir la regla. El valor predeterminado
+es `"safe"`.
+
+```lua
+local samples = lr.array({1, 2}, "int16")
+local converted <close> = lr.nditer(samples, {
+  op_dtypes = {"float64"}, op_flags = {"readonly", "copy"}
+})
+assert(converted.dtypes[1].str == "<f8")
+assert(converted:next():item() == 1)
+assert(samples.dtype == "int16")
+```
+
+Usa `common_dtype` en `flags` para promover los operandos a un descriptor común.
+Los arrays que requieran conversión necesitan permiso de copia. Si se crea
+un temporal, `it.operands` expone ese array y la iteración devuelve vistas
+de solo lectura sobre él.
+
 ## Permisos y límites
 
 Pasa `op_flags` como una lista compartida o una lista por operando. Cada operando
@@ -134,7 +157,7 @@ idéntica y `aligned` exige almacenamiento alineado. Se admiten `nbo`,
 
 Usa `zerosize_ok` para operandos vacíos. Los índices y los bloques son
 mutuamente excluyentes. Esta versión recorre hasta 64 operandos sin buffers.
-Quedan pendientes los buffers para conversiones.
+Quedan pendientes los buffers para conversiones y la devolución de datos de operandos escribibles convertidos.
 
 ## Validación
 
@@ -152,3 +175,6 @@ comprobaciones. En 270 casos, el recorrido original con índices y rangos de
 NumPy 2.5.5 difirió del tramo correspondiente de su recorrido completo.
 Esos casos usan como referencia el recorrido completo ejecutado por separado.
 Las diferencias originales se registran por separado.
+
+La conversión de solo lectura aprobó 883 casos y 25 849 comprobaciones. Se
+verificaron alineación, promoción, anchos de texto, permisos y disposición de temporales.

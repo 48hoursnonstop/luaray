@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.197.0-dev
+
+Adds read-only `nditer` conversion through native dtype transfers, aligned
+temporary arrays, descriptor inference for unsized text, and common dtypes.
+Copied operands use the iterator layout and preserve logical traversal.
+
 ## 0.196.0-dev
 
 Adds bounded `nditer` ranges with one-based half-open endpoints. Iterators

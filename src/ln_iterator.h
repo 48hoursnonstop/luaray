@@ -2,6 +2,7 @@
 #define LUARAY_ITERATOR_H
 
 #include "ln_core.h"
+#include "ln_dtype_transfer.h"
 
 #define LN_ITER_MAX_OPERANDS 64
 
@@ -21,12 +22,15 @@ enum ln_iter_operand_flags {
     LN_ITER_WRITEONLY     = 1 << 2,
     LN_ITER_NO_BROADCAST  = 1 << 3,
     LN_ITER_ALIGNED       = 1 << 4,
-    LN_ITER_ALLOCATE      = 1 << 5
+    LN_ITER_ALLOCATE      = 1 << 5,
+    LN_ITER_COPY          = 1 << 6,
+    LN_ITER_UPDATEIFCOPY  = 1 << 7
 };
 
 typedef struct ln_iterator_request {
     char order;
     unsigned flags;
+    ln_casting casting;
     int nd;                         /* -1 infers the rank from existing operands */
     const ln_intp *shape;            /* nonnegative dimensions are fixed */
     const int *const *axes;          /* NULL rows use right alignment; -1 inserts an axis */
@@ -41,6 +45,7 @@ typedef struct ln_iterator {
     int axes[LN_MAXDIMS],reversed[LN_MAXDIMS];
     ln_array *operands[LN_ITER_MAX_OPERANDS];
     const ln_dtype *dtypes[LN_ITER_MAX_OPERANDS];
+    int readonly[LN_ITER_MAX_OPERANDS];
     ln_intp strides[LN_ITER_MAX_OPERANDS][LN_MAXDIMS];
     ln_intp inner_stride[LN_ITER_MAX_OPERANDS];
 } ln_iterator;

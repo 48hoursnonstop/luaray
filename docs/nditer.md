@@ -122,6 +122,28 @@ assert(lr.array_equal(mapped.operands[2], {{1, 3}, {2, 4}}))
 Allocated outputs start uninitialized. Before reducing into one, initialize
 it via `it.operands` and select `readwrite` with `reduce_ok`.
 
+## Convert read-only operands
+
+Supply a requested dtype with `op_dtypes`. Add `copy` to a read-only operand's
+flags to permit a temporary copy when the dtype or alignment requires it. A
+read-only scalar can be converted directly. Use `casting` to choose the rule.
+The default is `"safe"`.
+
+```lua
+local samples = lr.array({1, 2}, "int16")
+local converted <close> = lr.nditer(samples, {
+  op_dtypes = {"float64"}, op_flags = {"readonly", "copy"}
+})
+assert(converted.dtypes[1].str == "<f8")
+assert(converted:next():item() == 1)
+assert(samples.dtype == "int16")
+```
+
+Use `common_dtype` in `flags` to promote operands to a common descriptor.
+Array operands that need conversion still need copy permission. When a
+temporary is created, `it.operands` exposes that array and iteration yields
+read-only views into it.
+
 ## Permissions and limits
 
 Supply `op_flags` as a shared list or a list of lists. Each operand uses one of
@@ -133,7 +155,7 @@ are accepted for LuaRay's native descriptors.
 
 Use `zerosize_ok` for empty operands. Index tracking and external loops are
 mutually exclusive. This version covers unbuffered traversal of up to 64
-operands. Casting buffers are pending.
+operands. Casting buffers and writeback of converted writable operands are pending.
 
 ## Validation
 
@@ -149,3 +171,6 @@ Range and loop-control tests passed 894 cases and 18,760 checks. In 270 cases,
 NumPy 2.5.5's original indexed range traversals differed from the corresponding
 window of its full traversal. Those cases use the independently executed full
 traversal as the reference. The original discrepancies are recorded separately.
+
+The read-only conversion corpus passed 883 cases and 25,849 checks. It covers
+alignment, dtype promotion, text widths, permissions and temporary layouts.

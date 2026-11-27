@@ -377,12 +377,13 @@ int ln_lua_iterator(lua_State *L)
         {"c_index",LN_ITER_C_INDEX},{"f_index",LN_ITER_F_INDEX},
         {"zerosize_ok",LN_ITER_ZEROSIZE_OK},{"reduce_ok",LN_ITER_REDUCE_OK},
         {"ranged",LN_ITER_RANGED},
-        {"refs_ok",0},{NULL,0}
+        {"refs_ok",0},{"common_dtype",0},{NULL,0}
     };
     static const named_flag operand_flags[]={
         {"readonly",LN_ITER_READONLY},{"readwrite",LN_ITER_READWRITE},
         {"writeonly",LN_ITER_WRITEONLY},{"no_broadcast",LN_ITER_NO_BROADCAST},
         {"aligned",LN_ITER_ALIGNED},{"allocate",LN_ITER_ALLOCATE},
+        {"copy",LN_ITER_COPY},{"updateifcopy",LN_ITER_UPDATEIFCOPY},
         {"nbo",0},{"nosubtype",0},{NULL,0}
     };
     luaL_checktype(L,1,LUA_TTABLE);
@@ -400,6 +401,9 @@ int ln_lua_iterator(lua_State *L)
     const ln_dtype *dtypes[LN_ITER_MAX_OPERANDS]={0};
     ln_intp shape[LN_MAXDIMS];
     ln_iterator_request request={.order=order[0],.flags=flags,.nd=-1,.axes=axes,.dtypes=dtypes};
+    const char *casting=luaL_checklstring(L,8,&length);
+    if(strlen(casting)!=length || ln_parse_casting(casting,&request.casting)<0)
+        return luaL_error(L,"invalid iterator casting rule");
     if(lua_type(L,6)==LUA_TTABLE) {
         ln_lua_shape(L,6,shape,&request.nd);
         request.shape=shape;
@@ -446,7 +450,7 @@ int ln_lua_iterator(lua_State *L)
         return ln_lua_fail(L,&err);
     }
     iter->range_stop=iter->plan.size;
-    for(size_t i=0;i<count;i++)if(!operands[i]) {
+    for(size_t i=0;i<count;i++)if(iter->plan.operands[i]->flags & LN_ARRAY_OWNDATA) {
         ln_array *output=iter->plan.operands[i];
         ln_array *view=snapshot(output,&err);
         if(!view)return ln_lua_fail(L,&err);

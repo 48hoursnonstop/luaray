@@ -170,6 +170,30 @@ a copy of the source for `readwrite`. Initialize all used cells yourself for
 `writeonly`. A failed conversion on close leaves the original arrays intact
 and restores permissions. Use `<close>` or `close()` to receive writeback errors.
 
+## Protect overlapping operands
+
+Set `copy_if_overlap` in `flags` when a writable operand might share memory
+with a separate readable operand. A temporary preserves the original input
+during traversal and writes back when the iterator closes.
+
+```lua
+local values = lr.arange(5)
+local left = values:get(lr.slice(1, -1))
+local right = values:get(lr.slice(2, nil))
+do
+  local overlap <close> = lr.nditer({left, right}, {
+    flags = {"copy_if_overlap"}, op_flags = {{"readonly"}, {"writeonly"}}
+  })
+  for input, output in overlap do output:set(input:item() + 10) end
+end
+assert(lr.array_equal(values, {0, 10, 11, 12, 13}))
+```
+
+For identical views with distinct cells, both operands can opt into
+`overlap_assume_elementwise`. Use that flag only when each operation finishes
+reading the current cell before writing it. When LuaRay cannot establish
+disjointness from the layout, it uses a temporary.
+
 ## Permissions and limits
 
 Supply `op_flags` as a shared list or a list of lists. Each operand uses one of
@@ -203,3 +227,6 @@ alignment, dtype promotion, text widths, permissions and temporary layouts.
 
 The writeback corpus passed 459 cases and 16,171 checks. Direct regressions
 cover closing, garbage collection, shared state and failed conversions.
+
+The overlap corpus passed 300 cases and 5,092 checks of shifted, reversed,
+interleaved, transposed and identical views.

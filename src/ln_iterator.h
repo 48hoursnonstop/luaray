@@ -13,7 +13,8 @@ enum ln_iter_flags {
     LN_ITER_F_INDEX       = 1 << 3,
     LN_ITER_ZEROSIZE_OK   = 1 << 4,
     LN_ITER_REDUCE_OK     = 1 << 5,
-    LN_ITER_RANGED        = 1 << 6
+    LN_ITER_RANGED        = 1 << 6,
+    LN_ITER_COPY_IF_OVERLAP = 1 << 7
 };
 
 enum ln_iter_operand_flags {
@@ -24,7 +25,8 @@ enum ln_iter_operand_flags {
     LN_ITER_ALIGNED       = 1 << 4,
     LN_ITER_ALLOCATE      = 1 << 5,
     LN_ITER_COPY          = 1 << 6,
-    LN_ITER_UPDATEIFCOPY  = 1 << 7
+    LN_ITER_UPDATEIFCOPY  = 1 << 7,
+    LN_ITER_OVERLAP_ASSUME_ELEMENTWISE = 1 << 8
 };
 
 typedef struct ln_iterator_request {

@@ -178,7 +178,7 @@ static int allocate_operand(ln_iterator *iter,int operand,const int *axes,
 
 static int prepare_conversion(ln_iterator *iter,int index,const ln_array *input,
                               unsigned permissions,const int *axes,const ln_dtype *target,
-                              ln_casting casting,ln_error *err)
+                              ln_casting casting,int force_copy,ln_error *err)
 {
     if(!target)target=input->descr;
     if(!target->elsize && ln_string_is_dtype(target) &&
@@ -189,15 +189,15 @@ static int prepare_conversion(ln_iterator *iter,int index,const ln_array *input,
     }
     int dtype_change=!ln_dtype_equivalent(input->descr,target);
     int misaligned=(permissions & LN_ITER_ALIGNED) && !(input->flags & LN_ARRAY_ALIGNED);
-    if(!dtype_change && !misaligned) {
+    if(!dtype_change && !misaligned && !force_copy) {
         iter->dtypes[index]=target;
         return 0;
     }
     int writable=!iter->readonly[index];
     int read=!(permissions & LN_ITER_WRITEONLY);
-    if(writable && !(permissions & LN_ITER_UPDATEIFCOPY))
+    if(writable && !(permissions & LN_ITER_UPDATEIFCOPY) && !force_copy)
         return iterator_error(err,"writable iterator conversion requires updateifcopy");
-    if(input->nd && !(permissions & (LN_ITER_COPY|LN_ITER_UPDATEIFCOPY)))
+    if(input->nd && !(permissions & (LN_ITER_COPY|LN_ITER_UPDATEIFCOPY)) && !force_copy)
         return iterator_error(err,"iterator conversion requires copy permission or buffering");
     if(read && !ln_dtype_can_cast(input->descr,target,casting))
         return iterator_error(err,"iterator operand cannot be cast under the selected rule");
@@ -235,6 +235,83 @@ static int prepare_conversion(ln_iterator *iter,int index,const ln_array *input,
     iter->dtypes[index]=target;
     iter->writeback[index]=writable;
     return 0;
+}
+
+static uintmax_t stride_magnitude(ln_intp stride)
+{
+    return stride<0?(uintmax_t)(-(stride+1))+1:(uintmax_t)stride;
+}
+
+static uintmax_t stride_gcd(uintmax_t a,uintmax_t b)
+{
+    while(b) {
+        uintmax_t remainder=a%b;
+        a=b;b=remainder;
+    }
+    return a;
+}
+
+/* A stride lattice can prove disjointness even when byte bounds overlap.
+ * The unresolved cases conservatively copy the writable operand. */
+static int iterator_operands_overlap(const ln_array *a,const ln_array *b)
+{
+    if(!ln_arrays_may_overlap(a,b))return 0;
+    uintmax_t period=0;
+    const ln_array *ops[]={a,b};
+    for(int i=0;i<2;i++) {
+        const ln_array *op=ops[i];
+        for(int d=0;d<op->nd;d++)if(op->dimensions[d]>1)
+            period=stride_gcd(period,stride_magnitude(op->strides[d]));
+    }
+    if(!period)return 1;
+    ln_iter_wide delta=(ln_iter_wide)(uintptr_t)a->data-(uintptr_t)b->data;
+    ln_iter_wide remainder=delta%period;
+    uintmax_t residue=(uintmax_t)(remainder<0?remainder+period:remainder);
+    return residue<b->descr->elsize || period-residue<a->descr->elsize;
+}
+
+static int same_disjoint_cells(const ln_array *a,const ln_array *b)
+{
+    if(a->data!=b->data || a->descr!=b->descr || a->nd!=b->nd)return 0;
+    int axes[LN_MAXDIMS],count=0;
+    for(int d=0;d<a->nd;d++) {
+        if(a->dimensions[d]!=b->dimensions[d] || a->strides[d]!=b->strides[d])return 0;
+        if(a->dimensions[d]>1) {
+            uintmax_t stride=stride_magnitude(a->strides[d]);
+            int position=count++;
+            while(position>0 && stride<stride_magnitude(a->strides[axes[position-1]])) {
+                axes[position]=axes[position-1];
+                position--;
+            }
+            axes[position]=d;
+        }
+    }
+    ln_iter_wide span=a->descr->elsize;
+    for(int i=0;i<count;i++) {
+        int d=axes[i];
+        uintmax_t stride=stride_magnitude(a->strides[d]);
+        if((ln_iter_wide)stride<span)return 0;
+        span+=(ln_iter_wide)stride*(a->dimensions[d]-1);
+    }
+    return 1;
+}
+
+static void plan_overlap(int count,const ln_array *const *ops,
+                          const unsigned *permissions,int *force_copy)
+{
+    for(int out=0;out<count;out++) {
+        if(!ops[out] || !(permissions[out] & (LN_ITER_READWRITE|LN_ITER_WRITEONLY)))continue;
+        for(int in=0;in<count;in++) {
+            if(out==in || !ops[in] || force_copy[in] || (permissions[in] & LN_ITER_WRITEONLY))
+                continue;
+            if((permissions[out] & permissions[in] & LN_ITER_OVERLAP_ASSUME_ELEMENTWISE) &&
+                    same_disjoint_cells(ops[out],ops[in]))continue;
+            if(iterator_operands_overlap(ops[out],ops[in])) {
+                force_copy[out]=1;
+                break;
+            }
+        }
+    }
 }
 
 static int can_coalesce(ln_iter_wide a,ln_intp n,ln_iter_wide b,ln_intp m)
@@ -326,12 +403,15 @@ int ln_iterator_initialize(ln_iterator *iter,int count,const ln_array *const *op
         allocating|=operands[i]==NULL;
     }
     if(plan_axes(iter,operands,order,allocating,err)<0)return -1;
+    int force_copy[LN_ITER_MAX_OPERANDS]={0};
+    if(flags & LN_ITER_COPY_IF_OVERLAP)plan_overlap(count,operands,permissions,force_copy);
     for(int i=0;i<count;i++) {
         const int *axes=request->axes?request->axes[i]:NULL;
         const ln_dtype *dtype=request->dtypes?request->dtypes[i]:NULL;
         if(!operands[i]) {
             if(allocate_operand(iter,i,axes,dtype,err)<0)return -1;
-        } else if(prepare_conversion(iter,i,operands[i],permissions[i],axes,dtype,request->casting,err)<0)
+        } else if(prepare_conversion(iter,i,operands[i],permissions[i],axes,dtype,
+                                    request->casting,force_copy[i],err)<0)
             return -1;
     }
     plan_loops(iter);

@@ -173,6 +173,30 @@ inicializa las celdas que vayas a usar. Si una conversión falla al cerrar, se
 restauran los permisos y los arrays originales quedan intactos. Usa
 `<close>` o `close()` para recibir errores de escritura diferida.
 
+## Proteger operandos solapados
+
+Usa `copy_if_overlap` en `flags` si un operando escribible puede compartir
+memoria con otro operando legible. Un temporal conserva la entrada original
+durante el recorrido y aplica los cambios al cerrar el iterador.
+
+```lua
+local values = lr.arange(5)
+local left = values:get(lr.slice(1, -1))
+local right = values:get(lr.slice(2, nil))
+do
+  local overlap <close> = lr.nditer({left, right}, {
+    flags = {"copy_if_overlap"}, op_flags = {{"readonly"}, {"writeonly"}}
+  })
+  for input, output in overlap do output:set(input:item() + 10) end
+end
+assert(lr.array_equal(values, {0, 10, 11, 12, 13}))
+```
+
+Si dos vistas son idénticas y sus celdas son distintas, ambas pueden usar
+`overlap_assume_elementwise`. Usa ese flag solo cuando cada operación termine
+de leer la celda actual antes de escribirla. Si LuaRay no puede demostrar que
+las vistas están separadas a partir de su disposición, usa un temporal.
+
 ## Permisos y límites
 
 Pasa `op_flags` como una lista compartida o una lista por operando. Cada operando
@@ -208,3 +232,6 @@ verificaron alineación, promoción, anchos de texto, permisos y disposición de
 
 La escritura diferida aprobó 459 casos y 16 171 comprobaciones. Las regresiones
 directas cubren el cierre, la recolección, las copias y las conversiones fallidas.
+
+Las pruebas de solapamiento aprobaron 300 casos y 5 092 comprobaciones con
+vistas desplazadas, invertidas, alternas, transpuestas e idénticas.

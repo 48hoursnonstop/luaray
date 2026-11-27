@@ -389,6 +389,7 @@ int ln_lua_iterator(lua_State *L)
         {"c_index",LN_ITER_C_INDEX},{"f_index",LN_ITER_F_INDEX},
         {"zerosize_ok",LN_ITER_ZEROSIZE_OK},{"reduce_ok",LN_ITER_REDUCE_OK},
         {"ranged",LN_ITER_RANGED},
+        {"copy_if_overlap",LN_ITER_COPY_IF_OVERLAP},
         {"refs_ok",0},{"common_dtype",0},{NULL,0}
     };
     static const named_flag operand_flags[]={
@@ -396,6 +397,7 @@ int ln_lua_iterator(lua_State *L)
         {"writeonly",LN_ITER_WRITEONLY},{"no_broadcast",LN_ITER_NO_BROADCAST},
         {"aligned",LN_ITER_ALIGNED},{"allocate",LN_ITER_ALLOCATE},
         {"copy",LN_ITER_COPY},{"updateifcopy",LN_ITER_UPDATEIFCOPY},
+        {"overlap_assume_elementwise",LN_ITER_OVERLAP_ASSUME_ELEMENTWISE},
         {"nbo",0},{"nosubtype",0},{NULL,0}
     };
     luaL_checktype(L,1,LUA_TTABLE);

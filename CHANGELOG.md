@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.199.0-dev
+
+Adds `copy_if_overlap` to protect reads from overlapping writes. Identical
+elementwise aliases can bypass a copy when both operands opt in. Disjoint
+strided views avoid a temporary when their byte offsets prove separation.
+
 ## 0.198.0-dev
 
 Adds `updateifcopy` for writable iterator conversions. Originals are locked

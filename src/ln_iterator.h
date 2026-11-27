@@ -58,6 +58,7 @@ typedef struct ln_iterator {
     int readonly[LN_ITER_MAX_OPERANDS],writeonly[LN_ITER_MAX_OPERANDS];
     int contiguous[LN_ITER_MAX_OPERANDS];
     int writemasked[LN_ITER_MAX_OPERANDS];
+    int scalar_reduction[LN_ITER_MAX_OPERANDS];
     int writeback[LN_ITER_MAX_OPERANDS];
     int deferred[LN_ITER_MAX_OPERANDS],buffered[LN_ITER_MAX_OPERANDS];
     int buffer_repeated[LN_ITER_MAX_OPERANDS];

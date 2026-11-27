@@ -55,9 +55,13 @@ static int prepare_operand(ln_iterator *iter,int index,const ln_array *operand,
     iter->writeonly[index]=access==LN_ITER_WRITEONLY;
     if(operand && !axes && (permissions & LN_ITER_NO_BROADCAST) && operand->nd!=iter->nd)
         return iterator_error(err,"iterator operand may not broadcast");
+    int repeated=0,distinct=0;
     for(int axis=0;axis<iter->nd;axis++) {
         int local_axis=axes?axes[axis]:operand?axis+operand->nd-iter->nd:axis;
-        if(!operand && local_axis>=0)continue;
+        if(!operand && local_axis>=0) {
+            distinct|=iter->shape[axis]>1;
+            continue;
+        }
         ln_intp length=local_axis<0?1:operand->dimensions[local_axis];
         if(length!=iter->shape[axis]) {
             if((permissions & LN_ITER_NO_BROADCAST) && (!axes || local_axis>=0))
@@ -66,9 +70,16 @@ static int prepare_operand(ln_iterator *iter,int index,const ln_array *operand,
                 return iterator_error(err,"broadcast writable operands require readwrite and reduce_ok");
         }
         if(length!=1)iter->strides[index][axis]=operand->strides[local_axis];
-        if(writable && (iter->flags & LN_ITER_BUFFERED) && iter->shape[axis]>1 &&
-                !iter->strides[index][axis])
-            return iterator_error(err,"buffered writable reductions are unsupported");
+        if(iter->shape[axis]>1) {
+            repeated|=iter->strides[index][axis]==0;
+            distinct|=iter->strides[index][axis]!=0;
+        }
+    }
+    if(writable && (iter->flags & LN_ITER_BUFFERED) && repeated) {
+        if(distinct)return iterator_error(err,"buffered reductions require a single accumulator cell");
+        if(access!=LN_ITER_READWRITE || !(iter->flags & LN_ITER_REDUCE_OK))
+            return iterator_error(err,"buffered reductions require readwrite and reduce_ok");
+        iter->scalar_reduction[index]=1;
     }
     if(!operand)return 0;
     ln_array *view=ln_array_view(operand,operand->nd,operand->dimensions,operand->strides,operand->data,err);
@@ -429,7 +440,8 @@ static void plan_buffers(ln_iterator *iter)
     }
     for(int i=0;i<iter->count;i++) {
         iter->buffered[i]=iter->deferred[i] || single[i]<=best_dim;
-        iter->buffer_repeated[i]=!iter->contiguous[i] && single[i]>best_dim && iter->inner_stride[i]==0;
+        int allow_zero=!iter->contiguous[i] || !iter->readonly[i];
+        iter->buffer_repeated[i]=allow_zero && single[i]>best_dim && iter->inner_stride[i]==0;
     }
     iter->buffer_core=core;
     iter->buffer_span=best_span;
@@ -443,11 +455,15 @@ static int validate_buffer_mask(const ln_iterator *iter,ln_error *err)
     if(iter->mask_operand<0 || !(iter->flags & LN_ITER_BUFFERED))return 0;
     int mask=iter->mask_operand;
     const ln_dtype *source=iter->operands[mask]->descr,*effective=iter->dtypes[mask];
-    for(int i=0;i<iter->count;i++)if(iter->writemasked[i] &&
-            (iter->buffered[i] || iter->deferred[i]) &&
-            ((source->type_num!=LN_BOOL && source->type_num!=LN_UBYTE) ||
-             (effective->type_num!=LN_BOOL && effective->type_num!=LN_UBYTE)))
-        return iterator_error(err,"masked buffer writes require a bool or uint8 mask");
+    for(int i=0;i<iter->count;i++)if(iter->writemasked[i]) {
+        if((iter->buffered[i] || iter->deferred[i]) &&
+                ((source->type_num!=LN_BOOL && source->type_num!=LN_UBYTE) ||
+                 (effective->type_num!=LN_BOOL && effective->type_num!=LN_UBYTE)))
+            return iterator_error(err,"masked buffer writes require a bool or uint8 mask");
+        if(iter->scalar_reduction[i])for(int d=0;d<iter->nd;d++)
+            if(iter->shape[d]>1 && iter->strides[mask][d])
+                return iterator_error(err,"a scalar accumulator requires one mask value");
+    }
     return 0;
 }
 
@@ -720,16 +736,25 @@ int ln_iterator_flush(const ln_iterator *iter,ln_array *const *buffers,
             updates[i]=chunk;
             continue;
         }
-        converted[i]=ln_array_new(1,&length,dtype,0,0,err);
+        ln_intp count=iter->scalar_reduction[i]?1:length;
+        ln_array values=*chunk;
+        values.dimensions[0]=count;
+        converted[i]=ln_array_new(1,&count,dtype,0,0,err);
         const ln_array *where=iter->writemasked[i]?mask_snapshot:NULL;
-        if(!converted[i] || ln_array_copyto(converted[i],chunk,where,1,LN_UNSAFE_CASTING,err)<0) {
+        ln_array selected;
+        if(where && count!=length) {
+            selected=*where;
+            selected.dimensions[0]=count;
+            where=&selected;
+        }
+        if(!converted[i] || ln_array_copyto(converted[i],&values,where,1,LN_UNSAFE_CASTING,err)<0) {
             result=-1;
             break;
         }
         updates[i]=converted[i];
     }
     for(int i=0;result==0 && i<iter->count;i++)if(updates[i])
-        result=transfer_chunk(iter,i,position,length,updates[i],1,
+        result=transfer_chunk(iter,i,position,iter->scalar_reduction[i]?1:length,updates[i],1,
                               iter->writemasked[i]?mask_snapshot:NULL,err);
     for(int i=0;i<iter->count;i++)ln_array_free(converted[i]);
     ln_array_free(mask_snapshot);

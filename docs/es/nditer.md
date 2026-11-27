@@ -143,8 +143,6 @@ escribe inmediatamente en el array subyacente. Un bloque materializado
 escribe sus valores al salir del bloque, reiniciar o cerrar el iterador.
 Rellena todos los elementos de un bloque `writeonly` antes de salir de él.
 Las vistas materializadas conservan su almacenamiento después de escribir.
-Para reducciones que vuelven a visitar una celda escribible, usa `reduce_ok`
-en un iterador sin buffers.
 
 ```lua
 local output = lr.zeros({4}, "int16")
@@ -161,6 +159,29 @@ writer:close()
 assert(lr.array_equal(output, {7, 7, 9, 9}))
 ```
 
+### Reducir en una sola celda
+
+Un iterador con buffers y `reduce_ok` puede reducir en una sola celda
+`readwrite`. Cada bloque del acumulador tiene stride cero y todas sus
+posiciones apuntan a esa celda. Si el dtype requiere conversión, al avanzar
+se escribe el valor del acumulador antes de cargar el siguiente bloque.
+Usa un iterador sin buffers para reducir en varias celdas independientes.
+
+```lua
+local accumulator = lr.array(0, "int16")
+local reduction <close> = lr.nditer({a, accumulator}, {
+  flags = {"buffered", "external_loop", "reduce_ok"},
+  op_flags = {{"readonly"}, {"readwrite"}},
+  op_dtypes = {false, "float64"},
+  casting = "unsafe",
+  buffersize = 2
+})
+for values, total in reduction do
+  total:fill(total:get(1) + lr.sum(values))
+end
+assert(accumulator:item() == 10)
+```
+
 ### Aplicar una máscara a la escritura
 
 Marca un operando con `arraymask` y los destinos con `writemasked`. Un destino
@@ -168,6 +189,7 @@ materializado escribe donde la máscara booleana o `uint8` correspondiente
 es distinta de cero. Consulta la máscara explícitamente al escribir mediante
 una vista directa. La máscara se aplica al escribir, así que cada bloque
 expone todas sus posiciones durante el recorrido.
+Un acumulador de una sola celda usa un valor de máscara por broadcasting.
 
 ```lua
 local output = lr.array({1, 2, 3, 4}, "int16")

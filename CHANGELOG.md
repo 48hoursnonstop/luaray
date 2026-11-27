@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.205.0-dev
+
+Adds buffered reductions into one writable cell, with zero-stride views,
+dtype conversion between chunks, and broadcast mask support.
+
 ## 0.204.0-dev
 
 Adds traversal-order views for unbuffered iterators, and logical axis

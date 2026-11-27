@@ -140,8 +140,7 @@ Use `readwrite` or `writeonly` to write to a buffer. Direct views write to
 their underlying array immediately. A materialized block writes back when
 the iterator leaves that block, resets, or closes. Fill every element of an
 exposed `writeonly` block before leaving it. Retained materialized views keep
-their own storage after writeback. Use an unbuffered `reduce_ok` iterator for
-reductions that revisit a writable array cell.
+their own storage after writeback.
 
 ```lua
 local output = lr.zeros({4}, "int16")
@@ -158,6 +157,29 @@ writer:close()
 assert(lr.array_equal(output, {7, 7, 9, 9}))
 ```
 
+### Reduce into one cell
+
+A buffered iterator with `reduce_ok` can reduce into a single `readwrite`
+cell. Each accumulator block has stride zero, so every position in the
+block refers to the same cell. If the dtype requires conversion, advancing
+commits the accumulator before reading it into the next block. Use an
+unbuffered iterator for reductions into multiple independent cells.
+
+```lua
+local accumulator = lr.array(0, "int16")
+local reduction <close> = lr.nditer({a, accumulator}, {
+  flags = {"buffered", "external_loop", "reduce_ok"},
+  op_flags = {{"readonly"}, {"readwrite"}},
+  op_dtypes = {false, "float64"},
+  casting = "unsafe",
+  buffersize = 2
+})
+for values, total in reduction do
+  total:fill(total:get(1) + lr.sum(values))
+end
+assert(accumulator:item() == 10)
+```
+
 ### Mask buffered writes
 
 Mark one operand as `arraymask` and each destination as `writemasked`.
@@ -165,6 +187,7 @@ A materialized destination writes back where the corresponding boolean or
 `uint8` mask is nonzero. Check the mask explicitly when writing a direct
 view. Masking operates at writeback, so each buffered block still exposes
 all of its positions during iteration.
+A single-cell accumulator uses one broadcast mask value.
 
 ```lua
 local output = lr.array({1, 2, 3, 4}, "int16")

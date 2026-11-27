@@ -40,6 +40,4 @@ by operation and dtype. The [API inventory](api_inventory.md) records supported
 names and remaining gaps; available functions are still classified as partial.
 :::
 
-[Changes in 0.192](release_192.md) cover all work since 0.173.
-
-Use [business-day offsets](business_day_offset.md) to shift dates with custom calendars.
+[Changes in 0.208](release_208.md) cover the work since 0.192.

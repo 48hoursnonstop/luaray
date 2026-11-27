@@ -10,6 +10,7 @@ const pages = [
     ['Getting started', 'Primeros pasos', 'getting-started'],
     ['Array fundamentals', 'Fundamentos de arrays', 'arrays'],
     ['Reference by topic', 'Referencia por tema', 'reference'],
+    ['Changes in 0.208', 'Cambios en 0.208', 'release_208'],
     ['Changes in 0.192', 'Cambios en 0.192', 'release_192'],
     ['Dtype descriptors', 'Descriptores dtype', 'dtypes'],
     ['Numeric limits', 'Límites numéricos', 'limits'],

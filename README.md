@@ -59,8 +59,9 @@ options, copying, and memory ownership.
 
 ## Compatibility
 
-**Current release: [0.192.0-dev](https://github.com/48hoursnonstop/luaray/releases/tag/v0.192.0-dev).**
-See the [changes since 0.173](https://48hoursnonstop.github.io/luaray/release_192).
+**Development version** `0.208.0-dev`. The
+[release overview](https://48hoursnonstop.github.io/luaray/release_208) covers
+business-day offsets, buffered ndarray iteration, and nested writable views.
 LuaRay is under development. NumPy 2.5.5 is the primary behavioral reference;
 compatibility varies by operation, dtype, and option.
 

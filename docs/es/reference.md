@@ -15,6 +15,6 @@ función por su nombre en LuaRay o NumPy en el [inventario de API](api_inventory
 | Generar muestras y ajustar modelos | [Generadores aleatorios](random.md), [interpolación](interpolation.md), [ajuste polinómico](polyfit.md) |
 | Trabajar con fechas | [Fechas y duraciones](temporal_ranges.md), [calendarios de días hábiles](business_days.md), [intervalos de días hábiles](business_day_count.md), [desplazamientos por días hábiles](business_day_offset.md) |
 
-Consulta los [cambios en 0.192](release_192.md) para ver las operaciones incorporadas
-o ampliadas desde la 0.173 y la [verificación](development/validation.md) para
-conocer las pruebas de la entrega.
+Los [cambios en 0.208](release_208.md) reúnen el trabajo desde la 0.192.
+Consulta la [verificación](development/validation.md) para conocer las pruebas
+de la entrega.

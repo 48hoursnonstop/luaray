@@ -32,5 +32,5 @@ assert(lr.array_equal(lr.einsum("ij,jk->ik", lr.empty({2,0}), lr.empty({0,3})), 
 assert(not pcall(lr.einsum, "ii", lr.ones({2, 3})))
 assert(not pcall(lr.einsum, "i->ii", {1, 2, 3}))
 assert(not pcall(lr.einsum, "...i->i", lr.ones({2, 3})))
-assert(not pcall(lr.einsum, "i->", {1, 2, 3}, {optimize=true}))
+assert(lr.einsum("i->", {1, 2, 3}, {optimize=true}) == 6)
 print("Einstein summation regression passed")

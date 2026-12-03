@@ -1,5 +1,5 @@
 {
-  "version": "0.211.0-dev",
+  "version": "0.213.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -187,7 +187,8 @@
     "Ordinary scalar to clongdouble packing follows the source double-component conversion. This is not an assertion of full scalar/array casting fidelity; source Python class protocols, warnings, every ABI and every operation remain uncertified.",
     "Business day offsets reject overflow and stage computed results before writing out. Text offsets use Lua decimal ASCII digits. Full NumPy partial-write behavior and Python argument protocols are not claimed.",
     "nditer and nested_iters use one-based axes and separate Lua returns. Nested iteration currently uses direct unbuffered operands.",
-    "Numeric loadtxt uses one-based column selection and canonical empty strides. Its scope covers native numeric dtypes and literal delimiters."
+    "Numeric loadtxt uses one-based column selection and canonical empty strides. Its scope covers native numeric dtypes and literal delimiters.",
+    "Loadtxt uses one-based columns, UTF-8 input, Latin-1 byte-string output, and rejects temporal overflow."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -201,12 +202,11 @@
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "nested-buffered": 498,
-    "iterator-native-order": 477,
-    "loadtxt": 363
+    "loadtxt-quoted": 606,
+    "loadtxt-converters": 264
   },
-  "new_reference_checks": 172228,
-  "new_check_semantics": "buffered nested iteration, native-order Unicode conversion, and numeric loadtxt",
+  "new_reference_checks": 12321,
+  "new_check_semantics": "quoted and multiline text tables, column converters, and temporal loadtxt dtypes",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -378,10 +378,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "1f30e5d74c3da3f45bb86d2c10cced3964602acbf3f1edc717b7fad842f3028e",
-      "files": 510
+      "sha256": "9bd80097f1076dd296b4b03f2edc95bb7b315a8ef68d2e763f2db504db4747a9",
+      "files": 512
     },
-    "version": "0.211.0-dev",
+    "version": "0.213.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -734,11 +734,13 @@
       "matrix208-nested-write.lua",
       "matrix209-nested-buffered.lua",
       "matrix210-iterator-native-order.lua",
-      "matrix211-loadtxt.lua"
+      "matrix211-loadtxt.lua",
+      "matrix212-loadtxt-quoted.lua",
+      "matrix213-loadtxt-converters.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.211.0-dev-sanitizers.log"
+    "log": "artifacts/matrix-0.213.0-dev-sanitizers.log"
   },
   "iterator_range196_differences": {
     "cases": 270,
@@ -747,6 +749,8 @@
   "buffered_index_control_cases": 24,
   "masked_reduction206_disagreements": 14,
   "cumulative_reference_exceptions": {
-    "211_empty_layout_controls": 48
+    "211_empty_layout_controls": 48,
+    "212_empty_layout_controls": 0,
+    "213_temporal_range_controls": 6
   }
 }

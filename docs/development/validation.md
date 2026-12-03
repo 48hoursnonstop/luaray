@@ -1,6 +1,10 @@
 # Validation
 
-## Current source · 0.211.0-dev
+## Current source · 0.213.0-dev
+
+This checkpoint covers quoted and multiline text tables, column converters, and temporal loadtxt dtypes. The new NumPy 2.5.5 fixtures passed 870 cases and 12,321 checks. All maintained suites and 681 Lua documentation blocks passed. ASan and UBSan passed 123 cumulative fixtures with 109 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
+
+## LuaRay 0.211.0-dev
 
 This checkpoint covers buffered nested iteration, native-order Unicode conversion, and numeric loadtxt. The new NumPy 2.5.5 fixtures passed 1,338 cases and 172,228 checks. All maintained suites and 677 Lua documentation blocks passed. ASan and UBSan passed 121 cumulative fixtures with 109 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
 

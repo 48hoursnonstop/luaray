@@ -1,6 +1,10 @@
 # Verificación
 
-## Código actual · 0.213.0-dev
+## Código actual · 0.215.0-dev
+
+Esta versión reúne exportación de texto, formatos por columna y formato explícito de punto flotante con Dragon4. Las nuevas referencias de NumPy 2.5.5 aprobaron 2,562 casos y 5,007 comprobaciones. Pasaron las suites mantenidas y 685 bloques Lua de documentación. ASan y UBSan aprobaron 125 referencias acumuladas con 111 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.213.0-dev
 
 Esta versión reúne tablas con comillas y campos multilínea, convertidores de columna y dtypes temporales de loadtxt. Las nuevas referencias de NumPy 2.5.5 aprobaron 870 casos y 12,321 comprobaciones. Pasaron las suites mantenidas y 681 bloques Lua de documentación. ASan y UBSan aprobaron 123 referencias acumuladas con 109 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
 

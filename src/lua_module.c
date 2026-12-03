@@ -8397,7 +8397,7 @@ static int ln_lua_ufunc_resolve_dtypes(lua_State *L)
     if (lua_rawlen(L, 2) > (size_t)nargs)
         return luaL_error(L, "too many dtype operands");
 
-    ln_casting casting = LN_SAME_KIND_CASTING;
+    ln_ufunc_call_config config = {.order = 'K', .casting = LN_SAME_KIND_CASTING};
     if (lua_type(L, 3) > LUA_TNIL) {
         luaL_checktype(L, 3, LUA_TTABLE);
         lua_pushnil(L);
@@ -8405,15 +8405,12 @@ static int ln_lua_ufunc_resolve_dtypes(lua_State *L)
             size_t key_length;
             const char *key = lua_type(L, -2) == LUA_TSTRING
                               ? lua_tolstring(L, -2, &key_length) : NULL;
-            if (!key || key_length != 7 || memcmp(key, "casting", 7))
-                return luaL_error(L, "dtype resolution accepts only the casting option");
-            luaL_checktype(L, -1, LUA_TSTRING);
-            size_t mode_length;
-            const char *mode = lua_tolstring(L, -1, &mode_length);
-            if (strlen(mode) != mode_length || ln_parse_casting(mode, &casting) < 0)
-                return luaL_error(L, "unsupported casting rule");
+            if (!key || strlen(key) != key_length ||
+                (strcmp(key,"casting") && strcmp(key,"signature") && strcmp(key,"sig")))
+                return luaL_error(L,"dtype resolution accepts casting and signature options");
             lua_pop(L, 1);
         }
+        parse_ufunc_config(L,3,&config);
     }
 
     ln_ufunc_operand operands[LN_UFUNC_MAXARGS] = {{0}};
@@ -8439,14 +8436,14 @@ static int ln_lua_ufunc_resolve_dtypes(lua_State *L)
     }
     ln_error err = {0};
     ln_ufunc_resolution resolution;
-    if (ln_ufunc_resolve_types(ufunc, operands, &resolution, &err) < 0)
+    if (ln_ufunc_resolve_types(ufunc, operands, &config, &resolution, &err) < 0)
         return fail(L, &err);
     /* NumPy's logical promoter always casts inputs to bool. */
     int logical = !strcmp(name, "logical_and") || !strcmp(name, "logical_or")
                   || !strcmp(name, "logical_xor");
     for (int i = 0; i < ufunc->nin; ++i) {
         const ln_dtype *from = prototypes[i].descr;
-        if (from && !logical && !ln_dtype_can_cast(from, resolution.descrs[i], casting))
+        if (from && !logical && !ln_dtype_can_cast(from, resolution.descrs[i], config.casting))
             return luaL_error(L, "ufunc input %d cannot be cast under the selected rule", i + 1);
     }
     for (int i = ufunc->nin; i < nargs; ++i) {
@@ -8454,7 +8451,7 @@ static int ln_lua_ufunc_resolve_dtypes(lua_State *L)
         if (lua_type(L, -1) != LUA_TNIL
                 && !(lua_type(L, -1) == LUA_TBOOLEAN && !lua_toboolean(L, -1))) {
             const ln_dtype *to = ln_lua_check_dtype(L, -1);
-            if (!ln_dtype_can_cast(resolution.descrs[i], to, casting))
+            if (!ln_dtype_can_cast(resolution.descrs[i], to, config.casting))
                 return luaL_error(L, "ufunc output %d cannot be cast under the selected rule",
                                   i - ufunc->nin + 1);
         }

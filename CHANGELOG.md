@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.237.0-dev
+
+- Resolve complete and partial numeric ufunc signatures without computing
+  arrays. Respect output dtype constraints and the input promotion rules
+  for mixed-output operations.
+
 ## 0.236.0-dev
 
 - Apply the shared ufunc signature, dtype, casting and layout controls to

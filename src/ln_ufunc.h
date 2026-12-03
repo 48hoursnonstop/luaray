@@ -88,9 +88,20 @@ struct ln_ufunc {
 const ln_ufunc *ln_ufunc_by_name(const char *name);
 size_t ln_ufunc_registry_count(void);
 
+typedef struct ln_ufunc_call_config {
+    const ln_dtype *dtype;
+    const ln_dtype *signature[LN_UFUNC_MAXARGS];
+    int signature_size;
+    int signature_inputs;
+    char order;
+    ln_casting casting;
+    int explicit_casting;
+} ln_ufunc_call_config;
+
 /* Resolve a registered loop and its descriptors without executing it.
  * Numeric weak operands are interpreted by kind and their values are ignored. */
 int ln_ufunc_resolve_types(const ln_ufunc *ufunc, const ln_ufunc_operand *operands,
+                          const ln_ufunc_call_config *config,
                           ln_ufunc_resolution *resolution, ln_error *err);
 
 /* Unbuffered indexed updates use the previous result at repeated indices. */
@@ -116,16 +127,6 @@ int ln_ufunc_execute_operands(const ln_ufunc *ufunc,
         ln_array **outputs,
         const ln_array *where,
         ln_error *err);
-
-typedef struct ln_ufunc_call_config {
-    const ln_dtype *dtype;
-    const ln_dtype *signature[LN_UFUNC_MAXARGS];
-    int signature_size;
-    int signature_inputs;
-    char order;
-    ln_casting casting;
-    int explicit_casting;
-} ln_ufunc_call_config;
 
 int ln_ufunc_execute_operands_configured(const ln_ufunc *ufunc,
         const ln_ufunc_operand *operands, ln_array **outputs,

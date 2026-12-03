@@ -26,3 +26,13 @@ local signbit = lr.ufunc("signbit")
 local integer = signbit:resolve_dtypes({"int16"}, {casting = "no"})
 assert(integer[1] == lr.types.int16 and integer[2] == lr.types.bool)
 assert(lr.array_equal(signbit(lr.array({-2, 0, 3}, "int16")), {true, false, false}))
+
+local constrained = add:resolve_dtypes({"int16","int16"}, {signature = "ff->f"})
+assert(constrained[1] == lr.types.float32 and constrained[3] == lr.types.float32)
+local query = lr.ufunc("frexp")
+local typed = query:resolve_dtypes({"float64",false,"int64"}, {
+  sig = {"float32","float32","int32"}, casting = "unsafe"
+})
+assert(typed[1] == lr.types.float32 and typed[3] == lr.types.int32)
+assert(not pcall(query.resolve_dtypes,query,{"float64"},{signature = {false,"float32","int32"},casting="unsafe"}))
+assert(not pcall(add.resolve_dtypes,add,{"int16","int16"},{signature={"float32",false,"float32"},casting="no"}))

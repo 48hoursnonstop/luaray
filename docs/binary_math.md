@@ -271,6 +271,18 @@ supported for binary ufuncs. The reported descriptors describe LuaRay's
 actual numerical loops, including its direct integer and boolean
 `signbit` loops.
 
+Pass `signature` to inspect a specific loop without executing it.
+Output dtypes in the first list are storage targets for casting checks.
+The signature fixes the selected calculation dtypes.
+
+```lua
+local lr = require("luaray")
+local types = lr.ufunc("add"):resolve_dtypes({"int16", "int16"}, {
+  signature = {"float32", "float32", "float32"}
+})
+assert(types[1] == lr.types.float32 and types[3] == lr.types.float32)
+```
+
 ### Update indexed elements in place
 
 `operation:at(array, selector, operand)` applies a binary ufunc to an

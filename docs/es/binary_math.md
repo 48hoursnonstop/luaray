@@ -275,6 +275,18 @@ Las ufuncs binarias admiten entradas débiles y tipadas en la misma llamada.
 Los descriptores muestran las rutinas que ejecuta LuaRay, incluido
 `signbit` directo para enteros y booleanos.
 
+Pasa `signature` para consultar un bucle específico sin ejecutarlo.
+Los dtypes de salida dados en la primera lista se comprueban como
+destinos de conversión. La firma permite exigir los dtypes del cálculo.
+
+```lua
+local lr = require("luaray")
+local types = lr.ufunc("add"):resolve_dtypes({"int16", "int16"}, {
+  signature = {"float32", "float32", "float32"}
+})
+assert(types[1] == lr.types.float32 and types[3] == lr.types.float32)
+```
+
 ### Actualizar elementos por índice
 
 `operacion:at(array, selector, operando)` aplica una ufunc binaria a una

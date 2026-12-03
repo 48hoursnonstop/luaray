@@ -1,6 +1,10 @@
 # Verificación
 
-## Código actual · 0.224.0-dev
+## Código actual · 0.226.0-dev
+
+Esta versión reúne actualizaciones ufunc en orden de índices y acumulaciones de extremos numéricos y temporales. Las nuevas referencias de NumPy 2.5.5 aprobaron 1,263 casos y 23,244 comprobaciones. Pasaron las suites mantenidas y 709 bloques Lua de documentación. ASan y UBSan aprobaron 136 referencias acumuladas con 112 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.224.0-dev
 
 Esta versión reúne descriptores ufunc, productos exteriores, reducciones tipadas y resolución de dtypes sin ejecutar la operación. Las nuevas referencias de NumPy 2.5.5 aprobaron 981 casos y 10,942 comprobaciones. Pasaron las suites mantenidas y 705 bloques Lua de documentación. ASan y UBSan aprobaron 134 referencias acumuladas con 112 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
 

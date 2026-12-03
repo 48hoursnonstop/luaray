@@ -1,5 +1,5 @@
 {
-  "version": "0.224.0-dev",
+  "version": "0.226.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -194,7 +194,8 @@
     "NPZ load supports fixed-width NPY members and stored or Deflate methods. ZIP64 central directory support arrives in 0.220.",
     "ZIP64 verification used small archives with forced large fields and an actual 65,536-member archive. Each member is materialized in memory.",
     "Concrete dtype aliases are callable descriptors under lr.types. Scalar inputs yield rank-zero arrays and preserve the native dtype; base_repr reads floating arrays through their Lua number values.",
-    "Native integer signbit loops and equivalent int64 aliases are reported separately from NumPy dtype resolution. The query supports casting and output constraints."
+    "Native integer signbit loops and equivalent int64 aliases are reported separately from NumPy dtype resolution. The query supports casting and output constraints.",
+    "Ufunc at commits successful steps before an arithmetic failure. The mixed-dtype power error control captures the observed NumPy writeback divergence."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -208,11 +209,11 @@
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "ufunc-objects": 209,
-    "resolve-dtypes": 772
+    "ufunc-at": 421,
+    "extrema-folds": 842
   },
-  "new_reference_checks": 10942,
-  "new_check_semantics": "ufunc descriptors, outer products, typed reductions, and metadata-only dtype resolution",
+  "new_reference_checks": 23244,
+  "new_check_semantics": "ordered indexed ufunc updates and numeric and temporal extrema folds",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -384,10 +385,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "5e30e7d0f300f3992ef341d2d4bc6ef53b248484e4b09f843eef666c640162e0",
-      "files": 532
+      "sha256": "88ccc7eb25bc891aa7a807ebc735a4cdee8b73af8fe23cdd05872298edae94fe",
+      "files": 534
     },
-    "version": "0.224.0-dev",
+    "version": "0.226.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -759,12 +760,14 @@
       "matrix221-scalar-utilities.lua",
       "matrix222-dtype-calls.lua",
       "matrix223-ufunc-objects.lua",
-      "matrix224-resolve-dtypes.lua"
+      "matrix224-resolve-dtypes.lua",
+      "matrix225-ufunc-at.lua",
+      "matrix226-extrema-folds.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.224.0-dev-sanitizers.log",
-    "reused_sanitized_object_count": 67
+    "log": "artifacts/matrix-0.226.0-dev-sanitizers.log",
+    "reused_sanitized_object_count": 4
   },
   "iterator_range196_differences": {
     "cases": 270,
@@ -781,6 +784,7 @@
     "224_native_resolution_controls": {
       "integer_signbit": 8,
       "native_int64_aliases": 9
-    }
+    },
+    "225_mixed_dtype_error_controls": 1
   }
 }

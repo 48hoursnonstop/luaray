@@ -62,7 +62,8 @@ assert(lr.isnat(dates):get(2))
 ## Leer valores faltantes con genfromtxt
 
 `lr.genfromtxt(source, options)` acepta las mismas fuentes de texto que
-`lr.loadtxt` y admite booleanos, enteros, float16, float32 y float64.
+`lr.loadtxt` y admite booleanos, enteros, float16, float32, float64,
+complex64 y complex128.
 Los campos vacíos toman el valor `false` para booleanos, `-1` para
 enteros con signo y NaN para flotantes. Usa un relleno no negativo para
 los campos faltantes de tipo entero sin signo. Usa `filling_values` para
@@ -92,6 +93,19 @@ local data = lr.genfromtxt({"1,NA", "2,3"}, {
   delimiter = ",", dtype = "uint64", filling_values = "18446744073709551615"
 })
 assert(data.dtype == "uint64" and data:get(2, 2) == 3)
+```
+
+Los campos complejos usan `j` en la componente imaginaria. El valor
+puede ir entre paréntesis. Los campos vacíos toman NaN en la componente
+real y cero en la imaginaria. Usa un número, un escalar complejo o
+una cadena compleja como relleno.
+
+```lua
+local lr = require("luaray")
+local data = lr.genfromtxt({"(1-2j),NA"}, {
+  delimiter = ",", dtype = "complex64", filling_values = "2j"
+})
+assert(data:get(1).imag == -2 and data:get(2).imag == 2)
 ```
 
 `skip_header` cuenta líneas de entrada. `max_rows` cuenta filas

@@ -24,6 +24,36 @@ return function(lr)
     return value
   end
 
+  local function text_complex(token)
+    token = token:match("^%s*(.-)%s*$"):lower()
+    token = token:match("^%(%s*(.-)%s*%)$") or token
+    if token:find("%s") then return nil end
+    if token:sub(-1) ~= "j" then
+      local real = text_float(token)
+      if real ~= nil then return lr.complex(real, 0) end
+      return nil
+    end
+
+    local parts = token:sub(1, -2)
+    local separator = parts:find("[+-]", 2)
+    while separator and parts:sub(separator - 1, separator - 1) == "e" do
+      separator = parts:find("[+-]", separator + 1)
+    end
+    local real, imaginary = 0, parts
+    if separator then
+      real = text_float(parts:sub(1, separator - 1))
+      imaginary = parts:sub(separator)
+    end
+    if imaginary == "+" or imaginary == "" then
+      imaginary = 1
+    elseif imaginary == "-" then
+      imaginary = -1
+    else
+      imaginary = text_float(imaginary)
+    end
+    if real ~= nil and imaginary ~= nil then return lr.complex(real, imaginary) end
+  end
+
   local function text_integer(token, wide)
     if wide then
       token = token:match("^%s*(.-)%s*$"):gsub("(%d)_(%f[%d])", "%1")
@@ -59,6 +89,17 @@ return function(lr)
         return fill ~= nil and fill ~= false and fill ~= 0
       end
     end
+    if dtype.kind == "c" then
+      return text_complex, function(fill)
+        if fill == nil then return lr.complex(math.abs(0 / 0), 0) end
+        if type(fill) == "string" then
+          local value = text_complex(fill)
+          if value == nil then error("invalid complex filling value", 3) end
+          return value
+        end
+        return fill
+      end
+    end
     local min = dtype.kind == "i" and text_input.signed_min[dtype.itemsize] or nil
     local max = (dtype.kind == "i" and text_input.signed_max or text_input.unsigned_max)[dtype.itemsize]
     return function(token)
@@ -84,8 +125,10 @@ return function(lr)
       if not missing_options[key] then error("unsupported genfromtxt option " .. tostring(key), 3) end
     end
     local dtype = lr.dtype(input.dtype)
-    if not dtype.kind:match("^[biuf]$") or dtype.itemsize > 8 then
-      error("genfromtxt requires a supported boolean, integer or floating dtype", 3)
+    local supported = dtype.kind == "c" and dtype.itemsize <= 16 or
+        dtype.kind:match("^[biuf]$") and dtype.itemsize <= 8
+    if not supported then
+      error("genfromtxt requires a supported boolean or numeric dtype", 3)
     end
     local delimiter = input.delimiter
     if delimiter ~= nil and (type(delimiter) ~= "string" or delimiter:find("[\r\n]")) then
@@ -122,6 +165,9 @@ return function(lr)
     local function check_fill(value)
       if type(value) == "number" then return end
       if dtype.kind == "b" and type(value) == "boolean" then return end
+      if dtype.kind == "c" then
+        if type(value) == "string" or (lr.isscalar(value) and lr.iscomplexobj(value)) then return end
+      end
       if (dtype.kind == "i" or dtype.kind == "u") and type(value) == "string" then return end
       error("filling value must match the requested dtype", 3)
     end

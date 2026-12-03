@@ -26,7 +26,7 @@ assert(not pcall(read, {"1,0x12"}, {loose = false}))
 assert(not pcall(read, {"1,NA"}, {loose = false, missing_values = "null"}))
 assert(not pcall(read, {"1,2", "2,3,4"}))
 assert(not pcall(read, {"1,2"}, {max_rows = 0}))
-assert(not pcall(read, {"1,2"}, {dtype = "complex128"}))
+assert(not pcall(read, {"1,2"}, {dtype = "U8"}))
 local empty = read({}, {ndmin = 2, unpack = true})
 assert(empty.shape[1] == 1 and empty.shape[2] == 0)
 
@@ -40,3 +40,14 @@ assert(lr.array_equal(narrow, {{100, -1}, {-1, 5}}))
 local boolean = read({"TRUE,False", "NA,TrUe"}, {dtype = "bool"})
 assert(lr.array_equal(boolean, {{true, false}, {false, true}}))
 assert(read({"NA"}, {dtype = "bool", filling_values = true}):item() == true)
+
+local complex = read({"( 1-2j ),j", "NA,-1e-4+3e-5j"}, {
+  dtype = "complex128", missing_values = "NA", filling_values = lr.complex(2, 3), loose = false
+})
+assert(complex:get(1, 1).real == 1 and complex:get(1, 1).imag == -2)
+assert(complex:get(1, 2).real == 0 and complex:get(1, 2).imag == 1)
+assert(complex:get(2, 1).real == 2 and complex:get(2, 1).imag == 3)
+assert(complex:get(2, 2).real == -1e-4 and complex:get(2, 2).imag == 3e-5)
+local complex_missing = read({"1,NA"}, {dtype = "complex64"}):get(2)
+assert(complex_missing.real ~= complex_missing.real and complex_missing.imag == 0)
+assert(not pcall(read, {"NA"}, {dtype = "complex128", filling_values = "invalid"}))

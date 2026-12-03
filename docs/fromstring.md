@@ -60,7 +60,8 @@ assert(lr.isnat(dates):get(2))
 ## Read missing values with genfromtxt
 
 `lr.genfromtxt(source, options)` accepts the same text sources as
-`lr.loadtxt` and supports booleans, integers, float16, float32 and float64.
+`lr.loadtxt` and supports booleans, integers, float16, float32, float64,
+complex64 and complex128.
 Empty fields default to `false` for booleans, `-1` for signed integers and
 NaN for floats. Supply a nonnegative fill for missing unsigned fields.
 Use `filling_values` for every column or pass a list in selected-column order. Set
@@ -88,6 +89,19 @@ local data = lr.genfromtxt({"1,NA", "2,3"}, {
   delimiter = ",", dtype = "uint64", filling_values = "18446744073709551615"
 })
 assert(data.dtype == "uint64" and data:get(2, 2) == 3)
+```
+
+Complex fields use `j` for the imaginary component. Optional
+parentheses may enclose the value. Empty fields default to NaN
+in the real component and zero in the imaginary component.
+Use a number, a complex scalar or a complex string for the fill.
+
+```lua
+local lr = require("luaray")
+local data = lr.genfromtxt({"(1-2j),NA"}, {
+  delimiter = ",", dtype = "complex64", filling_values = "2j"
+})
+assert(data:get(1).imag == -2 and data:get(2).imag == 2)
 ```
 
 `skip_header` counts input lines. `max_rows` counts accepted rows.

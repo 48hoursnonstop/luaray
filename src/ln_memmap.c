@@ -57,10 +57,10 @@ static int representable_offset(ln_intp value)
     return converted >= 0 && (uintmax_t)converted == (uintmax_t)value;
 }
 
-static ln_array *map_file(const char *path, int fd, const ln_dtype *dtype,
-                          ln_mapping_mode mode, ln_intp offset,
-                          int ndim, const ln_intp *shape, int fortran,
-                          ln_error *err)
+static ln_array *map_file(const char *path, int fd, const char *filename,
+                          const ln_dtype *dtype, ln_mapping_mode mode,
+                          ln_intp offset, int ndim, const ln_intp *shape,
+                          int fortran, int extend, ln_error *err)
 {
     if ((!path && fd < 0) || !dtype || !dtype->elsize || dtype->elsize > (size_t)INTPTR_MAX ||
         ndim < -1 || ndim > LN_MAXDIMS || (ndim > 0 && !shape) ||
@@ -92,7 +92,7 @@ static ln_array *map_file(const char *path, int fd, const ln_dtype *dtype,
         return invalid(err, "invalid platform page size");
     ln_intp page = (ln_intp)page_size;
     int shared_write = mode == LN_MAP_SHARED || mode == LN_MAP_CREATE;
-    size_t path_length = path ? strlen(path) : 0;
+    size_t path_length = filename ? strlen(filename) : 0;
     if (path_length >= SIZE_MAX - sizeof(file_mapping))
         return invalid(err, "memory mapping path is too long");
     file_mapping *mapping = malloc(sizeof(*mapping) + path_length + 1);
@@ -101,8 +101,8 @@ static ln_array *map_file(const char *path, int fd, const ln_dtype *dtype,
         system_error(err, "allocate memory mapping metadata", ENOMEM);
         return NULL;
     }
-    if (path) memcpy(mapping->path, path, path_length + 1);
-    mapping->info = (ln_memmap_info){path ? mapping->path : NULL,offset,mode};
+    if (filename) memcpy(mapping->path, filename, path_length + 1);
+    mapping->info = (ln_memmap_info){filename ? mapping->path : NULL,offset,mode};
 
     if (path) {
         int flags = O_CLOEXEC | (shared_write ? O_RDWR : O_RDONLY);
@@ -147,9 +147,15 @@ static ln_array *map_file(const char *path, int fd, const ln_dtype *dtype,
 
     if (shared_write) {
         if (!end) end = 1;
-        if (end > file_size && ftruncate(fd, (off_t)end) < 0) {
-            system_error(err, "extend mapped file", errno);
-            goto fail_file;
+        if (end > file_size) {
+            if (!extend) {
+                invalid(err, "mapping exceeds the existing file payload");
+                goto fail_file;
+            }
+            if (ftruncate(fd, (off_t)end) < 0) {
+                system_error(err, "extend mapped file", errno);
+                goto fail_file;
+            }
         }
     }
     else {
@@ -198,15 +204,15 @@ ln_array *ln_memmap_open(const char *path, const ln_dtype *dtype,
                         int ndim, const ln_intp *shape, int fortran,
                         ln_error *err)
 {
-    return map_file(path,-1,dtype,mode,offset,ndim,shape,fortran,err);
+    return map_file(path,-1,path,dtype,mode,offset,ndim,shape,fortran,1,err);
 }
 
-ln_array *ln_memmap_from_fd(int fd, const ln_dtype *dtype,
+ln_array *ln_memmap_from_fd(int fd, const char *filename, const ln_dtype *dtype,
                            ln_mapping_mode mode, ln_intp offset,
                            int ndim, const ln_intp *shape, int fortran,
-                           ln_error *err)
+                           int extend, ln_error *err)
 {
-    return map_file(NULL,fd,dtype,mode,offset,ndim,shape,fortran,err);
+    return map_file(NULL,fd,filename,dtype,mode,offset,ndim,shape,fortran,extend,err);
 }
 
 int ln_memmap_flush(const ln_array *array, ln_error *err)

@@ -44,6 +44,26 @@ Se admiten descriptores numéricos y temporales nativos, cadenas de bytes de
 ancho fijo y Unicode. Usa [archivos binarios de arrays](raw_files.md) si el
 dtype y la forma se guardan por separado.
 
+## Mapear los datos de un NPY
+
+Pasa `mmap_mode = "r"` a `lr.load` para usar los bytes de un archivo NPY
+como almacenamiento del array. Usa `"r+"` para sincronizar cambios en el
+archivo y `"c"` para una copia privada. El dtype, la forma y el orden de
+memoria provienen de la cabecera. Los miembros de un archivo NPZ se
+siguen leyendo como arrays independientes.
+
+```lua
+local file = assert(io.tmpfile())
+lr.save(file, lr.array({1, 2, 3}, "int32"))
+assert(file:seek("set", 0))
+local mapped = lr.load(file, {mmap_mode = "r+"})
+mapped[2] = 42
+mapped:flush()
+assert(file:seek("set", 0))
+assert(lr.load(file)[2] == 42)
+assert(file:close())
+```
+
 ## Guardar varios arrays en un archivo NPZ
 
 `lr.savez(archivo, arrays)` escribe un ZIP con un miembro NPY por array.

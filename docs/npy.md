@@ -43,6 +43,25 @@ The supported descriptors cover native numeric and temporal types and
 fixed-width byte strings and Unicode. Use [binary array files](raw_files.md)
 for raw values whose dtype and shape are stored separately.
 
+## Map an NPY payload
+
+Pass `mmap_mode = "r"` to `lr.load` to use an NPY file’s payload as the
+array’s storage. Use `"r+"` for shared writes or `"c"` for a private
+copy-on-write mapping. The header supplies the dtype, shape and memory
+order. NPZ members load as independent arrays.
+
+```lua
+local file = assert(io.tmpfile())
+lr.save(file, lr.array({1, 2, 3}, "int32"))
+assert(file:seek("set", 0))
+local mapped = lr.load(file, {mmap_mode = "r+"})
+mapped[2] = 42
+mapped:flush()
+assert(file:seek("set", 0))
+assert(lr.load(file)[2] == 42)
+assert(file:close())
+```
+
 ## Store multiple arrays in an NPZ file
 
 `lr.savez(file, arrays)` writes a ZIP archive with one NPY member per array.

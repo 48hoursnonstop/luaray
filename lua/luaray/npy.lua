@@ -1,6 +1,8 @@
 -- NumPy 2.5.5 lib/_format_impl.py, for fixed-width ndarray descriptors.
 local empty_shape_view=require("luaray.layout_view")
 return function(lr)
+  local map_payload = lr._memmap_payload
+  lr._memmap_payload = nil
   local magic=string.char(147)..'NUMPY'
   local length_formats={'<I2','<I4','<I4'}
   local header_limit=10000
@@ -87,11 +89,11 @@ return function(lr)
     return entries
   end
 
-  local function option(options,name)
+  local function option(options,name,other)
     if options==nil then return nil end
     if type(options)~='table' then error('expected an NPY options table',3) end
     for key in pairs(options) do
-      if key~=name then error('unknown NPY option',3) end
+      if key~=name and key~=other then error('unknown NPY option',3) end
     end
     return options[name]
   end
@@ -143,7 +145,7 @@ return function(lr)
   end
 
   local function load_limit(options)
-    local limit=option(options,'max_header_size')
+    local limit=option(options,'max_header_size','mmap_mode')
     if limit==nil then limit=header_limit end
     if math.type(limit)~='integer' or limit<0 then
       error('NPY header limit must be a nonnegative Lua integer',2)
@@ -151,7 +153,7 @@ return function(lr)
     return limit
   end
 
-  local function decode(read, read_flat, limit)
+  local function describe(read, limit)
     local tag=read(#magic+2)
     if tag:sub(1,#magic)~=magic then error('expected an NPY array stream',3) end
     local major,minor=tag:byte(-2,-1)
@@ -169,6 +171,11 @@ return function(lr)
       end
       count=count*extent
     end
+    return dtype,shape,count,header.fortran_order
+  end
+
+  local function decode(read, read_flat, limit)
+    local dtype,shape,count,fortran=describe(read,limit)
     local flat
     if dtype.itemsize==0 then
       flat=lr.ndarray({count},dtype)
@@ -176,7 +183,7 @@ return function(lr)
       flat=read_flat(dtype,count)
       if flat.size~=count then error('truncated NPY array payload',3) end
     end
-    if header.fortran_order then
+    if fortran then
       local reversed={}
       for i=#shape,1,-1 do reversed[#reversed+1]=shape[i] end
       return lr.transpose(loaded_shape(flat,reversed))
@@ -184,8 +191,8 @@ return function(lr)
     return loaded_shape(flat,shape)
   end
 
-  local function read_file(handle, limit, prefix)
-    local function read(count)
+  local function file_reader(handle, prefix)
+    return function(count)
       if prefix then
         local tag=prefix..read_exact(handle,count-#prefix)
         prefix=nil
@@ -193,9 +200,26 @@ return function(lr)
       end
       return read_exact(handle,count)
     end
-    return decode(read,function(dtype,count)
+  end
+
+  local function read_file(handle,limit,prefix)
+    return decode(file_reader(handle,prefix),function(dtype,count)
       return lr.fromfile(handle,{dtype=dtype,count=count})
     end,limit)
+  end
+
+  local function read_mapping(handle,limit,prefix,mode,filename)
+    local dtype,shape,count,fortran=describe(file_reader(handle,prefix),limit)
+    local start=assert(handle:seek(),"NPY mapping requires a seekable file")
+    if dtype.itemsize==0 then error("NPY mapping requires a nonzero dtype item size",3) end
+    if count>(math.maxinteger-start)//dtype.itemsize then
+      error("NPY mapped payload exceeds native range",3)
+    end
+    local finish=start+count*dtype.itemsize
+    local mapped=map_payload(handle,{dtype=dtype,shape=shape,offset=start,
+        order=fortran and "F" or "C",mode=mode},filename)
+    assert(handle:seek("set",finish))
+    return mapped
   end
 
   local function from_bytes(contents, limit)
@@ -220,5 +244,5 @@ return function(lr)
   end
 
   return {magic=magic,open_file=open_file,load_limit=load_limit,read_file=read_file,
-          from_bytes=from_bytes,encode=encode}
+          from_bytes=from_bytes,encode=encode,read_mapping=read_mapping}
 end

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.240.0-dev
+
+- Load NPY contents as native mappings with `mmap_mode`. Preserve shape,
+  dtype and Fortran storage, and validate that the payload exists before
+  a mapped load.
+
 ## 0.239.0-dev
 
 - Map open Lua file handles while keeping the stream position and ownership.

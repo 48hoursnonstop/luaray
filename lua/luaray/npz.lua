@@ -113,13 +113,26 @@ return function(lr, npy)
 
   function lr.load(file, options)
     local limit = npy.load_limit(options)
-    local handle, owned = npy.open_file(file, "rb")
+    local mode = options and options.mmap_mode
+    if mode ~= nil and mode ~= "r" and mode ~= "r+" and mode ~= "c" then
+      error('mmap_mode must be "r", "r+" or "c"', 2)
+    end
+    local handle, owned
+    if mode == "r+" and type(file) == "string" then
+      local ok, opened = pcall(npy.open_file,file,"r+b")
+      if ok then handle,owned=opened,true end
+    end
+    if not handle then handle,owned=npy.open_file(file,"rb") end
     local ok, result = pcall(function()
       local offset = handle:seek()
       local prefix = handle:read(4) or ""
       if zip.has_magic(prefix) then
         if not offset then error("NPZ input must be seekable", 2) end
         return archive(handle, offset, owned, limit)
+      end
+      if mode then
+        local filename = type(file) == "string" and file or nil
+        return npy.read_mapping(handle,limit,prefix,mode,filename)
       end
       return npy.read_file(handle, limit, prefix)
     end)

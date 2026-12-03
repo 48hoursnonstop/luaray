@@ -19,18 +19,20 @@ static const char *checked_text(lua_State *L, int index)
     return text;
 }
 
-int ln_lua_memmap(lua_State *L)
+static int memmap(lua_State *L, int payload)
 {
     int top = lua_gettop(L);
-    if (top > 2) return luaL_error(L, "memmap accepts a file and an options table");
-    const char *path = lua_type(L,1) == LUA_TSTRING ? checked_text(L,1) : NULL;
+    if (top > (payload ? 3 : 2))
+        return luaL_error(L,"memmap accepts a file and an options table");
+    const char *path = !payload && lua_type(L,1) == LUA_TSTRING ? checked_text(L,1) : NULL;
+    const char *label = payload && lua_type(L,3) == LUA_TSTRING ? checked_text(L,3) : NULL;
     FILE *file = path ? NULL : ln_lua_test_file(L,1);
     if (!path && !file) return luaL_error(L,"memmap requires an open file handle or a path");
     const ln_dtype *dtype = ln_dtype_by_num(LN_UBYTE);
     ln_mapping_mode mode = LN_MAP_SHARED;
     ln_intp offset = 0, dims[LN_MAXDIMS];
     int ndim = -1, fortran = 0;
-    if (top == 2 && lua_type(L, 2) != LUA_TNIL) {
+    if (top >= 2 && lua_type(L, 2) != LUA_TNIL) {
         luaL_checktype(L, 2, LUA_TTABLE);
         lua_pushnil(L);
         while (lua_next(L, 2)) {
@@ -68,11 +70,21 @@ int ln_lua_memmap(lua_State *L)
     if (file) {
         if (fflush(file) == EOF)
             return luaL_error(L,"synchronize stream before mapping: %s",strerror(errno));
-        array = ln_memmap_from_fd(fileno(file),dtype,mode,offset,ndim,dims,fortran,&err);
+        array = ln_memmap_from_fd(fileno(file),label,dtype,mode,offset,ndim,dims,fortran,!payload,&err);
     }
     else array = ln_memmap_open(path,dtype,mode,offset,ndim,dims,fortran,&err);
     if (!array) return ln_lua_fail(L, &err);
     return ln_lua_push_array(L, array);
+}
+
+int ln_lua_memmap(lua_State *L)
+{
+    return memmap(L,0);
+}
+
+int ln_lua_memmap_payload(lua_State *L)
+{
+    return memmap(L,1);
 }
 
 static int flush(lua_State *L)

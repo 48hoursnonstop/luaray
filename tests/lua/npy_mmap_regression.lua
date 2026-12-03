@@ -1,0 +1,41 @@
+local lr = require("luaray")
+local path = os.tmpname()
+local cleanup <close> = setmetatable({path}, {__close=function(t) os.remove(t[1]) end})
+do
+  local file <close> = assert(io.open(path,"wb"))
+  lr.save(file,lr.transpose(lr.array({{1,2},{3,4}},"int16")))
+end
+local mapped = lr.load(path,{mmap_mode="r+"})
+assert(mapped.flags.f_contiguous and mapped.mode=="r+" and mapped.filename==path)
+assert(lr.array_equal(mapped,{{1,3},{2,4}}))
+mapped[2][1] = 42
+mapped:flush()
+assert(lr.array_equal(lr.load(path),{{1,3},{42,4}}))
+
+local private = lr.load(path,{mmap_mode="c"})
+private[1][2] = 21
+private:flush()
+assert(private[1][2] == 21 and mapped[1][2] == 3)
+local readonly = lr.load(path,{mmap_mode="r"})
+assert(not readonly.flags.writeable and readonly[2][1] == 42)
+assert(not pcall(lr.load,path,{mmap_mode="w+"}))
+assert(lr.array_equal(lr.load(path),readonly))
+
+local handle = assert(io.tmpfile())
+assert(handle:write("prefix"))
+lr.save(handle,lr.arange(4))
+local at_end = assert(handle:seek())
+assert(handle:seek("set",6))
+local from_handle = lr.load(handle,{mmap_mode="r"})
+assert(from_handle.mode=="r" and from_handle.filename==nil)
+assert(handle:seek()==at_end)
+assert(handle:close())
+assert(lr.array_equal(from_handle,{0,1,2,3}))
+
+local archive_file = assert(io.tmpfile())
+lr.savez(archive_file,{x=lr.array({1,2})})
+assert(archive_file:seek("set",0))
+local archive = lr.load(archive_file,{mmap_mode="r"})
+assert(lr.array_equal(archive.x,{1,2}) and archive.x.flush==nil)
+archive:close()
+assert(archive_file:close())

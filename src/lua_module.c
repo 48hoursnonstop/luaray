@@ -2909,7 +2909,7 @@ static int split_function(lua_State *L, int flavor)
         if(bound_array->a->dimensions[0]>=1000000)return luaL_error(L,"too many split boundaries");
         count=(size_t)bound_array->a->dimensions[0]+1;
     } else return luaL_error(L,"split boundaries must be an integer, table, or 1-D ndarray");
-    lua_createtable(L,count <= 1024 ? (int)count : 0,0);
+    lua_createtable(L,(int)count,0);
     int output_table=lua_gettop(L);
     ln_intp prev=0;
     for(size_t i=0;i<count;++i) {

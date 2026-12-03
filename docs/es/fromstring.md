@@ -59,6 +59,33 @@ assert(tostring(dates:get(1)) == "2021-01-01")
 assert(lr.isnat(dates):get(2))
 ```
 
+## Leer valores faltantes con genfromtxt
+
+`lr.genfromtxt(source, options)` acepta las mismas fuentes de texto que
+`lr.loadtxt` y admite float16, float32 y float64. Los campos vacíos se
+convierten en NaN por defecto. Usa un número en `filling_values` para
+todas las columnas o una lista en el orden de las columnas elegidas.
+Activa `loose = false` para exigir números o valores faltantes declarados.
+`missing_values` acepta un texto separado por comas para todas las
+columnas o una lista de marcadores en el orden de selección. Los
+campos que se leen como números conservan su valor.
+
+```lua
+local lr = require("luaray")
+local data = lr.genfromtxt({"x,y", "1,NA", ",2"}, {
+  delimiter = ",", skip_header = 1, missing_values = "NA",
+  filling_values = {-10, -20}, loose = false, ndmin = 2
+})
+assert(lr.array_equal(data, {{1, -20}, {-10, 2}}))
+```
+
+`skip_header` cuenta líneas de entrada. `max_rows` cuenta filas
+aceptadas. `usecols` usa índices desde uno y resuelve los índices
+negativos a partir de la primera fila de datos. `invalid_raise = false`
+omite filas con un número de columnas incompatible y emite avisos de Lua.
+El lector admite arrays homogéneos con separadores de espacio en blanco
+o separadores de texto literales.
+
 ## Escribir una tabla con savetxt
 
 `lr.savetxt(destination, array, options)` escribe un array de una o dos

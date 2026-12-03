@@ -37,6 +37,18 @@ return function(lr)
     return value
   end
 
+  local function columns_option(selected)
+    if math.type(selected) == "integer" then selected = {selected} end
+    if selected ~= nil then
+      for _, axis in ipairs(sequence(selected, "usecols")) do
+        if math.type(axis) ~= "integer" or axis == 0 then
+          error("columns must be nonzero integers", 3)
+        end
+      end
+    end
+    return selected
+  end
+
   local function settings(input)
     if input == nil then input = {} end
     if type(input) ~= "table" then error("loadtxt options must be a table", 3) end
@@ -62,15 +74,7 @@ return function(lr)
         (#comments == 1 and utf8.len(comments[1]) ~= 1)) then
       error("quoted fields require distinct single-character delimiters and comments", 3)
     end
-    local selected = input.usecols
-    if math.type(selected) == "integer" then selected = {selected} end
-    if selected ~= nil then
-      for _, axis in ipairs(sequence(selected, "usecols")) do
-        if math.type(axis) ~= "integer" or axis == 0 then
-          error("columns must be nonzero integers", 3)
-        end
-      end
-    end
+    local selected = columns_option(input.usecols)
     local ndmin = nonnegative(input.ndmin, 0, "ndmin")
     if ndmin > 2 then error("ndmin must be at most two", 3) end
     if input.unpack ~= nil and type(input.unpack) ~= "boolean" then
@@ -103,6 +107,7 @@ return function(lr)
     end
     line = line:sub(1, stop - 1)
     if line:find("[\r\n]") then error("unquoted newline inside an input line", 3) end
+    if config.strip_line then line = line:match("^ *(.-) *$") end
     if line == "" or (not config.delimiter and line:match("^%s*$")) then return nil end
     local fields = {}
     if config.delimiter == nil then
@@ -379,21 +384,171 @@ return function(lr)
     end
   end
 
-  function lr.loadtxt(source, input_options)
-    local config = settings(input_options)
+  local function read_text(source, parse, config, name)
     if type(source) == "string" then
       local file <close> = assert(io.open(source, "rb"))
-      return load(text_file_lines(file), config)
+      return parse(text_file_lines(file), config)
     end
-    if io.type(source) == "file" then return load(source:lines("L"), config) end
-    if type(source) == "function" then return load(source, config) end
+    if io.type(source) == "file" then return parse(source:lines("L"), config) end
+    if type(source) == "function" then return parse(source, config) end
     if type(source) == "table" then
       local lines, index = sequence(source, "input lines"), 0
-      return load(function()
+      return parse(function()
         index = index + 1
         return rawget(lines, index)
       end, config)
     end
-    error("loadtxt requires a path, file, line iterator or sequence of lines", 2)
+    error(name .. " requires a path, file, line iterator or sequence of lines", 3)
+  end
+
+  function lr.loadtxt(source, input_options)
+    return read_text(source, load, settings(input_options), "loadtxt")
+  end
+
+  local missing_options = {
+    dtype=true, comments=true, delimiter=true, skip_header=true, max_rows=true,
+    usecols=true, ndmin=true, unpack=true, missing_values=true, filling_values=true,
+    loose=true, invalid_raise=true
+  }
+
+  local function text_float(token)
+    token = token:match("^%s*(.-)%s*$"):lower()
+    local literal = token:gsub("^[+-]", "")
+    local negative = token:sub(1, 1) == "-"
+    if literal == "nan" then
+      local nan = math.abs(0 / 0)
+      return negative and -nan or nan
+    end
+    if literal == "inf" or literal == "infinity" then
+      return negative and -math.huge or math.huge
+    end
+    if literal:find("[^%d.e_+-]") then return nil end
+    local value = tonumber((token:gsub("(%d)_(%f[%d])", "%1")))
+    if value == 0 and negative then return -0.0 end
+    return value
+  end
+
+  local function missing_settings(input)
+    if input == nil then input = {} end
+    if type(input) ~= "table" then error("genfromtxt options must be a table", 3) end
+    for key in pairs(input) do
+      if not missing_options[key] then error("unsupported genfromtxt option " .. tostring(key), 3) end
+    end
+    local dtype = lr.dtype(input.dtype)
+    if dtype.kind ~= "f" or dtype.itemsize > 8 then
+      error("genfromtxt requires float16, float32 or float64 dtype", 3)
+    end
+    local delimiter = input.delimiter
+    if delimiter ~= nil and (type(delimiter) ~= "string" or delimiter:find("[\r\n]")) then
+      error("genfromtxt delimiter must be a string without newlines", 3)
+    end
+    if delimiter == "" then delimiter = nil end
+    local comments = input.comments
+    if comments == nil then comments = "#" end
+    if comments ~= false and (type(comments) ~= "string" or comments == "") then
+      error("genfromtxt comments must be one nonempty marker or false", 3)
+    end
+    local selected = columns_option(input.usecols)
+    if selected and #selected == 0 then selected = nil end
+    local max_rows = nonnegative(input.max_rows, math.maxinteger, "max_rows")
+    local ndmin = nonnegative(input.ndmin, 0, "ndmin")
+    if max_rows == 0 then error("max_rows must be at least one", 3) end
+    if ndmin > 2 then error("ndmin must be at most two", 3) end
+    for _, name in ipairs({"unpack", "loose", "invalid_raise"}) do
+      if input[name] ~= nil and type(input[name]) ~= "boolean" then
+        error(name .. " must be boolean", 3)
+      end
+    end
+    local missing = input.missing_values
+    local common_missing = {[""]=true}
+    if type(missing) == "string" then
+      for marker in (missing .. ","):gmatch("(.-),") do common_missing[marker] = true end
+      missing = nil
+    elseif missing ~= nil then
+      for _, marker in ipairs(sequence(missing, "missing_values")) do
+        if type(marker) ~= "string" then error("missing_values entries must be strings", 3) end
+      end
+    end
+    local fills = input.filling_values
+    if type(fills) == "table" then
+      for _, value in ipairs(sequence(fills, "filling_values")) do
+        if type(value) ~= "number" then error("filling_values entries must be numbers", 3) end
+      end
+    elseif fills ~= nil and type(fills) ~= "number" then
+      error("filling_values must be a number or sequence", 3)
+    end
+    return {
+      dtype=dtype, delimiter=delimiter, comments=comments and {comments} or {},
+      selected=selected, ndmin=ndmin, skip=nonnegative(input.skip_header, 0, "skip_header"),
+      unpack=input.unpack, max=max_rows, strip_line=true, loose=input.loose ~= false,
+      invalid_raise=input.invalid_raise ~= false, missing=missing, common_missing=common_missing,
+      fills=fills
+    }
+  end
+
+  local function load_missing(lines, config)
+    local rows, values, line_number = 0, {}, 0
+    local projection, columns
+    while rows < config.max do
+      local line = lines()
+      if line == nil then break end
+      if type(line) ~= "string" then error("genfromtxt requires text lines", 3) end
+      line_number = line_number + 1
+      local fields = line_number > config.skip and read_fields(line, config)
+      if fields then
+        if columns == nil then
+          projection = {}
+          columns = config.selected and #config.selected or #fields
+          for i = 1, columns do
+            local index = config.selected and config.selected[i] or i
+            if index < 0 then index = #fields + index + 1 end
+            projection[i] = index
+          end
+        end
+        local valid = config.selected ~= nil or #fields == columns
+        for _, index in ipairs(projection) do
+          if fields[index] == nil then
+            valid = false
+            break
+          end
+        end
+        if valid then
+          for i, index in ipairs(projection) do
+            local token = fields[index]
+            local value = text_float(token)
+            if value == nil then
+              local marker = token:match("^%s*(.-)%s*$")
+              if not config.loose and not (config.common_missing[marker] or
+                  (config.missing and marker == config.missing[i])) then
+                error("cannot convert field on input line " .. line_number, 3)
+              end
+              local fills = config.fills
+              if type(fills) == "table" then fills = fills[i] end
+              value = fills or math.abs(0 / 0)
+            end
+            values[#values + 1] = value
+          end
+          rows = rows + 1
+        else
+          local message = "unexpected column count on input line " .. line_number
+          if config.invalid_raise then error(message, 3) end
+          warn(message)
+        end
+      end
+    end
+    local result = lr.array(values, config.dtype)
+    if rows == 0 then
+      if config.ndmin == 2 then result = result:reshape({0, 1}) end
+    elseif config.ndmin == 2 or (rows > 1 and columns > 1) then
+      result = result:reshape({rows, columns})
+    elseif rows == 1 and columns == 1 and config.ndmin == 0 then
+      result = result:reshape({})
+    end
+    if config.unpack and result.ndim == 2 then result = result:transpose() end
+    return result
+  end
+
+  function lr.genfromtxt(source, input_options)
+    return read_text(source, load_missing, missing_settings(input_options), "genfromtxt")
   end
 end

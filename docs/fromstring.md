@@ -57,6 +57,32 @@ assert(tostring(dates:get(1)) == "2021-01-01")
 assert(lr.isnat(dates):get(2))
 ```
 
+## Read missing values with genfromtxt
+
+`lr.genfromtxt(source, options)` accepts the same text sources as
+`lr.loadtxt` and supports float16, float32 and float64. Empty fields
+become NaN by default. Set `filling_values` to one number for every
+column or a list in the order of the selected columns. Set
+`loose = false` to require numbers or declared missing values.
+`missing_values` can be a comma-separated string for all columns or
+a list of markers in selected-column order. Successfully parsed
+numbers retain their values.
+
+```lua
+local lr = require("luaray")
+local data = lr.genfromtxt({"x,y", "1,NA", ",2"}, {
+  delimiter = ",", skip_header = 1, missing_values = "NA",
+  filling_values = {-10, -20}, loose = false, ndmin = 2
+})
+assert(lr.array_equal(data, {{1, -20}, {-10, 2}}))
+```
+
+`skip_header` counts input lines. `max_rows` counts accepted rows.
+`usecols` uses one-based indices and resolves negative indices from
+the first data row. `invalid_raise = false` skips rows with incompatible
+column counts and emits Lua warnings. The current reader handles
+homogeneous arrays with whitespace or literal string delimiters.
+
 ## Write a table with savetxt
 
 `lr.savetxt(destination, array, options)` writes a one- or two-dimensional

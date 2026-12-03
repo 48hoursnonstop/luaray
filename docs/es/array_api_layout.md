@@ -38,3 +38,30 @@ memoria para el resultado.
 ## Validación
 
 Aprobaron **4 386 casos / 79 458 comprobaciones** con NumPy 2.5.5. Se comparan permutaciones, memoria compartida, permisos, elementos escalares y cortes vacíos. Las seis funciones de unión manejaron 2 048 tablas de entrada con reserva explícita de pila Lua.
+
+## Inspeccionar dispositivos y dtypes
+
+`lr.__array_namespace_info__()` devuelve la interfaz de inspección de
+los arrays de CPU de LuaRay. Usa `capabilities()` para consultar la
+indexación booleana, las formas que dependen de los datos y el límite
+de dimensiones. `default_dtypes()` indica los tipos predeterminados
+para reales, complejos, enteros e índices. `dtypes({kind = ...})` consulta
+los grupos de tipos estándar.
+
+```lua
+local lr = require("luaray")
+local info = lr.__array_namespace_info__()
+assert(info:default_device() == "cpu")
+assert(info:devices()[1] == "cpu")
+assert(info:default_dtypes().indexing == lr.types.intp)
+local flotantes = info:dtypes({kind = "real floating"})
+assert(flotantes.float64 == lr.types.float64)
+
+local a = lr.arange(4)
+assert(a.device == "cpu")
+assert(rawequal(a:to_device("cpu"), a))
+```
+
+`dtypes` acepta el nombre de un grupo o una lista de nombres.
+La opción de dispositivo admite `"cpu"`. `array:to_device("cpu")`
+devuelve el mismo array, que conserva sus vistas y su memoria compartida.

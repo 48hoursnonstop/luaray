@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.229.0-dev
+
+Adds CPU device inspection, ndarray device identity, and Array API
+namespace capability and dtype queries.
+
 ## 0.228.0-dev
 
 Adds polynomial long division with typed quotient and remainder arrays

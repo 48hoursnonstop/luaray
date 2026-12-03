@@ -1,6 +1,10 @@
 # Validation
 
-## Current source · 0.215.0-dev
+## Current source · 0.217.0-dev
+
+This checkpoint covers array display, scoped print options, native float and complex alignment, and array representations. The new NumPy 2.5.5 fixtures passed 1,826 cases and 2,114 checks. All maintained suites and 691 Lua documentation blocks passed. ASan and UBSan passed 127 cumulative fixtures with 111 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
+
+## LuaRay 0.215.0-dev
 
 This checkpoint covers text export, per-column formats, and explicit Dragon4 floating-point formatting. The new NumPy 2.5.5 fixtures passed 2,562 cases and 5,007 checks. All maintained suites and 685 Lua documentation blocks passed. ASan and UBSan passed 125 cumulative fixtures with 111 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
 

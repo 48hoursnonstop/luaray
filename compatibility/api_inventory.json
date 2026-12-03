@@ -1,15 +1,15 @@
 {
   "upstream": "NumPy 2.5.5",
-  "lua_version": "0.220.0-dev",
+  "lua_version": "0.222.0-dev",
   "scope": "Public callable names in numpy/fft/linalg/random __all__, ndarray/Generator/ufunc public methods. Aliases counted separately; not constants, properties, all submodules or dtype loop combinations.",
   "interpretation": "Availability is observed at runtime; every available callable remains partial. This inventory alone verifies no behavior or full compatibility. Release-specific original fixtures provide separate behavioral evidence.",
   "complete_apis_declared": 0,
   "groups": {
     "numpy": {
       "scoped_names": 462,
-      "available_callables": 375,
+      "available_callables": 419,
       "not_applicable_to_lua": 0,
-      "missing_callables": 87
+      "missing_callables": 43
     },
     "numpy.fft": {
       "scoped_names": 18,
@@ -746,9 +746,9 @@
         "base_repr"
       ],
       "upstream_kind": "callable",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_type": "function",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -759,9 +759,9 @@
         "binary_repr"
       ],
       "upstream_kind": "callable",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_type": "function",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -925,12 +925,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "bool"
       ],
       "upstream_kind": "type",
-      "lua_type": "string",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -938,12 +940,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "bool_"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -1042,12 +1046,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "byte"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -1055,12 +1061,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "bytes_"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -1094,12 +1102,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "cdouble"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -1159,12 +1169,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "clongdouble"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -1198,12 +1210,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "complex128"
       ],
       "upstream_kind": "type",
-      "lua_type": "string",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -1211,12 +1225,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "complex256"
       ],
       "upstream_kind": "type",
-      "lua_type": "string",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -1224,12 +1240,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "complex64"
       ],
       "upstream_kind": "type",
-      "lua_type": "string",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -1458,12 +1476,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "csingle"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -1552,9 +1572,9 @@
         "datetime_data"
       ],
       "upstream_kind": "callable",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_type": "function",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -1731,12 +1751,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "double"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -2334,12 +2356,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "float128"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -2347,12 +2371,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "float16"
       ],
       "upstream_kind": "type",
-      "lua_type": "string",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -2360,12 +2386,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "float32"
       ],
       "upstream_kind": "type",
-      "lua_type": "string",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -2373,12 +2401,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "float64"
       ],
       "upstream_kind": "type",
-      "lua_type": "string",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -2802,12 +2832,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "half"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -3062,12 +3094,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "int16"
       ],
       "upstream_kind": "type",
-      "lua_type": "string",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -3075,12 +3109,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "int32"
       ],
       "upstream_kind": "type",
-      "lua_type": "string",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -3088,12 +3124,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "int64"
       ],
       "upstream_kind": "type",
-      "lua_type": "string",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -3101,12 +3139,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "int8"
       ],
       "upstream_kind": "type",
-      "lua_type": "string",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -3114,12 +3154,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "int_"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -3127,12 +3169,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "intc"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -3179,12 +3223,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "intp"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -3403,9 +3449,9 @@
         "isscalar"
       ],
       "upstream_kind": "callable",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_type": "function",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -4187,12 +4233,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "long"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -4200,12 +4248,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "longdouble"
       ],
       "upstream_kind": "type",
-      "lua_type": "string",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -4213,12 +4263,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "longlong"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -7809,12 +7861,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "short"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -7913,12 +7967,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "single"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -8069,12 +8125,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "str_"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -8407,12 +8465,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "ubyte"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -8511,12 +8571,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "uint"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -8524,12 +8586,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "uint16"
       ],
       "upstream_kind": "type",
-      "lua_type": "string",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -8537,12 +8601,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "uint32"
       ],
       "upstream_kind": "type",
-      "lua_type": "string",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -8550,12 +8616,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "uint64"
       ],
       "upstream_kind": "type",
-      "lua_type": "string",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -8563,12 +8631,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "uint8"
       ],
       "upstream_kind": "type",
-      "lua_type": "string",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -8576,12 +8646,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "uintc"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -8589,12 +8661,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "uintp"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -8602,12 +8676,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "ulong"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -8615,12 +8691,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "ulonglong"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -8771,12 +8849,14 @@
       "group": "numpy",
       "prototype": "module",
       "path": [
+        "types",
         "ushort"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_api_style": "callable_dtype_descriptor",
+      "lua_type": "userdata",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {

@@ -1,6 +1,10 @@
 # Validation
 
-## Current source · 0.220.0-dev
+## Current source · 0.222.0-dev
+
+This checkpoint covers integer text formatting, temporal metadata, scalar classification, and callable dtype descriptors. The new NumPy 2.5.5 fixtures passed 1,511 cases and 8,230 checks. All maintained suites and 701 Lua documentation blocks passed. ASan and UBSan passed 132 cumulative fixtures with 112 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
+
+## LuaRay 0.220.0-dev
 
 This checkpoint covers ZIP64 directory and member metadata, bounded native Deflate input, and array archive compatibility. The new NumPy 2.5.5 fixtures passed 33 cases and 1,301 checks. All maintained suites and 695 Lua documentation blocks passed. ASan and UBSan passed 130 cumulative fixtures with 112 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
 

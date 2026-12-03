@@ -1,5 +1,5 @@
 local n = require('luaray_core')
-assert(n._version == '0.249.0-dev')
+assert(n._version == '0.250.0-dev')
 local function near(x,y)
  if x~=x and y~=y then return end
  assert(x==y, tostring(x)..' != '..tostring(y))

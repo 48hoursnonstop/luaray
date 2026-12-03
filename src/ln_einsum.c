@@ -118,11 +118,12 @@ static void reduce_cell(char *output, char *const *data, int count,
 ln_array *ln_einsum(const ln_einsum_input *inputs, int count,
                     int nd, int output_nd,
                     const ln_dtype *requested, char order, ln_casting casting,
-                    const ln_array *out, ln_error *err)
+                    const ln_array *out, int planned_pair, ln_error *err)
 {
     if (!inputs || count < 1 || count > LN_EINSUM_MAX_INPUTS || nd > LN_MAXDIMS ||
             output_nd < 0 || output_nd > nd || !strchr("CAFK", order) || !order)
         return invalid(err, "invalid Einstein summation plan");
+    planned_pair = planned_pair && count == 2;
 
     ln_intp shape[LN_MAXDIMS];
     ln_intp strides[LN_EINSUM_MAX_INPUTS][LN_MAXDIMS];
@@ -159,7 +160,7 @@ ln_array *ln_einsum(const ln_einsum_input *inputs, int count,
         dtype = inputs[0].array->descr;
         for (int k = 1; k < count && dtype; k++)
             dtype = ln_promote_dtype(dtype, inputs[k].array->descr);
-        if (out && dtype) dtype = ln_promote_dtype(dtype, out->descr);
+        if (out && dtype && !planned_pair) dtype = ln_promote_dtype(dtype, out->descr);
     }
     if (!dtype || !strchr("biufc", dtype->kind))
         return invalid(err, "Einstein contraction requires a numeric dtype");
@@ -170,7 +171,7 @@ ln_array *ln_einsum(const ln_einsum_input *inputs, int count,
     if (!multiply || !add || dtype->elsize > sizeof(((scalar_storage *)0)->bytes))
         return invalid(err, "Einstein contraction dtype has no arithmetic loops");
     if (out && (!ln_dtype_can_cast(dtype, out->descr, casting) ||
-                !ln_dtype_can_cast(out->descr, dtype, casting)))
+                (!planned_pair && !ln_dtype_can_cast(out->descr, dtype, casting))))
         return invalid(err, "Einstein result cannot be cast to output dtype");
     for (int k = 0; k < count; k++) {
         if (!ln_dtype_can_cast(inputs[k].array->descr, dtype, casting))
@@ -272,6 +273,8 @@ ln_array *ln_einsum(const ln_einsum_input *inputs, int count,
     ln_intp coordinate[LN_MAXDIMS] = {0};
     const ln_intp *reduced_strides[LN_EINSUM_MAX_INPUTS];
     for (int k = 0; k < count; k++) reduced_strides[k] = strides[k] + output_nd;
+    const int multiply_only = planned_pair && output_nd == nd;
+    const ln_intp one[1] = {1}, no_steps[3] = {0, 0, 0};
     for (ln_intp i = 0; i < total; i++) {
         char *cell[LN_EINSUM_MAX_INPUTS];
         for (int k = 0; k < count; k++) {
@@ -281,9 +284,16 @@ ln_array *ln_einsum(const ln_einsum_input *inputs, int count,
             cell[k] = reductions ? coordinate_address(a->data, strides[k],
                                                        coordinate, output_nd) : a->data;
         }
-        reduce_cell(result->data + i * (ln_intp)dtype->elsize, cell, count,
-                    reduced_strides, shape + output_nd, contraction_order,
-                    nd - output_nd, reductions, half_span, dtype, multiply, add);
+        char *output_cell = result->data + i * (ln_intp)dtype->elsize;
+        if (multiply_only) {
+            char *args[] = {cell[0], cell[1], output_cell};
+            multiply(args, one, no_steps, NULL);
+        }
+        else {
+            reduce_cell(output_cell, cell, count, reduced_strides, shape + output_nd,
+                        contraction_order, nd - output_nd, reductions, half_span,
+                        dtype, multiply, add);
+        }
         next_index(coordinate, shape, output_order, output_nd);
     }
     if (requested && result_dtype != dtype && !out) {

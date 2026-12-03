@@ -52,7 +52,7 @@ int ln_lua_einsum(lua_State *L)
     }
     ln_error err = {0};
     ln_array *result = ln_einsum(inputs, (int)count, (int)nd, (int)output_nd,
-                                 dtype, order[0], casting, out, &err);
+                                 dtype, order[0], casting, out, lua_toboolean(L, 9), &err);
     if (!result) return ln_lua_fail(L, &err);
     if (out) {
         int status = ln_array_copyto(out, result, NULL, 1, casting, &err);

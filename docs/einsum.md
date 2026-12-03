@@ -35,8 +35,7 @@ Pass `dtype` to choose the calculation dtype, `casting` to choose the
 conversion rule and `order` to choose the result layout. The defaults
 are safe casting and keep-order layout. Pass a writable ndarray as `out`
 to store the result in that array. When no calculation dtype is given,
-the output dtype participates in promotion. Contractions use the direct
-native path. The supported subscript form is the string form.
+the output dtype participates in promotion. A direct native contraction is the default. The supported subscript form is the string form.
 
 ## Planning contraction order
 
@@ -65,6 +64,16 @@ are contracted in one step. An explicit path can also be passed as
 `naive_flops`, `optimized_flops`, `naive_scaling`, `optimized_scaling`,
 `largest_intermediate`, `speedup`, and per-step estimates in `steps`.
 
+Pass `{optimize = path}` to `lr.einsum` to execute a saved path. It also
+accepts `true`, an optimizer name or an optimizer and memory limit.
+Only the final step writes to `out`.
+
+```lua
+local output = lr.einsum("ij,jk,kl->il", x, y, z, {optimize = path})
+assert(output.shape[1] == 15 and output.shape[2] == 3)
+assert(output:tolist()[1][1] == 28)
+```
+
 ## Validation
 
-**1,041 cases / 33,943 checks** passed with NumPy 2.5.5. The checks cover the direct string form, repeated and implicit labels, ellipsis broadcasting, writable views, dtype and output casting, empty contractions and finite rounding budgets. The planner has been compared against NumPy 2.5.5 in 708 cases and 15,058 checks. LuaRay returns a numeric report table. Executing a planned contraction and alternate subscript-list notation remain separate work.
+**1,041 cases / 33,943 checks** passed with NumPy 2.5.5. The checks cover the direct string form, repeated and implicit labels, ellipsis broadcasting, writable views, dtype and output casting, empty contractions and finite rounding budgets. The planner has been compared against NumPy 2.5.5 in 708 cases and 15,058 checks. LuaRay returns a numeric report table. Planned execution passed 236 cases and 1,307 checks. Contractions use LuaRay’s strided native engine. NumPy can use matrix multiplication for pair stages, so rounding and the `order = "K"` layout can differ. Alternate subscript-list notation remains unimplemented.

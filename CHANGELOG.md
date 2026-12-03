@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.232.0-dev
+
+- Execute planned Einstein contractions through the native strided engine.
+  Planned elementwise pairs preserve the sign of zero and planned pairs
+  validate casting from the calculation dtype into their output.
+
 ## 0.231.0-dev
 
 - Plan tensor contractions with `einsum_path`, including greedy or exhaustive

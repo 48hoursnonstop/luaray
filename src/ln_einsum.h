@@ -13,10 +13,12 @@ typedef struct ln_einsum_input {
 
 /* Operand axes map into one logical shape. Output axes come first and
  * remaining axes are contracted. An explicit output is validated before
- * calculation. The returned array header belongs to the caller. */
+ * calculation. A planned pair uses multiplication without a zero seed when
+ * there is no reduction and casts only in the calculation-to-output
+ * direction. The returned array header belongs to the caller. */
 ln_array *ln_einsum(const ln_einsum_input *inputs, int count,
                     int ndim, int output_ndim, const ln_dtype *dtype,
                     char order, ln_casting casting, const ln_array *out,
-                    ln_error *err);
+                    int planned_pair, ln_error *err);
 
 #endif

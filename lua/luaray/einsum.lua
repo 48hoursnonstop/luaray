@@ -45,14 +45,11 @@ return function(lr)
         error('unknown einsum option',3)
       end
     end
-    if value.optimize~=nil and value.optimize~=false then
-      error('optimized contraction paths are not implemented',3)
-    end
     local order=value.order or 'K'
     if type(order)~='string' then error('einsum order must be a string',3) end
     local casting=value.casting or 'safe'
     if type(casting)~='string' then error('einsum casting must be a string',3) end
-    return value.dtype,value.out,order:upper(),casting
+    return value.dtype,value.out,order:upper(),casting,value.optimize
   end
 
   local function prepare(subscripts,...)
@@ -122,13 +119,58 @@ return function(lr)
     end
     local optimize=value and value.optimize
     if value==nil or optimize==nil then optimize='greedy' end
-    return planner(arrays,maps,ordered,output_rank,optimize)
+    local path,report=planner(arrays,maps,ordered,output_rank,optimize)
+    return path,report
+  end
+
+  local function run_plan(arrays,maps,ordered,output_rank,dtype,order,casting,out,optimize)
+    local path,_,output_maps=planner(arrays,maps,ordered,output_rank,optimize)
+    for index=2,#path do
+      local step,axes=path[index],output_maps[index-1]
+      local selected={}
+      local positions={}
+      for _,i in ipairs(step) do selected[i]=true end
+      for i,axis in ipairs(axes) do positions[axis]=i end
+      local count=#axes
+      local used={}
+      for _,i in ipairs(step) do
+        for _,axis in ipairs(maps[i]) do used[axis]=true end
+      end
+      for axis=1,#ordered do
+        if used[axis] and not positions[axis] then
+          count=count+1
+          positions[axis]=count
+        end
+      end
+
+      local operands,remapped={},{}
+      -- The reference consumes the selected operands from right to left.
+      for i=#arrays,1,-1 do
+        if selected[i] then
+          local map={}
+          for j,axis in ipairs(maps[i]) do map[j]=positions[axis] end
+          operands[#operands+1]=table.remove(arrays,i)
+          remapped[#remapped+1]=map
+          table.remove(maps,i)
+        end
+      end
+      local target
+      if index==#path then target=out end
+      arrays[#arrays+1]=contract(operands,remapped,count,#axes,dtype,order,casting,target,true)
+      maps[#maps+1]=axes
+    end
+    return arrays[1]
   end
 
   function lr.einsum(subscripts,...)
     local arrays,maps,ordered,output_rank,value=prepare(subscripts,...)
-    local dtype,out,order,casting=options(value)
-    local result=contract(arrays,maps,#ordered,output_rank,dtype,order,casting,out)
+    local dtype,out,order,casting,optimize=options(value)
+    local result
+    if optimize==nil or optimize==false then
+      result=contract(arrays,maps,#ordered,output_rank,dtype,order,casting,out)
+    else
+      result=run_plan(arrays,maps,ordered,output_rank,dtype,order,casting,out,optimize)
+    end
     if out==nil and result.ndim==0 then return result:item() end
     return result
   end

@@ -223,14 +223,25 @@ return function(arrays, maps, ordered, output_rank, optimize)
     steps = optimal(inputs, output, dims, memory_limit)
   end
 
-  local path, details = {"einsum_path"}, {}
+  local path, details, output_maps = {"einsum_path"}, {}, {}
   local flops, scaling, largest = 1, 0, 0
-  for _, step in ipairs(steps) do
+  for index, step in ipairs(steps) do
     validate_step(step, #inputs)
     local remaining, result, used = contract(inputs, output, step)
     local count = size(result, dims)
     local cost = flop_count(used, result, #step, dims)
     local rank = keys(used)
+    local axes = {}
+    for axis = 1, #ordered do
+      if result & (1 << (axis - 1)) ~= 0 then axes[#axes + 1] = axis end
+    end
+    if index ~= #steps then
+      table.sort(axes, function(a, b)
+        if dims[a] ~= dims[b] then return dims[a] < dims[b] end
+        return ordered[a] < ordered[b]
+      end)
+    end
+    output_maps[index] = axes
     path[#path + 1] = {table.unpack(step)}
     details[#details + 1] = {flops = cost, scaling = rank, elements = count}
     flops, scaling, largest = flops + cost, math.max(scaling, rank), math.max(largest, count)
@@ -247,5 +258,5 @@ return function(arrays, maps, ordered, output_rank, optimize)
     largest_intermediate = largest,
     speedup = naive / flops,
     steps = details,
-  }
+  }, output_maps
 end

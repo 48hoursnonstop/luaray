@@ -125,6 +125,8 @@ return function(lr, npy)
     if not handle then handle,owned=npy.open_file(file,"rb") end
     local ok, result = pcall(function()
       local offset = handle:seek()
+      -- A caller-owned stream can have read-ahead from before a mapped write.
+      if offset and not owned then assert(handle:flush()) end
       local prefix = handle:read(4) or ""
       if zip.has_magic(prefix) then
         if not offset then error("NPZ input must be seekable", 2) end

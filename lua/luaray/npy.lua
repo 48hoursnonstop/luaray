@@ -219,6 +219,7 @@ return function(lr)
     local mapped=map_payload(handle,{dtype=dtype,shape=shape,offset=start,
         order=fortran and "F" or "C",mode=mode},filename)
     assert(handle:seek("set",finish))
+    assert(handle:flush())
     return mapped
   end
 

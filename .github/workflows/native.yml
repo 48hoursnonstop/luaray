@@ -25,8 +25,9 @@ jobs:
             pkg-config --exists lua5.4 || packages+=(liblua5.4-dev)
             pkg-config --exists blas || packages+=(libblas-dev)
             pkg-config --exists lapack || packages+=(liblapack-dev)
+            pkg-config --exists zlib || packages+=(zlib1g-dev)
           else
-            packages+=(pkg-config liblua5.4-dev libblas-dev liblapack-dev)
+            packages+=(pkg-config liblua5.4-dev libblas-dev liblapack-dev zlib1g-dev)
           fi
           if ((${#packages[@]})); then
             sudo apt-get update

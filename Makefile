@@ -17,6 +17,7 @@ BLAS_LIBS ?= $(shell \
 	elif command -v pkg-config >/dev/null 2>&1 && pkg-config --exists openblas; then pkg-config --libs openblas; \
 	else echo -lblas; fi)
 LAPACK_LIBS ?= -llapack
+ZLIB_LIBS ?= -lz
 NATIVE_LIBS = -lm $(BLAS_LIBS) $(LAPACK_LIBS)
 
 CORE_OBJECTS = $(patsubst src/%.c,$(BUILD)/%.o,$(wildcard src/ln_*.c)) $(BUILD)/ln_fft.o
@@ -43,14 +44,14 @@ $(BUILD)/ln_fft.o: src/ln_fft.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -fPIC -c $< -o $@
 
 $(BUILD)/luaray_core.so: $(CORE_OBJECTS) $(BINDING_OBJECTS)
-	$(CXX) $(LDFLAGS) -shared $^ $(LUA_SO) $(NATIVE_LIBS) -o $@
+	$(CXX) $(LDFLAGS) -shared $^ $(LUA_SO) $(NATIVE_LIBS) $(ZLIB_LIBS) -o $@
 
 $(BUILD)/runner.o: tests/runner.c
 	@mkdir -p "$(@D)"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD)/lua_runner: $(BUILD)/runner.o $(CORE_OBJECTS) $(BINDING_OBJECTS)
-	$(CXX) $(LDFLAGS) $^ $(LUA_SO) $(NATIVE_LIBS) -o $@
+	$(CXX) $(LDFLAGS) $^ $(LUA_SO) $(NATIVE_LIBS) $(ZLIB_LIBS) -o $@
 
 $(BUILD)/tests/%.o: tests/native/%.c
 	@mkdir -p "$(@D)"

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.219.0-dev
+
+Adds `savez_compressed`, Deflate member decoding, and native CRC-32 through
+zlib. Archives can mix stored and compressed members.
+
 ## 0.218.0-dev
 
 Adds `savez` and lazy `load` for stored NPZ archives with named arrays,

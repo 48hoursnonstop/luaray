@@ -71,8 +71,22 @@ member by name. `archive:close()` closes archives opened by path. Lua
 to-be-closed variables also close them at scope exit. Handles supplied by the
 caller stay open.
 
-Stored entries and ZIP32 central directories are supported, including the
-local ZIP64 headers written by NumPy for small arrays.
+Use `lr.savez_compressed(file, arrays)` to write Deflate-compressed members.
+Both functions accept the same inputs. Loading recognizes stored and
+Deflate-compressed entries in ZIP32 central directories, including NumPy's
+local ZIP64 headers.
+
+```lua
+local lr = require("luaray")
+local file = assert(io.tmpfile())
+local source = lr.zeros({128, 128}, "int16")
+lr.savez_compressed(file, {samples = source})
+assert(file:seek("end") < source.nbytes)
+assert(file:seek("set", 0) == 0)
+local archive <close> = lr.load(file)
+assert(lr.array_equal(archive.samples, source))
+assert(archive:close() and file:close())
+```
 
 ## Validation
 

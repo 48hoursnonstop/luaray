@@ -92,16 +92,24 @@ return function(lr, npy)
     return result
   end
 
-  function lr.savez(file, data)
+  local function save_archive(file, data, compress)
     local members = member_specs(lr, data)
     local handle, owned = npy.open_file(file, "wb", ".npz")
     local ok, result = pcall(zip.write, handle, members, function(member)
       return npy.encode(member.array)
-    end)
+    end, compress)
     local closed, message = true
     if owned then closed, message = handle:close() end
     if not ok then error(result, 0) end
     if not closed then error(message, 2) end
+  end
+
+  function lr.savez(file, data)
+    return save_archive(file, data, false)
+  end
+
+  function lr.savez_compressed(file, data)
+    return save_archive(file, data, true)
   end
 
   function lr.load(file, options)

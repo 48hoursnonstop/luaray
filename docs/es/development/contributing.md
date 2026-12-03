@@ -20,7 +20,7 @@ El último obtiene un corpus de referencia de la versión inmutable 0.116,
 verifica su SHA-256 y lo ejecuta contra el motor actual. Requiere `curl`, `tar`
 y `sha256sum`. Ninguno requiere Python ni NumPy.
 
-Puedes ajustar `CC`, `CXX`, `LUA_SO`, `BLAS_LIBS` y `LAPACK_LIBS`. Para compilar
+Puedes ajustar `CC`, `CXX`, `LUA_SO`, `BLAS_LIBS`, `LAPACK_LIBS` y `ZLIB_LIBS`. Para compilar
 PocketFFT más rápido durante el desarrollo, usa
 `CXXFLAGS='-O0 -g -std=c++11 -Wall -Wextra -Wpedantic'`.
 Ejecuta `make clean` al cambiar flags o interfaces nativas.

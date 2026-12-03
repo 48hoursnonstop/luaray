@@ -19,7 +19,7 @@ The last command obtains a checksum-verified reference corpus from the immutable
 0.116 release and tests the current engine against it. It needs `curl`, `tar`, and
 `sha256sum`. None of these commands requires Python or NumPy.
 
-Override `CC`, `CXX`, `LUA_SO`, `BLAS_LIBS`, and `LAPACK_LIBS` as needed. For faster
+Override `CC`, `CXX`, `LUA_SO`, `BLAS_LIBS`, `LAPACK_LIBS`, and `ZLIB_LIBS` as needed. For faster
 development compilation of PocketFFT, use
 `CXXFLAGS='-O0 -g -std=c++11 -Wall -Wextra -Wpedantic'`.
 Run `make clean` when changing compiler flags or native interfaces.

@@ -1,5 +1,6 @@
 -- Single-disk ZIP archives. Directory offsets are relative to the ZIP base.
 local zip = {}
+local core = require("luaray_core")
 local local_signature, central_signature, end_signature = "PK\003\004", "PK\001\002", "PK\005\006"
 local local_fields = "<I2I2I2I2I2I4I4I4I2I2"
 local central_fields = "<I2I2I2I2I2I2I4I4I4I2I2I2I2I2I4I4"
@@ -8,22 +9,6 @@ local local_size = 4 + string.packsize(local_fields)
 local central_size = 4 + string.packsize(central_fields)
 local end_size = 4 + string.packsize(end_fields)
 local max_u16, max_u32 = 0xFFFF, 0xFFFFFFFF
-
-local crc_table = {}
-for i = 0, 255 do
-  local crc = i
-  for _ = 1, 8 do
-    crc = (crc >> 1) ~ ((crc & 1) == 0 and 0 or 0xEDB88320)
-  end
-  crc_table[i] = crc
-end
-
-local function crc_update(crc, data)
-  for i = 1, #data do
-    crc = (crc >> 8) ~ crc_table[(crc ~ data:byte(i)) & 0xFF]
-  end
-  return crc
-end
 
 local function region(file, offset, bytes)
   assert(file:seek("set", offset))
@@ -89,8 +74,12 @@ end
 
 function zip.read(file, entry)
   if entry.flags & 1 ~= 0 then error("encrypted ZIP members are unsupported", 2) end
-  if entry.method ~= 0 then error("ZIP member uses an unsupported compression method", 2) end
-  if entry.packed ~= entry.size then error("invalid stored ZIP member length", 2) end
+  if entry.method ~= 0 and entry.method ~= 8 then
+    error("ZIP member uses an unsupported compression method", 2)
+  end
+  if entry.method == 0 and entry.packed ~= entry.size then
+    error("invalid stored ZIP member length", 2)
+  end
   local head = region(file, entry.offset, local_size)
   if head:sub(1, 4) ~= local_signature then error("invalid ZIP local header", 2) end
   local _, flags, method, _, _, crc, packed, size, name_len, extra_len =
@@ -109,30 +98,36 @@ function zip.read(file, entry)
     error("ZIP local size or CRC disagrees with the directory", 2)
   end
   local data = region(file, entry.offset + header_bytes, entry.packed)
-  if (crc_update(max_u32, data) ~ max_u32) ~= entry.crc then
+  if entry.method == 8 then data = table.concat(core._zip_inflate(data, entry.size)) end
+  if core._zip_crc32(data) ~= entry.crc then
     error("ZIP member CRC-32 mismatch", 2)
   end
   return data
 end
 
-function zip.write(file, members, payload)
+function zip.write(file, members, payload, compress)
   if #members >= max_u16 then error("too many members for a ZIP32 archive", 2) end
   local directory, offset, directory_bytes = {}, 0, 0
-  local needed, utf8_flag, method, time, date = 20, 0x800, 0, 0, 33
+  local needed, utf8_flag, method, time, date = 20, 0x800, compress and 8 or 0, 0, 33
   for _, member in ipairs(members) do
     local header, bytes = payload(member)
     local name = member.name
     local size = #header + #bytes
-    local crc = crc_update(crc_update(max_u32, header), bytes) ~ max_u32
-    local entry_bytes = local_size + #name + size
-    if size >= max_u32 or offset >= max_u32 - entry_bytes then
+    if size >= max_u32 then error("ZIP32 member is too large", 2) end
+    local crc = core._zip_crc32(header, bytes)
+    if compress then
+      header, bytes = "", table.concat(core._zip_deflate(header, bytes))
+    end
+    local packed = #header + #bytes
+    local entry_bytes = local_size + #name + packed
+    if offset >= max_u32 - entry_bytes then
       error("ZIP32 member or archive is too large", 2)
     end
     local head = local_signature .. string.pack(local_fields, needed, utf8_flag, method,
-                 time, date, crc, size, size, #name, 0)
+                 time, date, crc, packed, size, #name, 0)
     assert(file:write(head, name, header, bytes))
     local record = central_signature .. string.pack(central_fields, 0x314, needed,
-                   utf8_flag, method, time, date, crc, size, size, #name, 0, 0,
+                   utf8_flag, method, time, date, crc, packed, size, #name, 0, 0,
                    0, 0, 0, offset) .. name
     directory[#directory + 1] = record
     directory_bytes = directory_bytes + #record

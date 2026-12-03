@@ -74,8 +74,22 @@ cierra el archivo que se abrió por ruta. Una variable `<close>` también lo
 cierra al salir de su ámbito. Los archivos proporcionados por el usuario
 permanecen abiertos.
 
-Se admiten miembros almacenados y directorios centrales ZIP32, incluidas
-las cabeceras ZIP64 locales que NumPy escribe para los arrays pequeños.
+`lr.savez_compressed(archivo, arrays)` escribe miembros comprimidos con
+Deflate. Las dos funciones aceptan las mismas entradas. La lectura admite
+miembros sin compresión o con Deflate en directorios centrales ZIP32,
+incluidas las cabeceras ZIP64 locales de NumPy.
+
+```lua
+local lr = require("luaray")
+local archivo = assert(io.tmpfile())
+local origen = lr.zeros({128, 128}, "int16")
+lr.savez_compressed(archivo, {muestras = origen})
+assert(archivo:seek("end") < origen.nbytes)
+assert(archivo:seek("set", 0) == 0)
+local paquete <close> = lr.load(archivo)
+assert(lr.array_equal(paquete.muestras, origen))
+assert(paquete:close() and archivo:close())
+```
 
 ## Validación
 

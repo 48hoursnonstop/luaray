@@ -27,8 +27,8 @@ assert(normal:tolist()[3] == 1)
 ## Build and run
 
 Linux is the primary supported platform. You need Lua 5.4 and its shared library,
-a C11 compiler, a C++11 compiler, Make, BLAS/CBLAS, and LAPACK. `pkg-config` helps
-the build locate installed libraries.
+a C11 compiler, a C++11 compiler, Make, BLAS/CBLAS, LAPACK, and zlib 1.2.9 or
+newer. `pkg-config` helps the build locate installed libraries.
 
 ```sh
 git clone --depth 1 https://github.com/48hoursnonstop/luaray.git

@@ -19,7 +19,7 @@ execute Python or upstream NumPy.
   [NumPy BSD notice](https://github.com/48hoursnonstop/luaray/blob/main/THIRD_PARTY_NUMPY_LICENSE.txt).
 - Vendored PocketFFT retains its
   [license](https://github.com/48hoursnonstop/luaray/blob/main/src/third_party/pocketfft/LICENSE.md).
-- BLAS/CBLAS and LAPACK are external native dependencies.
+- BLAS/CBLAS, LAPACK, and zlib are external native dependencies.
 
 Preserve these notices when redistributing source or binaries. Detailed original
 source notes and oracle generators remain in the

@@ -1,6 +1,10 @@
 # Verificación
 
-## Código actual · 0.247.0-dev
+## Código actual · 0.250.0-dev
+
+Esta versión reúne listas de entropía, pools de SeedSequence y contadores de hijos compartidos. Las nuevas referencias de NumPy 2.5.5 aprobaron 222 casos y 15,712 comprobaciones. Pasaron las suites mantenidas y 749 bloques Lua de documentación. ASan y UBSan aprobaron 160 referencias acumuladas con 117 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.247.0-dev
 
 Esta versión reúne reglas de punto flotante para float16 y divmod, y generadores PCG64 hijos. Las nuevas referencias de NumPy 2.5.5 aprobaron 501 casos y 15,555 comprobaciones. Pasaron las suites mantenidas y 743 bloques Lua de documentación. ASan y UBSan aprobaron 157 referencias acumuladas con 117 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
 

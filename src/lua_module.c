@@ -80,6 +80,7 @@ static int np_clip(lua_State *L);
 
 #define ARRAY_MT "luaray.ndarray"
 #define GENERATOR_MT "luaray.random.Generator"
+#define BIT_GENERATOR_FACTORY "luaray.random.bit_generator_factory"
 #define SEED_ENTROPY_MT "luaray.random.entropy"
 #define INDEX_MT "luaray.index"
 #define COMPLEX_MT "luaray.complex"
@@ -5340,7 +5341,7 @@ static lua_generator *push_generator(lua_State *L,int entropy,size_t key_size)
     const size_t overhead = sizeof(lua_generator) + _Alignof(lua_generator) - 1;
     if (key_size > (SIZE_MAX - overhead)/sizeof(uint32_t))
         luaL_error(L,"generator spawn key is too large");
-    void *data = lua_newuserdatauv(L,overhead + key_size*sizeof(uint32_t),2);
+    void *data = lua_newuserdatauv(L,overhead + key_size*sizeof(uint32_t),3);
     lua_generator *generator = aligned_generator(data);
     generator->spawned = 0;
     generator->key_size = key_size;
@@ -5622,6 +5623,69 @@ static int lua_random_shape(lua_State *L,int idx,ln_intp *dims,int *nd,int *has_
     }
     *nd=(int)len;
     return 0;
+}
+
+static int lua_generator_random_raw(lua_State *L)
+{
+    ln_pcg64 *rng=check_generator(L,1);
+    ln_intp dims[LN_MAXDIMS];
+    int ndim, has_size;
+    if (lua_gettop(L)>3) return luaL_error(L,"random_raw takes a size and an output flag");
+    lua_random_shape(L,2,dims,&ndim,&has_size);
+    int supplied=lua_type(L,3)>LUA_TNIL;
+    if (supplied && lua_type(L,3)!=LUA_TBOOLEAN)
+        return luaL_error(L,"random_raw output must be boolean");
+    ln_intp count=1;
+    for (int i=0;i<ndim;i++)
+        if (ln_mul_sizes_with_overflow(&count,count,dims[i]))
+            return luaL_error(L,"random_raw draw count exceeds native range");
+    if (supplied && !lua_toboolean(L,3)) {
+        /* Raw draws bypass PCG64's cached 32-bit word. */
+        if (count) {
+            uint32_t cached=rng->cached_uint32;
+            int has_cache=rng->has_uint32;
+            ln_pcg64_advance(rng,(uint64_t)count);
+            rng->cached_uint32=cached;
+            rng->has_uint32=has_cache;
+        }
+        return 0;
+    }
+    ln_error err={0};
+    ln_array *out=ln_array_new(ndim,dims,ln_dtype_by_name("uint64"),0,0,&err);
+    if (!out) return ln_lua_fail(L,&err);
+    uint64_t *words=(uint64_t *)out->data;
+    for (ln_intp i=0;i<count;i++) words[i]=ln_pcg64_next64(rng);
+    return ln_lua_push_array(L,out);
+}
+
+static int lua_set_bit_generator_factory(lua_State *L)
+{
+    luaL_checktype(L,1,LUA_TFUNCTION);
+    lua_pushvalue(L,1);
+    lua_setfield(L,LUA_REGISTRYINDEX,BIT_GENERATOR_FACTORY);
+    return 0;
+}
+
+static int lua_generator_index(lua_State *L)
+{
+    size_t key_length=0;
+    const char *key=lua_type(L,2)==LUA_TSTRING ? lua_tolstring(L,2,&key_length) : NULL;
+    if (key && key_length==13 && !memcmp(key,"bit_generator",13)) {
+        if (lua_getiuservalue(L,1,3)!=LUA_TNIL) return 1;
+        lua_pop(L,1);
+        lua_getfield(L,LUA_REGISTRYINDEX,BIT_GENERATOR_FACTORY);
+        if (lua_type(L,-1)==LUA_TNIL) return 1;
+        lua_pushvalue(L,1);
+        if (lua_pcall(L,1,1,0)!=LUA_OK) return lua_error(L);
+        lua_pushvalue(L,-1);
+        lua_setiuservalue(L,1,3);
+        return 1;
+    }
+    lua_getmetatable(L,1);
+    lua_getfield(L,-1,"__methods");
+    lua_pushvalue(L,2);
+    lua_rawget(L,-2);
+    return 1;
 }
 
 /* NumPy Generator.random(size=nil, dtype="float64", out=nil).
@@ -7939,7 +8003,7 @@ static const luaL_Reg generator_funcs[]={
     {"shuffle",lua_generator_shuffle},{"permutation",lua_generator_permutation},
     {"permuted",lua_generator_permuted},{"choice",generator_choice},
     {"multivariate_normal",lua_generator_multivariate_normal},
-    {"raw_hex",lua_generator_raw_hex},{"spawn",lua_generator_spawn},{"bytes",lua_generator_bytes},{"advance",lua_generator_advance},
+    {"raw_hex",lua_generator_raw_hex},{"spawn",lua_generator_spawn},{"_random_raw",lua_generator_random_raw},{"bytes",lua_generator_bytes},{"advance",lua_generator_advance},
     {"reseed",lua_generator_reseed},{NULL,NULL}
 };
 
@@ -8877,7 +8941,8 @@ int luaopen_luaray_core(lua_State*L){
     luaL_newmetatable(L,SEED_ENTROPY_MT);
     lua_pop(L,1);
     if(luaL_newmetatable(L,GENERATOR_MT)){
-        lua_createtable(L,0,6);luaL_setfuncs(L,generator_funcs,0);lua_setfield(L,-2,"__index");
+        lua_createtable(L,0,6);luaL_setfuncs(L,generator_funcs,0);lua_setfield(L,-2,"__methods");
+        lua_pushcfunction(L,lua_generator_index);lua_setfield(L,-2,"__index");
     }
     lua_pop(L,1);
     luaL_newmetatable(L,INDEX_MT);
@@ -8929,6 +8994,7 @@ int luaopen_luaray_core(lua_State*L){
     lua_pushcfunction(L,lua_seed_system_words);lua_setfield(L,-2,"_seed_system_words");
     lua_pushcfunction(L,lua_seed_pool);lua_setfield(L,-2,"_seed_pool");
     lua_pushcfunction(L,lua_seed_generate);lua_setfield(L,-2,"_seed_generate");
+    lua_pushcfunction(L,lua_set_bit_generator_factory);lua_setfield(L,-2,"_set_bit_generator_factory");
     lua_setfield(L,-2,"random");
     const char*names[]={"bool","int8","uint8","int16","uint16","int32","uint32","int64","uint64","float16","float32","float64","longdouble","complex64","complex128","complex256","str","bytes",NULL};
     for(int i=0;names[i];i++){lua_pushstring(L,names[i]);lua_setfield(L,-2,names[i]);}

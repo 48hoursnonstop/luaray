@@ -72,6 +72,27 @@ assert(rng:spawn(1)[1]:raw_hex() == "77ad79cb131f4097")
 assert(seq.n_children_spawned == 2)
 ```
 
+## Work with raw PCG64 draws
+
+`lr.random.PCG64(seed)` creates a bit generator. Use
+`lr.random.Generator(bits)` or `lr.random.default_rng(bits)` to draw
+from the same stream. Each LuaRay PCG64 stream has one generator
+object, available with either constructor, and `rng.bit_generator`
+returns the bit generator.
+
+`bits:random_raw(size, output)` returns a uint64 ndarray. Omitting
+the size gives a rank-zero array that keeps all 64 bits.
+Pass `false` as the second argument to discard the requested draws.
+Raw draws preserve the cached uint32 word used by float32 sampling.
+
+```lua
+local bits = lr.random.PCG64(42)
+local rng = lr.random.Generator(bits)
+assert(rng.bit_generator == bits)
+local raw = bits:random_raw({2, 3})
+assert(raw.dtype == "uint64" and raw.size == 6)
+```
+
 ## Sample bounded integers
 
 `integers(low, high, size, dtype, endpoint)` includes `low` and excludes

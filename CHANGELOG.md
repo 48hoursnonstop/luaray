@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.251.0-dev
+
+- Expose PCG64 and Generator constructors that share a native stream.
+  Add exact uint64 raw draws and optional discard without consuming
+  the cached uint32 sample.
+
 ## 0.250.0-dev
 
 - Seed PCG64 generators from SeedSequence objects and share the child

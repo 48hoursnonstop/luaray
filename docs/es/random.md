@@ -75,6 +75,28 @@ assert(rng:spawn(1)[1]:raw_hex() == "77ad79cb131f4097")
 assert(seq.n_children_spawned == 2)
 ```
 
+## Obtener valores crudos de PCG64
+
+`lr.random.PCG64(seed)` crea un generador de bits. Usa
+`lr.random.Generator(bits)` o `lr.random.default_rng(bits)`
+para muestrear de la misma secuencia. Cada secuencia PCG64 de
+LuaRay tiene un objeto generador, disponible mediante ambos
+constructores. `rng.bit_generator` devuelve el generador de bits.
+
+`bits:random_raw(size, output)` devuelve un ndarray uint64.
+Al omitir el tamaño, devuelve un array de rango cero que conserva
+los 64 bits. Pasa `false` como segundo argumento para descartar
+las muestras pedidas. Los valores crudos conservan la palabra
+uint32 almacenada para el muestreo float32.
+
+```lua
+local bits = lr.random.PCG64(42)
+local rng = lr.random.Generator(bits)
+assert(rng.bit_generator == bits)
+local raw = bits:random_raw({2, 3})
+assert(raw.dtype == "uint64" and raw.size == 6)
+```
+
 ## Muestrear enteros en un intervalo
 
 `integers(low, high, size, dtype, endpoint)` incluye `low` y excluye `high`

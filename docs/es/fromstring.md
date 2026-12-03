@@ -38,6 +38,27 @@ assert(parts:get(1, 2) == "frame, #1")
 assert(parts:get(2, 2) == 'a"b')
 ```
 
+Usa `converters` para transformar cada campo antes de guardarlo. Pasa una
+función para todas las columnas seleccionadas o una tabla indexada por
+el número de columna de origen. La función recibe el campo como texto.
+Si una columna se repite en `usecols`, su convertidor se aplica a la
+primera aparición.
+
+```lua
+local lr = require("luaray")
+local values = lr.loadtxt({"1,missing", "2,3"}, {
+  delimiter = ",",
+  converters = {[2] = function(field)
+    return field == "missing" and 0 or tonumber(field)
+  end}
+})
+assert(lr.array_equal(values, {{1, 0}, {2, 3}}))
+
+local dates = lr.loadtxt({"2021-01-01", "NaT"}, {dtype = "datetime64[D]"})
+assert(tostring(dates:get(1)) == "2021-01-01")
+assert(lr.isnat(dates):get(2))
+```
+
 ## Leer una cadena con fromstring
 
 Usa `lr.fromstring(texto, {sep = ",", dtype = "float64"})` para leer valores

@@ -37,6 +37,26 @@ assert(parts:get(1, 2) == "frame, #1")
 assert(parts:get(2, 2) == 'a"b')
 ```
 
+Use `converters` to transform each field before storage. Pass a function
+for every selected column or a table keyed by the source column number.
+The callback receives the field as text. A converter attached to a
+repeated `usecols` entry applies to the first occurrence.
+
+```lua
+local lr = require("luaray")
+local values = lr.loadtxt({"1,missing", "2,3"}, {
+  delimiter = ",",
+  converters = {[2] = function(field)
+    return field == "missing" and 0 or tonumber(field)
+  end}
+})
+assert(lr.array_equal(values, {{1, 0}, {2, 3}}))
+
+local dates = lr.loadtxt({"2021-01-01", "NaT"}, {dtype = "datetime64[D]"})
+assert(tostring(dates:get(1)) == "2021-01-01")
+assert(lr.isnat(dates):get(2))
+```
+
 ## Parse a string with fromstring
 
 Use `lr.fromstring(text, {sep = ",", dtype = "float64"})` to read delimited

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.213.0-dev
+
+Adds field converters and datetime and timedelta dtypes to `loadtxt`.
+
 ## 0.212.0-dev
 
 Adds quoted and multiline fields to `loadtxt`, with fixed-width Unicode

@@ -4,7 +4,7 @@ return function(lr)
   local unsigned_max = {[1]="255",[2]="65535",[4]="4294967295",[8]="18446744073709551615"}
   local options = {
     dtype=true, comments=true, delimiter=true, skiprows=true, max_rows=true,
-    usecols=true, ndmin=true, unpack=true, quotechar=true
+    usecols=true, ndmin=true, unpack=true, quotechar=true, converters=true
   }
 
   local function sequence(value, name)
@@ -44,7 +44,7 @@ return function(lr)
       if not options[key] then error("unsupported loadtxt option", 3) end
     end
     local dtype = lr.dtype(input.dtype)
-    if not dtype.kind:match("^[biufcSU]$") then error("unsupported loadtxt dtype", 3) end
+    if not dtype.kind:match("^[biufcSUMm]$") then error("unsupported loadtxt dtype", 3) end
     local delimiter = character(input.delimiter, "delimiter")
     local quote = character(input.quotechar, "quotechar")
     local comments = input.comments
@@ -76,8 +76,13 @@ return function(lr)
     if input.unpack ~= nil and type(input.unpack) ~= "boolean" then
       error("unpack must be boolean", 3)
     end
+    local converters = input.converters
+    if converters ~= nil and type(converters) ~= "function" and type(converters) ~= "table" then
+      error("converters must be a function or a table keyed by column", 3)
+    end
     return {
       dtype=dtype, delimiter=delimiter, comments=comments, quote=quote, selected=selected, ndmin=ndmin,
+      converters=converters,
       unpack=input.unpack, skip=nonnegative(input.skiprows, 0, "skiprows"),
       max=nonnegative(input.max_rows, math.maxinteger, "max_rows")
     }
@@ -187,6 +192,46 @@ return function(lr)
     return sign == "-" and "-"..digits or digits
   end
 
+  local function column_converters(converters, selected, columns)
+    local callbacks = {}
+    if type(converters) == "function" then
+      for i = 1, columns do callbacks[i] = converters end
+    elseif converters then
+      for key, callback in pairs(converters) do
+        if math.type(key) ~= "integer" or key == 0 then
+          error("converter columns must be nonzero integers", 3)
+        end
+        local index
+        if selected then
+          for i, field in ipairs(selected) do
+            if key == field then
+              index = i
+              break
+            end
+          end
+        else
+          index = key < 0 and columns + key + 1 or key
+          if index < 1 or index > columns then error("converter column is out of bounds", 3) end
+        end
+        if index then
+          if type(callback) ~= "function" then error("column converters must be functions", 3) end
+          callbacks[index] = callback
+        end
+      end
+    end
+    return callbacks
+  end
+
+  local function byte_string(token, width)
+    local bytes = {}
+    for _, codepoint in utf8.codes(token) do
+      if width > 0 and #bytes == width then break end
+      if codepoint > 255 then error("byte string fields require Latin-1 characters", 3) end
+      bytes[#bytes + 1] = string.char(codepoint)
+    end
+    return table.concat(bytes)
+  end
+
   local function load(lines, config)
     local dtype = config.dtype
     local text = dtype.kind == "S" or dtype.kind == "U"
@@ -194,12 +239,15 @@ return function(lr)
     if unsized_text and not dtype.isnative then
       dtype = lr.dtype((dtype.str:gsub("0$", "1")))
     end
-    local check_integer = dtype.kind == "i" or dtype.kind == "u" or dtype.kind == "b"
+    local datetime = dtype.kind == "M"
+    local duration = dtype.kind == "m"
+    local check_integer = dtype.kind == "i" or dtype.kind == "u" or dtype.kind == "b" or duration
     local width = dtype.kind == "b" and 8 or dtype.itemsize
     local minimum = dtype.kind ~= "u" and signed_min[width] or nil
     local maximum = dtype.kind == "u" and unsigned_max[width] or signed_max[width]
     local rows, line_number, columns = 0, 0, config.selected and #config.selected or nil
-    local values, pieces = {}, {}
+    local values, pieces, replacements = {}, {}, {}
+    local callbacks
     local function read_line()
       local line = lines()
       if line == nil then return end
@@ -210,14 +258,16 @@ return function(lr)
     local function flush()
       if #values == 0 then return end
       local parsed
-      if text then
+      if text or datetime then
         parsed = lr.array(values, dtype)
       else
         parsed = lr.fromstring(table.concat(values, " "), {dtype=dtype, sep=" "})
         if parsed.size ~= #values then error("invalid numeric field in loadtxt input", 3) end
+        for index, value in pairs(replacements) do parsed:set(value, index) end
       end
       pieces[#pieces + 1] = parsed
       values = {}
+      replacements = {}
     end
     while rows < config.max do
       local line = read_line()
@@ -231,6 +281,7 @@ return function(lr)
         end
         if fields then
           columns = columns or #fields
+          if not callbacks then callbacks = column_converters(config.converters, config.selected, columns) end
           if not config.selected and #fields ~= columns then
             error("column count changed on input line "..line_number, 3)
           end
@@ -239,21 +290,38 @@ return function(lr)
             if field < 0 then field = #fields + field + 1 end
             local token = fields[field]
             if not token then error("missing column on input line "..line_number, 3) end
-            if dtype.kind == "S" then
-              local bytes = {}
-              for _, codepoint in utf8.codes(token) do
-                if dtype.itemsize > 0 and #bytes == dtype.itemsize then break end
-                if codepoint > 255 then error("byte string fields require Latin-1 characters", 3) end
-                bytes[#bytes + 1] = string.char(codepoint)
+            local callback = callbacks[i]
+            if callback then
+              token = callback(token)
+              if token == nil then
+                if dtype.kind == "f" then token = "nan"
+                elseif dtype.kind == "c" then token = "nan+nanj"
+                elseif dtype.kind == "b" then token = false
+                elseif datetime or duration then token = "NaT"
+                else error("converter returned nil for this dtype", 3) end
+              elseif dtype.kind == "b" and type(token) == "string" then
+                token = token ~= ""
               end
-              token = table.concat(bytes)
-            elseif not text then
+            end
+            if type(token) ~= "string" and not text and not datetime then
+              if check_integer and dtype.kind ~= "b" and type(token) == "number" then
+                local integral = math.modf(token)
+                check_decimal(math.type(integral) == "integer" and tostring(integral) or
+                    string.format("%.0f", integral), minimum, maximum)
+              end
+              replacements[#values + 1] = token
+              token = "0"
+            elseif dtype.kind == "S" and type(token) == "string" then
+              token = byte_string(token, dtype.itemsize)
+            elseif not text and not datetime then
               token = token:match("^%s*(.-)%s*$")
               if token == "" or token:find("%s") then
                 error("invalid numeric field on input line "..line_number, 3)
               end
             end
-            if check_integer then
+            if duration and token:lower() == "nat" then
+              token = "-9223372036854775808"
+            elseif check_integer then
               token = check_decimal(token, minimum, maximum)
             elseif dtype.kind == "c" then
               token = token:match("^%(([^()]+)%)$") or token
@@ -276,6 +344,8 @@ return function(lr)
       array = lr.empty({0}, dtype)
     elseif #pieces == 1 then
       array = pieces[1]
+    elseif datetime and not dtype.str:find("[", 1, true) then
+      array = lr.concatenate(pieces)
     else
       array = lr.concatenate(pieces, {dtype=dtype})
     end

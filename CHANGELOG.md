@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.252.0-dev
+
+- Read and restore the exact PCG64 state, including its cached uint32.
+  Advance by signed Lua integers and hexadecimal offsets up to 128 bits.
+
 ## 0.251.0-dev
 
 - Expose PCG64 and Generator constructors that share a native stream.

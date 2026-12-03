@@ -111,7 +111,7 @@ double ln_pcg64_next_double(ln_pcg64 *rng)
     return (ln_pcg64_next64(rng)>>11)*0x1.0p-53;
 }
 
-void ln_pcg64_advance(ln_pcg64 *rng,uint64_t delta)
+void ln_pcg64_advance128(ln_pcg64 *rng,__uint128_t delta)
 {
     rng->has_uint32=0;
     rng->cached_uint32=0;
@@ -125,6 +125,11 @@ void ln_pcg64_advance(ln_pcg64 *rng,uint64_t delta)
         delta>>=1;
     }
     rng->state=acc_mult*rng->state+acc_plus;
+}
+
+void ln_pcg64_advance(ln_pcg64 *rng,uint64_t delta)
+{
+    ln_pcg64_advance128(rng,delta);
 }
 
 /* PCG64's 32-bit output consumes the lower half first, then reuses

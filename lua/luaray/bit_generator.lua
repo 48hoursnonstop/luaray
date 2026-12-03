@@ -9,8 +9,14 @@ return function(lr)
   local metatable = {
     __name = "luaray.random.PCG64",
     __metatable = false,
-    __index = methods,
-    __newindex = function() error("PCG64 fields are read-only", 2) end,
+    __index = function(self, key)
+      if key == "state" then return generators[self]:_pcg64_state() end
+      return methods[key]
+    end,
+    __newindex = function(self, key, value)
+      if key ~= "state" then error("PCG64 fields are read-only", 2) end
+      generators[self]:_pcg64_set_state(value)
+    end,
   }
 
   register_factory(function(generator)
@@ -47,7 +53,7 @@ return function(lr)
   end
 
   function methods:advance(delta)
-    generators[self]:advance(delta)
+    generators[self]:_pcg64_advance(delta)
     return self
   end
 

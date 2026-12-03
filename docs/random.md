@@ -93,6 +93,25 @@ local raw = bits:random_raw({2, 3})
 assert(raw.dtype == "uint64" and raw.size == 6)
 ```
 
+Read and assign `bits.state` to checkpoint a stream. The nested
+`state.state` and `state.inc` fields are 32-digit hexadecimal strings
+that retain all 128 bits. The table also includes `bit_generator`,
+`has_uint32` and `uinteger` for the cached draw.
+
+`:advance(delta)` accepts a signed Lua integer or a hexadecimal string
+such as `"0x10000000000000000"`. A minus sign rewinds by the given
+offset. Advancement resets the cached uint32 word.
+
+```lua
+local bits = lr.random.PCG64(42)
+local saved = bits.state
+local word = bits:raw_hex()
+bits.state = saved
+assert(bits:raw_hex() == word)
+bits:advance(-1)
+assert(bits:raw_hex() == word)
+```
+
 ## Sample bounded integers
 
 `integers(low, high, size, dtype, endpoint)` includes `low` and excludes

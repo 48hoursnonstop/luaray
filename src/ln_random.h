@@ -35,6 +35,7 @@ uint64_t ln_pcg64_interval(ln_pcg64 *rng, uint64_t max);
 uint32_t ln_pcg64_bounded_small(ln_pcg64 *rng, uint32_t range, unsigned bits, uint32_t *buf, int *remaining);
 uint32_t ln_pcg64_bounded32(ln_pcg64 *rng, uint32_t inclusive_range);
 void ln_pcg64_advance(ln_pcg64 *rng, uint64_t delta);
+void ln_pcg64_advance128(ln_pcg64 *rng, __uint128_t delta);
 /* Ziggurat normal draws, compatible with NumPy Generator for supported seeds. */
 double ln_pcg64_standard_normal(ln_pcg64 *rng);
 float ln_pcg64_standard_normal_f(ln_pcg64 *rng);

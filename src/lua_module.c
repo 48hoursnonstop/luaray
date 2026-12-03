@@ -5658,6 +5658,104 @@ static int lua_generator_random_raw(lua_State *L)
     return ln_lua_push_array(L,out);
 }
 
+static __uint128_t pcg64_integer(lua_State *L,int index,int allow_negative)
+{
+    if (lua_isinteger(L,index)) {
+        lua_Integer value=lua_tointegerx(L,index,NULL);
+        if (value<0 && !allow_negative)
+            luaL_error(L,"PCG64 state words must be nonnegative");
+        return (__uint128_t)value;
+    }
+    if (lua_type(L,index)!=LUA_TSTRING)
+        luaL_error(L,"PCG64 requires a Lua integer or a hexadecimal string");
+    size_t length;
+    const char *text=lua_tolstring(L,index,&length);
+    size_t position=0;
+    int negative=length && text[0]=='-';
+    if (negative) {
+        if (!allow_negative) luaL_error(L,"PCG64 state words must be nonnegative");
+        position++;
+    }
+    if (length-position>=2 && text[position]=='0' &&
+        (text[position+1]=='x' || text[position+1]=='X')) position+=2;
+    if (length-position<1 || length-position>32)
+        luaL_error(L,"PCG64 hexadecimal value must have one to 32 digits");
+    __uint128_t value=0;
+    for (;position<length;position++) {
+        int c=tolower((unsigned char)text[position]);
+        unsigned digit;
+        if (c>='0' && c<='9') digit=(unsigned)(c-'0');
+        else if (c>='a' && c<='f') digit=(unsigned)(c-'a'+10);
+        else {
+            luaL_error(L,"invalid hexadecimal PCG64 value");
+            return 0;
+        }
+        value=(value<<4)|digit;
+    }
+    return negative ? -value : value;
+}
+
+static void push_pcg64_integer(lua_State *L,__uint128_t value)
+{
+    char buffer[33];
+    snprintf(buffer,sizeof buffer,"%016llx%016llx",
+             (unsigned long long)(value>>64),(unsigned long long)(uint64_t)value);
+    lua_pushlstring(L,buffer,32);
+}
+
+static int lua_generator_pcg64_state(lua_State *L)
+{
+    const ln_pcg64 *rng=check_generator(L,1);
+    lua_createtable(L,0,4);
+    lua_pushstring(L,"PCG64");lua_setfield(L,-2,"bit_generator");
+    lua_createtable(L,0,2);
+    push_pcg64_integer(L,rng->state);lua_setfield(L,-2,"state");
+    push_pcg64_integer(L,rng->increment);lua_setfield(L,-2,"inc");
+    lua_setfield(L,-2,"state");
+    lua_pushinteger(L,rng->has_uint32);lua_setfield(L,-2,"has_uint32");
+    lua_pushinteger(L,rng->cached_uint32);lua_setfield(L,-2,"uinteger");
+    return 1;
+}
+
+static int lua_generator_pcg64_set_state(lua_State *L)
+{
+    ln_pcg64 *rng=check_generator(L,1);
+    luaL_checktype(L,2,LUA_TTABLE);
+    lua_getfield(L,2,"bit_generator");
+    size_t length=0;
+    const char *type=lua_type(L,-1)==LUA_TSTRING ? lua_tolstring(L,-1,&length) : NULL;
+    if (!type || length!=5 || memcmp(type,"PCG64",5))
+        return luaL_error(L,"expected PCG64 state");
+    lua_pop(L,1);
+    lua_getfield(L,2,"state");
+    luaL_checktype(L,-1,LUA_TTABLE);
+    lua_getfield(L,-1,"state");
+    __uint128_t state=pcg64_integer(L,-1,0);
+    lua_pop(L,1);
+    lua_getfield(L,-1,"inc");
+    __uint128_t increment=pcg64_integer(L,-1,0);
+    lua_pop(L,2);
+    lua_getfield(L,2,"has_uint32");
+    lua_Integer has=luaL_checkinteger(L,-1);
+    lua_pop(L,1);
+    lua_getfield(L,2,"uinteger");
+    lua_Integer cached=luaL_checkinteger(L,-1);
+    lua_pop(L,1);
+    if ((has!=0 && has!=1) || cached<0 || (uint64_t)cached>UINT32_MAX)
+        return luaL_error(L,"invalid cached uint32 in PCG64 state");
+    *rng=(ln_pcg64){.state=state,.increment=increment,
+                   .cached_uint32=(uint32_t)cached,.has_uint32=(int)has};
+    return 0;
+}
+
+static int lua_generator_pcg64_advance(lua_State *L)
+{
+    ln_pcg64 *rng=check_generator(L,1);
+    __uint128_t delta=pcg64_integer(L,2,1);
+    ln_pcg64_advance128(rng,delta);
+    return 0;
+}
+
 static int lua_set_bit_generator_factory(lua_State *L)
 {
     luaL_checktype(L,1,LUA_TFUNCTION);
@@ -8003,7 +8101,10 @@ static const luaL_Reg generator_funcs[]={
     {"shuffle",lua_generator_shuffle},{"permutation",lua_generator_permutation},
     {"permuted",lua_generator_permuted},{"choice",generator_choice},
     {"multivariate_normal",lua_generator_multivariate_normal},
-    {"raw_hex",lua_generator_raw_hex},{"spawn",lua_generator_spawn},{"_random_raw",lua_generator_random_raw},{"bytes",lua_generator_bytes},{"advance",lua_generator_advance},
+    {"raw_hex",lua_generator_raw_hex},{"spawn",lua_generator_spawn},{"_random_raw",lua_generator_random_raw},
+    {"_pcg64_state",lua_generator_pcg64_state},
+    {"_pcg64_set_state",lua_generator_pcg64_set_state},
+    {"_pcg64_advance",lua_generator_pcg64_advance},{"bytes",lua_generator_bytes},{"advance",lua_generator_advance},
     {"reseed",lua_generator_reseed},{NULL,NULL}
 };
 

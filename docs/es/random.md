@@ -97,6 +97,26 @@ local raw = bits:random_raw({2, 3})
 assert(raw.dtype == "uint64" and raw.size == 6)
 ```
 
+Lee y asigna `bits.state` para guardar y restaurar la secuencia.
+Los campos anidados `state.state` y `state.inc` son cadenas
+hexadecimales de 32 dígitos que conservan los 128 bits. La tabla
+también contiene `bit_generator`, `has_uint32` y `uinteger`
+para representar la muestra almacenada.
+
+`:advance(delta)` admite un entero Lua con signo o una cadena
+hexadecimal como `"0x10000000000000000"`. Un signo menos retrocede
+esa distancia. Avanzar restablece la palabra uint32 almacenada.
+
+```lua
+local bits = lr.random.PCG64(42)
+local saved = bits.state
+local word = bits:raw_hex()
+bits.state = saved
+assert(bits:raw_hex() == word)
+bits:advance(-1)
+assert(bits:raw_hex() == word)
+```
+
 ## Muestrear enteros en un intervalo
 
 `integers(low, high, size, dtype, endpoint)` incluye `low` y excluye `high`

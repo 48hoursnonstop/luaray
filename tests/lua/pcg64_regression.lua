@@ -31,3 +31,25 @@ end
 collectgarbage("collect")
 collectgarbage("collect")
 assert(weak[1] == nil and weak[2] == nil)
+
+local source = lr.random.PCG64(17)
+local source_rng = lr.random.Generator(source)
+source_rng:random(1, "float32")
+local saved = source.state
+assert(saved.bit_generator == "PCG64" and saved.has_uint32 == 1)
+assert(#saved.state.state == 32 and #saved.state.inc == 32)
+local expected = source_rng:random(4, "float32")
+source.state = saved
+assert(lr.array_equal(source_rng:random(4, "float32"), expected))
+local clone = lr.random.PCG64(0)
+clone.state = source.state
+clone:advance("0x10000000000000000000000000")
+clone:advance("-0x10000000000000000000000000")
+assert(source:raw_hex() == clone:raw_hex())
+local previous = source.state.state.state
+local invalid = source.state
+invalid.state.inc = "xyz"
+assert(not pcall(function() source.state = invalid end))
+assert(source.state.state.state == previous)
+assert(not pcall(source.advance, source, "0x100000000000000000000000000000000"))
+assert(not pcall(source.advance, source, "0x\0"))

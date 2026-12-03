@@ -16,6 +16,8 @@ conversion preserves the linked cursor positions for retry.
 Adds readwrite and writeonly operands to nested iterators with direct
 write-through and broadcast accumulator support.
 
+See the [release overview](docs/release_208.md) for the work since 0.192.
+
 ## 0.207.0-dev
 
 Adds linked read-only nested iterators over logical axis groups. Each

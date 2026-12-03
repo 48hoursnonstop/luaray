@@ -40,6 +40,6 @@ operación y del dtype. El [inventario](api_inventory.md) registra nombres dispo
 y funciones pendientes; las APIs disponibles siguen clasificadas como parciales.
 :::
 
-Los [cambios en 0.192](release_192.md) reúnen todo el trabajo desde la 0.173.
+Los [cambios en 0.208](release_208.md) reúnen el trabajo desde la 0.192.
 
 Usa los [desplazamientos por días hábiles](business_day_offset.md) para mover fechas con calendarios personalizados.

@@ -1,6 +1,10 @@
 # Validation
 
-## Current source · 0.235.0-dev
+## Current source · 0.238.0-dev
+
+This checkpoint covers typed integer ufunc options, signature queries and POSIX file-backed arrays. The new NumPy 2.5.5 fixtures passed 928 cases and 12,815 checks. All maintained suites and 731 Lua documentation blocks passed. ASan and UBSan passed 148 cumulative fixtures with 114 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
+
+## LuaRay 0.235.0-dev
 
 This checkpoint covers ufunc call casting, memory order, numeric output dtype and explicit signatures. The new NumPy 2.5.5 fixtures passed 1,167 cases and 14,746 checks. All maintained suites and 727 Lua documentation blocks passed. ASan and UBSan passed 145 cumulative fixtures with 112 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
 

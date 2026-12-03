@@ -151,3 +151,17 @@ lr.errstate({divide = "call"}, function()
 end)
 assert(events[1][1] == "divide by zero" and events[1][2] == 1)
 ```
+
+Los operadores aritméticos de los arrays comparten estas reglas.
+La división entera por cero usa la categoría `divide`. Dividir el mínimo
+de un entero con signo por −1 usa `over` y conserva el resultado modular
+cuando se permite continuar.
+
+```lua
+local numerator = lr.array({1}, "int16")
+local denominator = lr.array({0}, "int16")
+local ok = pcall(lr.errstate, {divide = "raise"}, function()
+  return numerator // denominator
+end)
+assert(not ok)
+```

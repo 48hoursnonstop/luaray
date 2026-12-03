@@ -151,3 +151,16 @@ lr.errstate({divide = "call"}, function()
 end)
 assert(events[1][1] == "divide by zero" and events[1][2] == 1)
 ```
+
+Array arithmetic operators use the same policies. Integer division
+by zero reports `divide`. Dividing the signed minimum by −1 reports
+`over` and preserves the wrapped result when execution continues.
+
+```lua
+local numerator = lr.array({1}, "int16")
+local denominator = lr.array({0}, "int16")
+local ok = pcall(lr.errstate, {divide = "raise"}, function()
+  return numerator // denominator
+end)
+assert(not ok)
+```

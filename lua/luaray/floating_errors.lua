@@ -8,6 +8,7 @@ local conditions = {
 }
 local operations = {
   "true_divide", "add", "subtract", "multiply", "power", "float_power",
+  "floor_divide", "remainder", "negative",
   "reciprocal", "square", "sqrt", "exp", "exp2", "expm1", "log", "log2",
   "log10", "log1p", "logaddexp", "logaddexp2", "arcsin", "arccos",
   "arccosh", "arctanh", "sinh", "cosh", "ldexp",
@@ -34,8 +35,8 @@ local function configuration(previous, options)
 end
 
 return function(lr)
-  local capture = lr._capture_fp_status
-  lr._capture_fp_status = nil
+  local capture, configure_operators = lr._capture_fp_status, lr._configure_fp_operators
+  lr._capture_fp_status, lr._configure_fp_operators = nil, nil
   local states = setmetatable({}, {__mode = "k"})
   local handlers = setmetatable({}, {__mode = "k"})
 
@@ -114,10 +115,6 @@ return function(lr)
     return function(...)
       local thread = coroutine.running()
       local state = states[thread] or defaults
-      if state.divide == "ignore" and state.over == "ignore" and
-          state.under == "ignore" and state.invalid == "ignore" then
-        return execute(...)
-      end
       local flags, result = capture(execute, ...)
       if flags ~= 0 then
         for _, condition in ipairs(conditions) do
@@ -131,6 +128,7 @@ return function(lr)
     end
   end
 
+  configure_operators(checked)
   for _, name in ipairs(operations) do
     local execute = lr[name]
     wrappers[execute] = wrappers[execute] or checked(name, execute)

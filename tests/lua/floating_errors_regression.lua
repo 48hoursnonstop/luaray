@@ -70,3 +70,21 @@ io.stderr=stderr
 assert(messages[2]:find("Warning: invalid value",1,true))
 assert(lr.seterrcall(nil)==listener and lr.geterrcall()==nil)
 assert(not pcall(lr.errstate,{divide="call"},lr.true_divide,{1.0},{0.0}))
+
+local signed = lr.array({-128,2},"int8")
+local divisor = lr.array({-1,0},"int8")
+local ok_floor, floor_message = pcall(lr.errstate,{all="raise"},function()
+  return signed // divisor
+end)
+assert(not ok_floor and floor_message:find("divide by zero",1,true))
+local ok_over, overflow_message = pcall(lr.errstate,{all="ignore",over="raise"},function()
+  return signed // divisor
+end)
+assert(not ok_over and overflow_message:find("overflow",1,true))
+local mod = lr.errstate({all="ignore",over="raise"},function()
+  return signed % divisor
+end)
+assert(lr.array_equal(mod,{0,0}))
+local positive = lr.array({2},"uint8")
+assert(not pcall(lr.errstate,{divide="raise"},lr.remainder,positive,lr.array({0},"uint8")))
+assert(not pcall(lr.errstate,{divide="raise"},function() return lr.array({1.0}) / 0.0 end))

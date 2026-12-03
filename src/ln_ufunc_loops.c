@@ -4,6 +4,7 @@
 #include "ln_complex_math.h"
 
 #include <assert.h>
+#include <fenv.h>
 #include <stdint.h>
 #include <math.h>
 #include <string.h>
@@ -290,14 +291,17 @@ DEFINE_FP_ARITH_LOOPS(LONGDOUBLE, long double)
  */
 #define DEFINE_SIGNED_DIVMOD_POWER(NAME, TYPE, MINV) \
     static TYPE ln_##NAME##_floor_scalar(TYPE n, TYPE d) { \
-        if (d == 0) return (TYPE)0; \
-        if (n == (TYPE)(MINV) && d == (TYPE)-1) return (TYPE)(MINV); \
+        if (d == 0) { feraiseexcept(FE_DIVBYZERO); return (TYPE)0; } \
+        if (n == (TYPE)(MINV) && d == (TYPE)-1) { \
+            feraiseexcept(FE_OVERFLOW); return (TYPE)(MINV); \
+        } \
         TYPE r = (TYPE)(n / d); \
         if (((n > 0) != (d > 0)) && ((TYPE)(r * d) != n)) r--; \
         return r; \
     } \
     static TYPE ln_##NAME##_rem_scalar(TYPE a, TYPE b) { \
-        if (b == 0 || (a == (TYPE)(MINV) && b == (TYPE)-1)) return (TYPE)0; \
+        if (b == 0) { feraiseexcept(FE_DIVBYZERO); return (TYPE)0; } \
+        if (a == (TYPE)(MINV) && b == (TYPE)-1) return (TYPE)0; \
         TYPE r = (TYPE)(a % b); \
         if (!((a > 0) == (b > 0) || r == 0)) r = (TYPE)(r + b); \
         return r; \
@@ -331,8 +335,16 @@ DEFINE_FP_ARITH_LOOPS(LONGDOUBLE, long double)
         } \
         return out; \
     } \
-    static void ln_##NAME##_floor_divide(char **args,const ln_intp*dimensions,const ln_intp*steps,void*f){(void)f;LN_BINARY_LOOP_FAST(TYPE,TYPE,*out=(in2==0)?(TYPE)0:(TYPE)(in1/in2));} \
-    static void ln_##NAME##_remainder(char **args,const ln_intp*dimensions,const ln_intp*steps,void*f){(void)f;LN_BINARY_LOOP_FAST(TYPE,TYPE,*out=(in2==0)?(TYPE)0:(TYPE)(in1%in2));} \
+    static void ln_##NAME##_floor_divide(char **args,const ln_intp*dimensions,const ln_intp*steps,void*f){ \
+        (void)f; LN_BINARY_LOOP_FAST(TYPE,TYPE, \
+            if (in2==0) { feraiseexcept(FE_DIVBYZERO); *out=0; } \
+            else *out=(TYPE)(in1/in2)); \
+    } \
+    static void ln_##NAME##_remainder(char **args,const ln_intp*dimensions,const ln_intp*steps,void*f){ \
+        (void)f; LN_BINARY_LOOP_FAST(TYPE,TYPE, \
+            if (in2==0) { feraiseexcept(FE_DIVBYZERO); *out=0; } \
+            else *out=(TYPE)(in1%in2)); \
+    } \
     static void ln_##NAME##_power(char **args,const ln_intp*dimensions,const ln_intp*steps,void*f){(void)f;LN_BINARY_LOOP_FAST(TYPE,TYPE,*out=ln_##NAME##_pow_scalar(in1,in2));} \
     static void ln_##NAME##_bitwise_and(char **args,const ln_intp*dimensions,const ln_intp*steps,void*f){(void)f;LN_BINARY_LOOP_FAST(TYPE,TYPE,*out=(TYPE)(in1 & in2));} \
     static void ln_##NAME##_bitwise_or(char **args,const ln_intp*dimensions,const ln_intp*steps,void*f){(void)f;LN_BINARY_LOOP_FAST(TYPE,TYPE,*out=(TYPE)(in1 | in2));} \

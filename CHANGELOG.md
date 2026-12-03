@@ -1,10 +1,15 @@
 # Changelog
 
+## 0.244.0-dev
+
+- Apply floating-point error policies to ndarray arithmetic operators.
+  Report integer division by zero and signed minimum divided by minus
+  one while preserving wrapped result values.
+
 ## 0.243.0-dev
 
 - Deliver floating-point conditions to coroutine-local callbacks and
-  log writers. Add stdout-independent printing to the standard error
-  stream and restore handlers when leaving scoped error settings.
+  log writers. Add printing to the standard error stream and restore handlers when leaving scoped error settings.
 
 ## 0.242.0-dev
 

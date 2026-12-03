@@ -5,7 +5,7 @@ docs_examples: true
 
 ## Read a table with loadtxt
 
-`lr.loadtxt(source, options)` reads a numeric table from a path, open file,
+`lr.loadtxt(source, options)` reads a table from a path, open file,
 sequence of lines, or function that returns successive lines. The default
 dtype is `float64`. Whitespace separates fields by default, and `#` starts a
 comment. Use a literal one-character `delimiter` for a delimited file.
@@ -21,6 +21,20 @@ local table_data = lr.loadtxt({
   "3,4"
 }, {delimiter = ",", dtype = "int16", ndmin = 2})
 assert(lr.array_equal(table_data, {{1, 2}, {3, 4}}))
+```
+
+Set `quotechar` to allow comments and delimiters inside a quoted field.
+Double the quote character to insert it literally. Use `"U"` to infer a
+Unicode width or pass a fixed width such as `"U12"`. A byte-string dtype
+such as `"S8"` encodes retained text as Latin-1.
+
+```lua
+local lr = require("luaray")
+local parts = lr.loadtxt({'A,"frame, #1"', 'B,"a""b"'}, {
+  dtype = "U", delimiter = ",", quotechar = '"'
+})
+assert(parts:get(1, 2) == "frame, #1")
+assert(parts:get(2, 2) == 'a"b')
 ```
 
 ## Parse a string with fromstring

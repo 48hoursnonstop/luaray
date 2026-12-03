@@ -4,7 +4,7 @@ return function(lr)
   local unsigned_max = {[1]="255",[2]="65535",[4]="4294967295",[8]="18446744073709551615"}
   local options = {
     dtype=true, comments=true, delimiter=true, skiprows=true, max_rows=true,
-    usecols=true, ndmin=true, unpack=true
+    usecols=true, ndmin=true, unpack=true, quotechar=true
   }
 
   local function sequence(value, name)
@@ -29,6 +29,14 @@ return function(lr)
     return value
   end
 
+  local function character(value, label)
+    if value ~= nil and (type(value) ~= "string" or utf8.len(value) ~= 1 or
+        value == "\n" or value == "\r" or value == "\0") then
+      error(label.." must be one non-newline character", 3)
+    end
+    return value
+  end
+
   local function settings(input)
     if input == nil then input = {} end
     if type(input) ~= "table" then error("loadtxt options must be a table", 3) end
@@ -36,12 +44,9 @@ return function(lr)
       if not options[key] then error("unsupported loadtxt option", 3) end
     end
     local dtype = lr.dtype(input.dtype)
-    if not dtype.kind:match("^[biufc]$") then error("loadtxt requires a numeric dtype", 3) end
-    local delimiter = input.delimiter
-    if delimiter ~= nil and (type(delimiter) ~= "string" or utf8.len(delimiter) ~= 1 or
-        delimiter == "\n" or delimiter == "\r" or delimiter == "\0") then
-      error("delimiter must be one non-newline character", 3)
-    end
+    if not dtype.kind:match("^[biufcSU]$") then error("unsupported loadtxt dtype", 3) end
+    local delimiter = character(input.delimiter, "delimiter")
+    local quote = character(input.quotechar, "quotechar")
     local comments = input.comments
     if comments == nil then comments = "#" end
     if comments == false then comments = {} end
@@ -51,6 +56,11 @@ return function(lr)
         error("comment markers must be nonempty strings", 3)
       end
       if marker == delimiter then error("delimiter and comment marker must differ", 3) end
+      if marker == quote then error("quote and comment marker must differ", 3) end
+    end
+    if quote and (quote == delimiter or #comments > 1 or
+        (#comments == 1 and utf8.len(comments[1]) ~= 1)) then
+      error("quoted fields require distinct single-character delimiters and comments", 3)
     end
     local selected = input.usecols
     if math.type(selected) == "integer" then selected = {selected} end
@@ -67,20 +77,28 @@ return function(lr)
       error("unpack must be boolean", 3)
     end
     return {
-      dtype=dtype, delimiter=delimiter, comments=comments, selected=selected, ndmin=ndmin,
+      dtype=dtype, delimiter=delimiter, comments=comments, quote=quote, selected=selected, ndmin=ndmin,
       unpack=input.unpack, skip=nonnegative(input.skiprows, 0, "skiprows"),
       max=nonnegative(input.max_rows, math.maxinteger, "max_rows")
     }
   end
 
+  local function strip_line_end(line)
+    local stop = line:find("\r?\n$") or line:find("\r$")
+    if stop then return line:sub(1, stop - 1), line:sub(stop) end
+    return line, ""
+  end
+
   local function read_fields(line, config)
+    line = strip_line_end(line)
     local stop = #line + 1
     for _, marker in ipairs(config.comments) do
       local at = line:find(marker, 1, true)
       if at and at < stop then stop = at end
     end
     line = line:sub(1, stop - 1)
-    if line:match("^%s*$") then return nil end
+    if line:find("[\r\n]") then error("unquoted newline inside an input line", 3) end
+    if line == "" or (not config.delimiter and line:match("^%s*$")) then return nil end
     local fields = {}
     if config.delimiter == nil then
       for field in line:gmatch("%S+") do fields[#fields + 1] = field end
@@ -89,12 +107,70 @@ return function(lr)
       while true do
         local first, last = line:find(config.delimiter, start, true)
         local field = line:sub(start, first and first - 1 or #line)
-        fields[#fields + 1] = field:match("^%s*(.-)%s*$")
+        fields[#fields + 1] = field
         if not first then break end
         start = last + 1
       end
     end
     return fields
+  end
+
+  local function quoted_prefix(line, ending, start, quote, read_line)
+    local segments = {}
+    local width = #quote
+    while true do
+      local at, after = line:find(quote, start, true)
+      if not at then
+        segments[#segments + 1] = line:sub(start)..ending
+        local next_line = read_line()
+        if not next_line then return table.concat(segments), "", 1 end
+        line, ending = strip_line_end(next_line)
+        start = 1
+      else
+        segments[#segments + 1] = line:sub(start, at - 1)
+        start = after + 1
+        if line:sub(start, start + width - 1) ~= quote then
+          return table.concat(segments), line, start, ending
+        end
+        segments[#segments + 1] = quote
+        start = start + width
+      end
+    end
+  end
+
+  local function read_quoted_fields(line, config, read_line)
+    local ending
+    line, ending = strip_line_end(line)
+    local fields, start = {}, 1
+    local quote, delimiter, comment = config.quote, config.delimiter, config.comments[1]
+    while true do
+      if not delimiter then
+        local spaces = line:match("^[ \t\v\f]*", start)
+        start = start + #spaces
+        if start > #line or (comment and line:sub(start, start + #comment - 1) == comment) then break end
+      end
+      local quoted = line:sub(start, start + #quote - 1) == quote
+      local prefix = ""
+      if quoted then
+        prefix, line, start, ending = quoted_prefix(line, ending, start + #quote, quote, read_line)
+      end
+      local at, after
+      if delimiter then
+        at, after = line:find(delimiter, start, true)
+      else
+        at, after = line:find("[ \t\v\f]", start)
+      end
+      local comment_at = comment and line:find(comment, start, true)
+      if comment_at and (not at or comment_at < at) then at, after = comment_at, nil end
+      local suffix = line:sub(start, at and at - 1 or #line)
+      if suffix:find("[\r\n]") then error("unquoted newline inside an input line", 3) end
+      if quoted or #fields > 0 or after or suffix ~= "" then
+        fields[#fields + 1] = prefix..suffix
+      end
+      if not after then break end
+      start = after + 1
+    end
+    if #fields > 0 then return fields end
   end
 
   local function check_decimal(token, minimum, maximum)
@@ -113,26 +189,46 @@ return function(lr)
 
   local function load(lines, config)
     local dtype = config.dtype
+    local text = dtype.kind == "S" or dtype.kind == "U"
+    local unsized_text = text and dtype.itemsize == 0
+    if unsized_text and not dtype.isnative then
+      dtype = lr.dtype((dtype.str:gsub("0$", "1")))
+    end
     local check_integer = dtype.kind == "i" or dtype.kind == "u" or dtype.kind == "b"
     local width = dtype.kind == "b" and 8 or dtype.itemsize
     local minimum = dtype.kind ~= "u" and signed_min[width] or nil
     local maximum = dtype.kind == "u" and unsigned_max[width] or signed_max[width]
     local rows, line_number, columns = 0, 0, config.selected and #config.selected or nil
     local values, pieces = {}, {}
+    local function read_line()
+      local line = lines()
+      if line == nil then return end
+      if type(line) ~= "string" then error("loadtxt requires text lines", 3) end
+      line_number = line_number + 1
+      return line
+    end
     local function flush()
       if #values == 0 then return end
-      local parsed = lr.fromstring(table.concat(values, " "), {dtype=dtype, sep=" "})
-      if parsed.size ~= #values then error("invalid numeric field in loadtxt input", 3) end
+      local parsed
+      if text then
+        parsed = lr.array(values, dtype)
+      else
+        parsed = lr.fromstring(table.concat(values, " "), {dtype=dtype, sep=" "})
+        if parsed.size ~= #values then error("invalid numeric field in loadtxt input", 3) end
+      end
       pieces[#pieces + 1] = parsed
       values = {}
     end
     while rows < config.max do
-      local line = lines()
+      local line = read_line()
       if line == nil then break end
-      if type(line) ~= "string" then error("loadtxt requires text lines", 3) end
-      line_number = line_number + 1
       if line_number > config.skip then
-        local fields = read_fields(line:gsub("[\r\n]+$", ""), config)
+        local fields
+        if config.quote then
+          fields = read_quoted_fields(line, config, read_line)
+        else
+          fields = read_fields(line, config)
+        end
         if fields then
           columns = columns or #fields
           if not config.selected and #fields ~= columns then
@@ -143,7 +239,20 @@ return function(lr)
             if field < 0 then field = #fields + field + 1 end
             local token = fields[field]
             if not token then error("missing column on input line "..line_number, 3) end
-            if token == "" or token:find("%s") then error("invalid numeric field on input line "..line_number, 3) end
+            if dtype.kind == "S" then
+              local bytes = {}
+              for _, codepoint in utf8.codes(token) do
+                if dtype.itemsize > 0 and #bytes == dtype.itemsize then break end
+                if codepoint > 255 then error("byte string fields require Latin-1 characters", 3) end
+                bytes[#bytes + 1] = string.char(codepoint)
+              end
+              token = table.concat(bytes)
+            elseif not text then
+              token = token:match("^%s*(.-)%s*$")
+              if token == "" or token:find("%s") then
+                error("invalid numeric field on input line "..line_number, 3)
+              end
+            end
             if check_integer then
               token = check_decimal(token, minimum, maximum)
             elseif dtype.kind == "c" then
@@ -161,27 +270,52 @@ return function(lr)
     end
     flush()
     columns = columns or 1
-    local array = #pieces == 0 and lr.empty({0},dtype) or
-                  #pieces == 1 and pieces[1] or lr.concatenate(pieces)
+    local array
+    if #pieces == 0 then
+      if unsized_text then dtype = lr.dtype(dtype.kind.."1") end
+      array = lr.empty({0}, dtype)
+    elseif #pieces == 1 then
+      array = pieces[1]
+    else
+      array = lr.concatenate(pieces, {dtype=dtype})
+    end
     if config.ndmin < 2 then
       if rows == 1 and columns == 1 and config.ndmin == 0 then return array:reshape({}) end
       if rows == 1 or columns == 1 then return array end
     end
     if array.size == 0 then
-      array = lr.empty({rows, columns}, dtype)
+      array = lr.empty({rows, columns}, lr.dtype(array.dtype))
     else
       array = array:reshape({rows, columns})
     end
     return config.unpack and array:transpose() or array
   end
 
+  local function text_file_lines(file)
+    local read = file:lines("L")
+    local pending, start
+    return function()
+      if not pending then
+        local chunk = read()
+        if not chunk then return end
+        pending = chunk:gsub("\r\n", "\n"):gsub("\r", "\n")
+        start = 1
+      end
+      local stop = pending:find("\n", start, true) or #pending
+      local line = pending:sub(start, stop)
+      start = stop + 1
+      if start > #pending then pending = nil end
+      return line
+    end
+  end
+
   function lr.loadtxt(source, input_options)
     local config = settings(input_options)
     if type(source) == "string" then
       local file <close> = assert(io.open(source, "rb"))
-      return load(file:lines(), config)
+      return load(text_file_lines(file), config)
     end
-    if io.type(source) == "file" then return load(source:lines(), config) end
+    if io.type(source) == "file" then return load(source:lines("L"), config) end
     if type(source) == "function" then return load(source, config) end
     if type(source) == "table" then
       local lines, index = sequence(source, "input lines"), 0

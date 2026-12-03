@@ -5,7 +5,7 @@ docs_examples: true
 
 ## Leer una tabla con loadtxt
 
-`lr.loadtxt(source, options)` lee una tabla numérica desde una ruta, un
+`lr.loadtxt(source, options)` lee una tabla desde una ruta, un
 archivo abierto, una secuencia de líneas o una función que devuelve líneas.
 El dtype predeterminado es `float64`. Por defecto los espacios separan los
 campos y `#` inicia un comentario. Para archivos delimitados, indica un
@@ -22,6 +22,20 @@ local table_data = lr.loadtxt({
   "3,4"
 }, {delimiter = ",", dtype = "int16", ndmin = 2})
 assert(lr.array_equal(table_data, {{1, 2}, {3, 4}}))
+```
+
+Usa `quotechar` para admitir comentarios y delimitadores dentro de un campo
+entrecomillado. Duplica la comilla para insertarla literalmente. Usa `"U"`
+para inferir el ancho Unicode o indica un ancho fijo como `"U12"`. Un dtype de
+bytes como `"S8"` codifica el texto conservado en Latin-1.
+
+```lua
+local lr = require("luaray")
+local parts = lr.loadtxt({'A,"frame, #1"', 'B,"a""b"'}, {
+  dtype = "U", delimiter = ",", quotechar = '"'
+})
+assert(parts:get(1, 2) == "frame, #1")
+assert(parts:get(2, 2) == 'a"b')
 ```
 
 ## Leer una cadena con fromstring

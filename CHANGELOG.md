@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.212.0-dev
+
+Adds quoted and multiline fields to `loadtxt`, with fixed-width Unicode
+and Latin-1 byte strings.
+
 ## 0.211.0-dev
 
 Adds `lr.loadtxt` for numeric tables, with column selection, custom

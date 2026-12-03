@@ -1,6 +1,10 @@
 # Verificación
 
-## Código actual · 0.208.0-dev
+## Código actual · 0.211.0-dev
+
+Esta versión reúne iteración anidada con buffers, conversiones Unicode al orden nativo y lectura numérica con loadtxt. Las nuevas referencias de NumPy 2.5.5 aprobaron 1,338 casos y 172,228 comprobaciones. Pasaron las suites mantenidas y 677 bloques Lua de documentación. ASan y UBSan aprobaron 121 referencias acumuladas con 109 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.208.0-dev
 
 La [guía del iterador ndarray](../nditer.md) cubre operandos anidados escribibles. La comparación con
 NumPy 2.5.5 aprobó 588 casos y 52 581 comprobaciones. Pasaron

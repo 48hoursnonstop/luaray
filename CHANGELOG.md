@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.228.0-dev
+
+Adds polynomial long division with typed quotient and remainder arrays
+and descending-power coefficient order.
+
 ## 0.227.0-dev
 
 Adds reductions, accumulation, and segmented reductions for logical ufuncs.

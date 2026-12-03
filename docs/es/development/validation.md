@@ -1,6 +1,10 @@
 # Verificación
 
-## Código actual · 0.256.0-dev
+## Código actual · 0.259.0-dev
+
+Esta versión reúne lectura de booleanos, enteros, complejos y cadenas. Las nuevas referencias de NumPy 2.5.5 aprobaron 587 casos y 7,993 comprobaciones. Pasaron las suites mantenidas y 765 bloques Lua de documentación. ASan y UBSan aprobaron 169 referencias acumuladas con 117 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.256.0-dev
 
 Esta versión reúne PCG64DXSM y lectura de flotantes con campos faltantes. Las nuevas referencias de NumPy 2.5.5 aprobaron 302 casos y 19,051 comprobaciones. Pasaron las suites mantenidas y 759 bloques Lua de documentación. ASan y UBSan aprobaron 166 referencias acumuladas con 117 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
 

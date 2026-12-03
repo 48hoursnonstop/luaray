@@ -43,3 +43,30 @@ local where = lr.array({false,true})
 local values = lr.errstate({divide="raise"},lr.true_divide,{1.,6.},{0.,2.},{where=where,out=output})
 assert(rawequal(values,output) and lr.array_equal(output,{7.,3.}))
 lr.seterr(previous)
+
+assert(lr.geterrcall()==nil)
+local events={}
+local listener=function(message,flags) events[#events+1]={message,flags} end
+assert(lr.seterrcall(listener)==nil and lr.geterrcall()==listener)
+assert(not pcall(lr.seterrcall,{}))
+assert(lr.geterrcall()==listener)
+local result=lr.errstate({all="call"},lr.true_divide,{1.0,0.0},{0.0,0.0})
+assert(result[1]==math.huge and result[2]~=result[2])
+assert(#events==2 and events[1][1]=="divide by zero" and events[1][2]==9)
+assert(events[2][1]=="invalid value" and events[2][2]==9)
+
+local messages={}
+local writer={write=function(self,message) messages[#messages+1]=message; return self end}
+do
+  local scope <close> = lr.errstate({divide="log"})
+  assert(lr.seterrcall(writer)==listener)
+  lr.true_divide({1.0},{0.0})
+end
+assert(lr.geterrcall()==listener and messages[1]:find("Warning: divide by zero",1,true))
+local stderr=io.stderr
+io.stderr=writer
+lr.errstate({invalid="print"},lr.sqrt,{-1.0})
+io.stderr=stderr
+assert(messages[2]:find("Warning: invalid value",1,true))
+assert(lr.seterrcall(nil)==listener and lr.geterrcall()==nil)
+assert(not pcall(lr.errstate,{divide="call"},lr.true_divide,{1.0},{0.0}))

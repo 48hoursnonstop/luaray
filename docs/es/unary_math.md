@@ -113,7 +113,7 @@ Hashes: [pinned source hashes](https://github.com/48hoursnonstop/luaray/blob/mai
 `lr.geterr()` consulta las reglas de la corrutina actual. Usa
 `lr.seterr({divide = "raise"})` para cambiarlas y recuperar las
 anteriores. Puedes configurar las categorías `divide`, `over`, `under`
-e `invalid` con los modos `"warn"`, `"ignore"` o `"raise"`.
+e `invalid` con los modos `"warn"`, `"ignore"`, `"raise"`, `"call"`, `"print"` o `"log"`.
 `all` fija una regla común que las categorías individuales pueden
 sobrescribir. Las advertencias usan el mecanismo de Lua.
 
@@ -132,4 +132,22 @@ assert(not ok)
 
 local result = lr.errstate({over = "ignore"}, lr.exp, {1000.0})
 assert(result[1] == math.huge)
+```
+
+`"print"` escribe en el flujo de errores. Usa `lr.seterrcall(function)`
+para recibir la categoría y una máscara de bits en modo `"call"`.
+Los bits 1, 2, 4 y 8 representan división por cero, desbordamiento,
+subdesbordamiento y valor inválido. En modo `"log"`, pasa un objeto
+con un método `:write(message)`. `lr.geterrcall()` devuelve el destino
+actual y `lr.errstate` lo restaura al salir del bloque.
+
+```lua
+local events = {}
+lr.errstate({divide = "call"}, function()
+  lr.seterrcall(function(category, flags)
+    events[#events + 1] = {category, flags}
+  end)
+  lr.true_divide({1.0}, {0.0})
+end)
+assert(events[1][1] == "divide by zero" and events[1][2] == 1)
 ```

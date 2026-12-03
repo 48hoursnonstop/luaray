@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.243.0-dev
+
+- Deliver floating-point conditions to coroutine-local callbacks and
+  log writers. Add stdout-independent printing to the standard error
+  stream and restore handlers when leaving scoped error settings.
+
 ## 0.242.0-dev
 
 - Handle real floating-point divide, overflow, underflow and invalid

@@ -1,5 +1,5 @@
 local defaults = {divide = "warn", over = "warn", under = "ignore", invalid = "warn"}
-local modes = {ignore = true, warn = true, raise = true}
+local modes = {ignore = true, warn = true, raise = true, call = true, print = true, log = true}
 local conditions = {
   {"divide", "divide by zero", 1},
   {"over", "overflow", 2},
@@ -22,7 +22,9 @@ local function configuration(previous, options)
     if category ~= "all" and not defaults[category] then
       error("unknown floating-point error category", 3)
     end
-    if not modes[mode] then error("floating-point mode must be ignore, warn or raise", 3) end
+    if not modes[mode] then
+      error("floating-point mode must be ignore, warn, raise, call, print or log", 3)
+    end
   end
   local next_state = {}
   for category, value in pairs(previous) do
@@ -35,6 +37,23 @@ return function(lr)
   local capture = lr._capture_fp_status
   lr._capture_fp_status = nil
   local states = setmetatable({}, {__mode = "k"})
+  local handlers = setmetatable({}, {__mode = "k"})
+
+  function lr.geterrcall()
+    return handlers[coroutine.running()]
+  end
+
+  function lr.seterrcall(handler)
+    local kind = type(handler)
+    if handler ~= nil and kind ~= "function" and
+        not ((kind == "table" or kind == "userdata") and type(handler.write) == "function") then
+      error("floating-point handler must be a function or an object with a write method", 2)
+    end
+    local thread = coroutine.running()
+    local previous = handlers[thread]
+    handlers[thread] = handler
+    return previous
+  end
 
   function lr.geterr()
     local snapshot = {}
@@ -55,13 +74,15 @@ return function(lr)
       error("errstate callback must be a function", 2)
     end
     local thread = coroutine.running()
-    local previous = states[thread]
+    local previous, previous_handler = states[thread], handlers[thread]
     states[thread] = configuration(previous or defaults, options)
     local closed = false
     local scope = setmetatable({}, {
       __metatable = false,
       __close = function()
-        if not closed then states[thread], closed = previous, true end
+        if not closed then
+          states[thread], handlers[thread], closed = previous, previous_handler, true
+        end
       end,
     })
     if callback == nil then return scope end
@@ -69,10 +90,30 @@ return function(lr)
     return callback(...)
   end
 
+  local function report(mode, detail, name, flags, thread)
+    local message = detail .. " encountered in " .. name
+    if mode == "raise" then error(message, 3) end
+    if mode == "warn" then warn(message)
+    elseif mode == "print" then assert(io.stderr:write("Warning: " .. message .. "\n"))
+    elseif mode == "call" then
+      local handler = handlers[thread]
+      if type(handler) ~= "function" then error("floating-point call mode needs a function", 3) end
+      handler(detail, flags)
+    elseif mode == "log" then
+      local handler = handlers[thread]
+      local kind = type(handler)
+      if (kind ~= "table" and kind ~= "userdata") or type(handler.write) ~= "function" then
+        error("floating-point log mode needs an object with a write method", 3)
+      end
+      handler:write("Warning: " .. message .. "\n")
+    end
+  end
+
   local wrappers = {}
   local function checked(name, execute)
     return function(...)
-      local state = states[coroutine.running()] or defaults
+      local thread = coroutine.running()
+      local state = states[thread] or defaults
       if state.divide == "ignore" and state.over == "ignore" and
           state.under == "ignore" and state.invalid == "ignore" then
         return execute(...)
@@ -82,9 +123,7 @@ return function(lr)
         for _, condition in ipairs(conditions) do
           local mode = state[condition[1]]
           if mode ~= "ignore" and flags & condition[3] ~= 0 then
-            local message = condition[2] .. " encountered in " .. name
-            if mode == "raise" then error(message, 2) end
-            warn(message)
+            report(mode,condition[2],name,flags,thread)
           end
         end
       end

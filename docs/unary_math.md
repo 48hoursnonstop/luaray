@@ -114,7 +114,7 @@ Source hashes: [pinned source hashes](https://github.com/48hoursnonstop/luaray/b
 `lr.geterr()` returns the current coroutine’s policies. Use
 `lr.seterr({divide = "raise"})` to change them and retrieve the previous
 settings. The `divide`, `over`, `under` and `invalid` policies accept
-`"warn"`, `"ignore"` and `"raise"`. Use `all` to set a common rule
+`"warn"`, `"ignore"`, `"raise"`, `"call"`, `"print"` and `"log"`. Use `all` to set a common rule
 with individual categories taking precedence. Warnings use Lua’s warning
 mechanism.
 
@@ -132,4 +132,22 @@ assert(not ok)
 
 local result = lr.errstate({over = "ignore"}, lr.exp, {1000.0})
 assert(result[1] == math.huge)
+```
+
+`"print"` writes to standard error. Set a function with `lr.seterrcall`
+to receive the category and a status bitmask in `"call"` mode. The bits
+1, 2, 4 and 8 represent division by zero, overflow, underflow and invalid
+values. For `"log"`, pass an object with a `:write(message)` method.
+`lr.geterrcall()` returns the current handler and `lr.errstate`
+restores it when the scope ends.
+
+```lua
+local events = {}
+lr.errstate({divide = "call"}, function()
+  lr.seterrcall(function(category, flags)
+    events[#events + 1] = {category, flags}
+  end)
+  lr.true_divide({1.0}, {0.0})
+end)
+assert(events[1][1] == "divide by zero" and events[1][2] == 1)
 ```

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.222.0-dev
+
+Makes dtype descriptors callable and exposes named numeric and string
+descriptors under `lr.types`. Calls convert a scalar or array to the
+selected dtype and preserve exact integer and extended floating-point input.
+
 ## 0.221.0-dev
 
 Adds binary and base-2–36 integer representations, scalar classification,

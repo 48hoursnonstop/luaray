@@ -1,5 +1,6 @@
 #include "lua_dtype.h"
 #include "lua_array_api.h"
+#include "lua_creation.h"
 #include "ln_dtype_info.h"
 #include "ln_datetime.h"
 #include <string.h>
@@ -88,6 +89,28 @@ static int equal(lua_State *L)
     lua_pushboolean(L,ln_dtype_equivalent(a,b));return 1;
 }
 static int describe(lua_State *L){return representation(L,input(L),0,1);}
+static int construct_value(lua_State *L)
+{
+    const ln_dtype *dtype = input(L);
+    int count = lua_gettop(L);
+    if (count > 2) return luaL_error(L, "dtype accepts one optional input value");
+    if (count == 1) {
+        switch (dtype->kind) {
+        case 'b': lua_pushboolean(L, 0); break;
+        case 'S': case 'U': lua_pushstring(L, ""); break;
+        case 'M': case 'm': lua_pushstring(L, "NaT"); break;
+        default: lua_pushinteger(L, 0); break;
+        }
+    }
+    if (lua_type(L, 2) == LUA_TSTRING && strchr("biufcm", dtype->kind)) {
+        ln_lua_legacy_array(L, 2, NULL);
+        lua_copy(L, -1, 2);
+        lua_pop(L, 1);
+    }
+    lua_rotate(L, 1, 1);
+    return ln_lua_array_constructor(L);
+}
+
 int ln_lua_push_dtype(lua_State *L,const ln_dtype *d)
 {
     if(luaL_newmetatable(L,DTYPE_MT)){
@@ -95,9 +118,43 @@ int ln_lua_push_dtype(lua_State *L,const ln_dtype *d)
         lua_pushcfunction(L,immutable);lua_setfield(L,-2,"__newindex");
         lua_pushcfunction(L,equal);lua_setfield(L,-2,"__eq");
         lua_pushcfunction(L,describe);lua_setfield(L,-2,"__tostring");
+        lua_pushcfunction(L,construct_value);lua_setfield(L,-2,"__call");
     }
     lua_pop(L,1);lua_dtype *value=lua_newuserdatauv(L,sizeof(*value),0);value->descriptor=d;
     luaL_setmetatable(L,DTYPE_MT);return 1;
+}
+
+void ln_lua_register_dtype_aliases(lua_State *L, int module)
+{
+    static const struct { const char *alias; const char *descriptor; } aliases[] = {
+        {"bool", "bool"}, {"bool_", "bool"},
+        {"int8", "int8"}, {"int16", "int16"}, {"int32", "int32"}, {"int64", "int64"},
+        {"uint8", "uint8"}, {"uint16", "uint16"}, {"uint32", "uint32"}, {"uint64", "uint64"},
+        {"int_", "intp"}, {"uint", "uintp"}, {"intp", "intp"}, {"uintp", "uintp"},
+        {"intc", "i"}, {"uintc", "I"}, {"byte", "byte"}, {"ubyte", "ubyte"},
+        {"short", "short"}, {"ushort", "ushort"}, {"long", "long"}, {"ulong", "ulong"},
+        {"longlong", "longlong"}, {"ulonglong", "ulonglong"},
+        {"half", "half"}, {"float16", "float16"}, {"float32", "float32"},
+        {"float64", "float64"}, {"single", "single"}, {"double", "double"},
+        {"longdouble", "longdouble"}, {"float128", "float128"},
+        {"complex64", "complex64"}, {"complex128", "complex128"},
+        {"csingle", "csingle"}, {"cdouble", "cdouble"}, {"clongdouble", "clongdouble"},
+        {"bytes_", "S"}, {"str_", "U"},
+    };
+    module = lua_absindex(L, module);
+    lua_createtable(L, 0, (int)(sizeof aliases / sizeof aliases[0]) + 1);
+    for (size_t i = 0; i < sizeof aliases / sizeof aliases[0]; ++i) {
+        const ln_dtype *dtype = ln_dtype_by_name(aliases[i].descriptor);
+        if (!dtype) continue;
+        ln_lua_push_dtype(L, dtype);
+        lua_setfield(L, -2, aliases[i].alias);
+    }
+    const ln_dtype *extended = ln_dtype_by_num(LN_CLONGDOUBLE);
+    if (extended->elsize == 32) {
+        ln_lua_push_dtype(L, extended);
+        lua_setfield(L, -2, "complex256");
+    }
+    lua_setfield(L, module, "types");
 }
 
 int ln_lua_dtype_constructor(lua_State *L)

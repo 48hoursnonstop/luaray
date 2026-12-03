@@ -185,3 +185,27 @@ assert(not lr.isscalar(lr.array(2, "int16")))
 `lr.isscalar(valor)` reconoce números, booleanos y cadenas de Lua, además
 de escalares complejos y temporales de LuaRay. Un ndarray de dimensión
 cero conserva su tipo de array y cumple `a.ndim == 0`.
+
+## Llamar a un descriptor dtype
+
+Un descriptor dtype puede construir un array de ese tipo. Los tipos más
+comunes y sus alias están en `lr.types`. Usa `lr.dtype(nombre)` cuando
+necesites un ancho, un orden de bytes o una unidad temporal específicos.
+Un escalar produce un array de dimensión cero. Los arrays y las secuencias
+Lua se convierten con las reglas habituales de creación de arrays.
+
+```lua
+local lr = require("luaray")
+local dtype = lr.types.int16
+assert(dtype == lr.dtype("int16"))
+assert(dtype(7):item() == 7)
+assert(lr.array({1, 2}, dtype).dtype == "int16")
+assert(lr.array_equal(dtype({3, 4, 5}), lr.array({3, 4, 5}, dtype)))
+local fechas = lr.dtype("datetime64[D]")
+assert(fechas():item().isnat)
+```
+
+Los descriptores numéricos aceptan texto decimal para conservar valores
+que exceden la precisión de un número Lua. Una llamada sin argumento
+produce cero, `false`, una cadena vacía o `NaT`, según el dtype. Las
+constantes de nombre de dtype como `lr.int16` siguen siendo cadenas.

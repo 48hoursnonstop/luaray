@@ -186,3 +186,27 @@ assert(not lr.isscalar(lr.array(2, "int16")))
 `lr.isscalar(value)` recognizes Lua numbers, booleans, strings, and LuaRay
 complex and temporal scalar values. A zero-dimensional ndarray retains its
 array type and satisfies `a.ndim == 0`.
+
+## Call a dtype descriptor
+
+A dtype descriptor can construct an array with its dtype. Find common types
+and their aliases in `lr.types`, or use `lr.dtype(name)` for a descriptor with
+a specific width, byte order, or temporal unit. A scalar input produces a
+zero-dimensional array. Arrays and Lua sequences use the same dtype
+conversion rules as array creation.
+
+```lua
+local lr = require("luaray")
+local dtype = lr.types.int16
+assert(dtype == lr.dtype("int16"))
+assert(dtype(7):item() == 7)
+assert(lr.array({1, 2}, dtype).dtype == "int16")
+assert(lr.array_equal(dtype({3, 4, 5}), lr.array({3, 4, 5}, dtype)))
+local dates = lr.dtype("datetime64[D]")
+assert(dates():item().isnat)
+```
+
+Numeric descriptors accept decimal text, which can preserve values beyond
+the precision of a Lua number. A call without an input creates zero,
+`false`, an empty string, or `NaT`, depending on the dtype. Existing dtype
+name constants such as `lr.int16` remain strings for use in array options.

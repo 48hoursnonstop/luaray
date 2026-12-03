@@ -8306,6 +8306,7 @@ int luaopen_luaray_core(lua_State*L){
     }
     lua_pop(L,1);
     lua_createtable(L,0,96);luaL_setfuncs(L,module_funcs,0);luaL_setfuncs(L,ln_lua_creation_functions,0);
+    ln_lua_register_dtype_aliases(L,-1);
     lua_createtable(L,0,4);luaL_setfuncs(L,fft_funcs,0);lua_setfield(L,-2,"fft");
     lua_createtable(L,0,12);luaL_setfuncs(L,linalg_funcs,0);lua_setfield(L,-2,"linalg");
     lua_createtable(L,0,2);lua_pushcfunction(L,lua_default_rng);lua_setfield(L,-2,"default_rng");lua_setfield(L,-2,"random");
@@ -8313,7 +8314,7 @@ int luaopen_luaray_core(lua_State*L){
     for(int i=0;names[i];i++){lua_pushstring(L,names[i]);lua_setfield(L,-2,names[i]);}
     push_index_token(L,LN_INDEX_NEWAXIS);lua_setfield(L,-2,"newaxis");
     push_index_token(L,LN_INDEX_ELLIPSIS);lua_setfield(L,-2,"ellipsis");
-    lua_pushstring(L,"0.221.0-dev");lua_setfield(L,-2,"_version");
+    lua_pushstring(L,"0.222.0-dev");lua_setfield(L,-2,"_version");
     lua_pushstring(L,"286e698f1dcf601648b165f48485ceaeec9c6231");lua_setfield(L,-2,"_numpy_upstream_commit");
     return 1;
 }

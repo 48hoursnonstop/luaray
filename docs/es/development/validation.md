@@ -1,6 +1,10 @@
 # Verificación
 
-## Código actual · 0.254.0-dev
+## Código actual · 0.256.0-dev
+
+Esta versión reúne PCG64DXSM y lectura de flotantes con campos faltantes. Las nuevas referencias de NumPy 2.5.5 aprobaron 302 casos y 19,051 comprobaciones. Pasaron las suites mantenidas y 759 bloques Lua de documentación. ASan y UBSan aprobaron 166 referencias acumuladas con 117 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.254.0-dev
 
 Esta versión reúne secuencias crudas PCG64, estado exacto, saltos e identidad de semilla. Las nuevas referencias de NumPy 2.5.5 aprobaron 448 casos y 18,472 comprobaciones. Pasaron las suites mantenidas y 755 bloques Lua de documentación. ASan y UBSan aprobaron 164 referencias acumuladas con 117 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
 

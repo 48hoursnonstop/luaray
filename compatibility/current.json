@@ -1,5 +1,5 @@
 {
-  "version": "0.254.0-dev",
+  "version": "0.256.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -8,8 +8,8 @@
   "status": "implemented_partial",
   "availability_inventory": {
     "scoped_names": 675,
-    "available_callables": 584,
-    "missing_bindings": 90,
+    "available_callables": 586,
+    "missing_bindings": 88,
     "not_applicable_to_lua": 1,
     "complete_apis_declared": 0,
     "scope": "Direct public callable names; not overall compatibility"
@@ -205,7 +205,8 @@
     "Error policies observe the integrated elementwise kernels and arithmetic operators. Lua warnings use the Lua warning mechanism, and user handlers are coroutine-local.",
     "Generator spawning uses the pinned SeedSequence pool and uint32 keys while keeping child counters separate from draws.",
     "SeedSequence keys stay within uint32. The eight final-key controls use directly constructed NumPy child pools. The pinned NumPy spawn call did not return during a bounded probe at that counter.",
-    "PCG64 exposes exact 128-bit snapshots as hexadecimal strings and rank-zero uint64 raw values as arrays. Each native stream keeps one Lua generator wrapper."
+    "PCG64 exposes exact 128-bit snapshots as hexadecimal strings and rank-zero uint64 raw values as arrays. Each native stream keeps one Lua generator wrapper.",
+    "PCG64DXSM retains its algorithm in children, jumps and state snapshots. The initial genfromtxt scope covers homogeneous native float16, float32 and float64 input with string delimiters and Lua warning controls."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -219,13 +220,11 @@
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "pcg64": 180,
-    "pcg64-state": 132,
-    "pcg64-jump": 96,
-    "pcg64-seed-identity": 40
+    "pcg64dxsm": 120,
+    "genfromtxt": 182
   },
-  "new_reference_checks": 18472,
-  "new_check_semantics": "raw PCG64 streams, exact state snapshots, jumps and seed identity",
+  "new_reference_checks": 19051,
+  "new_check_semantics": "PCG64DXSM and floating-point text with missing fields",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -397,10 +396,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "990e7742800947154b8785b15c09fa12d639ca790793a7bc5a308ce42a58992a",
-      "files": 562
+      "sha256": "021f5426047eb57cda1dee9c94facd9cfec41703671b1456693ca1ee5613a911",
+      "files": 564
     },
-    "version": "0.254.0-dev",
+    "version": "0.256.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -812,11 +811,13 @@
       "matrix251-pcg64.lua",
       "matrix252-pcg64-state.lua",
       "matrix253-pcg64-jump.lua",
-      "matrix254-pcg64-seed-identity.lua"
+      "matrix254-pcg64-seed-identity.lua",
+      "matrix255-pcg64dxsm.lua",
+      "matrix256-genfromtxt.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.254.0-dev-sanitizers.log",
+    "log": "artifacts/matrix-0.256.0-dev-sanitizers.log",
     "reused_sanitized_object_count": 115
   },
   "iterator_range196_differences": {

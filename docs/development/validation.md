@@ -1,6 +1,10 @@
 # Validation
 
-## Current source · 0.228.0-dev
+## Current source · 0.230.0-dev
+
+This checkpoint covers CPU Array API discovery and broadcast Lua callbacks. The new NumPy 2.5.5 fixtures passed 304 cases and 4,301 checks. All maintained suites and 717 Lua documentation blocks passed. ASan and UBSan passed 140 cumulative fixtures with 112 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
+
+## LuaRay 0.228.0-dev
 
 This checkpoint covers logical ufunc reductions, accumulation, and polynomial quotient and remainder. The new NumPy 2.5.5 fixtures passed 1,340 cases and 25,923 checks. All maintained suites and 713 Lua documentation blocks passed. ASan and UBSan passed 138 cumulative fixtures with 112 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
 

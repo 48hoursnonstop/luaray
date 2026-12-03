@@ -1,5 +1,5 @@
 {
-  "version": "0.228.0-dev",
+  "version": "0.230.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -196,7 +196,8 @@
     "Concrete dtype aliases are callable descriptors under lr.types. Scalar inputs yield rank-zero arrays and preserve the native dtype; base_repr reads floating arrays through their Lua number values.",
     "Native integer signbit loops and equivalent int64 aliases are reported separately from NumPy dtype resolution. The query supports casting and output constraints.",
     "Ufunc at commits successful steps before an arithmetic failure. The mixed-dtype power error control captures the observed NumPy writeback divergence.",
-    "Polynomial division uses descending powers. Complex comparisons used eight machine epsilons of each real component dtype."
+    "Polynomial division uses descending powers. Complex comparisons used eight machine epsilons of each real component dtype.",
+    "vectorize preserves an explicitly selected fixed-width text dtype. NumPy 2.5.5 can discard that width in its otypes parser; the fixture has ten explicit width controls. The Array API namespace currently exposes CPU devices only."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -210,11 +211,11 @@
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "logical-folds": 1071,
-    "polydiv": 269
+    "namespace-info": 136,
+    "vectorize": 168
   },
-  "new_reference_checks": 25923,
-  "new_check_semantics": "logical ufunc reductions, accumulation, and polynomial quotient and remainder",
+  "new_reference_checks": 4301,
+  "new_check_semantics": "CPU Array API discovery and broadcast Lua callbacks",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -386,10 +387,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "08e5d660b6fe0cf235ceaef2733c9c0131aefc034335d42e930d8864d4ce863b",
-      "files": 536
+      "sha256": "3caa68fda7f7a8c976b9eb6711c7edfdcdbeebf253b94c17660eea9fa34c5c7b",
+      "files": 540
     },
-    "version": "0.228.0-dev",
+    "version": "0.230.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -765,12 +766,14 @@
       "matrix225-ufunc-at.lua",
       "matrix226-extrema-folds.lua",
       "matrix227-logical-folds.lua",
-      "matrix228-polydiv.lua"
+      "matrix228-polydiv.lua",
+      "matrix229-namespace-info.lua",
+      "matrix230-vectorize.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.228.0-dev-sanitizers.log",
-    "reused_sanitized_object_count": 4
+    "log": "artifacts/matrix-0.230.0-dev-sanitizers.log",
+    "reused_sanitized_object_count": 111
   },
   "iterator_range196_differences": {
     "cases": 270,
@@ -788,6 +791,7 @@
       "integer_signbit": 8,
       "native_int64_aliases": 9
     },
-    "225_mixed_dtype_error_controls": 1
+    "225_mixed_dtype_error_controls": 1,
+    "230_explicit_text_width_controls": 10
   }
 }

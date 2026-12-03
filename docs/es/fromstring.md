@@ -62,8 +62,10 @@ assert(lr.isnat(dates):get(2))
 ## Leer valores faltantes con genfromtxt
 
 `lr.genfromtxt(source, options)` acepta las mismas fuentes de texto que
-`lr.loadtxt` y admite float16, float32 y float64. Los campos vacíos se
-convierten en NaN por defecto. Usa un número en `filling_values` para
+`lr.loadtxt` y admite booleanos, enteros, float16, float32 y float64.
+Los campos vacíos toman el valor `false` para booleanos, `-1` para
+enteros con signo y NaN para flotantes. Usa un relleno no negativo para
+los campos faltantes de tipo entero sin signo. Usa `filling_values` para
 todas las columnas o una lista en el orden de las columnas elegidas.
 Activa `loose = false` para exigir números o valores faltantes declarados.
 `missing_values` acepta un texto separado por comas para todas las
@@ -77,6 +79,19 @@ local data = lr.genfromtxt({"x,y", "1,NA", ",2"}, {
   filling_values = {-10, -20}, loose = false, ndmin = 2
 })
 assert(lr.array_equal(data, {{1, -20}, {-10, 2}}))
+```
+
+Para arrays de enteros, pasa una cadena decimal si el relleno excede el
+rango del entero Lua con signo. La entrada decimal de enteros de 64 bits
+conserva todos sus bits. Los booleanos aceptan `True` y `False` en
+mayúsculas o minúsculas.
+
+```lua
+local lr = require("luaray")
+local data = lr.genfromtxt({"1,NA", "2,3"}, {
+  delimiter = ",", dtype = "uint64", filling_values = "18446744073709551615"
+})
+assert(data.dtype == "uint64" and data:get(2, 2) == 3)
 ```
 
 `skip_header` cuenta líneas de entrada. `max_rows` cuenta filas

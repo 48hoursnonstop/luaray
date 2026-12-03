@@ -26,6 +26,17 @@ assert(not pcall(read, {"1,0x12"}, {loose = false}))
 assert(not pcall(read, {"1,NA"}, {loose = false, missing_values = "null"}))
 assert(not pcall(read, {"1,2", "2,3,4"}))
 assert(not pcall(read, {"1,2"}, {max_rows = 0}))
-assert(not pcall(read, {"1,2"}, {dtype = "int32"}))
+assert(not pcall(read, {"1,2"}, {dtype = "complex128"}))
 local empty = read({}, {ndmin = 2, unpack = true})
 assert(empty.shape[1] == 1 and empty.shape[2] == 0)
+
+local integers = read({"1,NA", "2,3"}, {
+  dtype = "uint64", filling_values = "18446744073709551615"
+})
+assert(integers:tobytes():sub(9, 16) == string.rep("\255", 8))
+assert(not pcall(read, {"-1,3"}, {dtype = "uint64", filling_values = 0}))
+local narrow = read({"1e2,-1.8", "NA,5.9"}, {dtype = "int8"})
+assert(lr.array_equal(narrow, {{100, -1}, {-1, 5}}))
+local boolean = read({"TRUE,False", "NA,TrUe"}, {dtype = "bool"})
+assert(lr.array_equal(boolean, {{true, false}, {false, true}}))
+assert(read({"NA"}, {dtype = "bool", filling_values = true}):item() == true)

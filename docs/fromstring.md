@@ -60,9 +60,10 @@ assert(lr.isnat(dates):get(2))
 ## Read missing values with genfromtxt
 
 `lr.genfromtxt(source, options)` accepts the same text sources as
-`lr.loadtxt` and supports float16, float32 and float64. Empty fields
-become NaN by default. Set `filling_values` to one number for every
-column or a list in the order of the selected columns. Set
+`lr.loadtxt` and supports booleans, integers, float16, float32 and float64.
+Empty fields default to `false` for booleans, `-1` for signed integers and
+NaN for floats. Supply a nonnegative fill for missing unsigned fields.
+Use `filling_values` for every column or pass a list in selected-column order. Set
 `loose = false` to require numbers or declared missing values.
 `missing_values` can be a comma-separated string for all columns or
 a list of markers in selected-column order. Successfully parsed
@@ -75,6 +76,18 @@ local data = lr.genfromtxt({"x,y", "1,NA", ",2"}, {
   filling_values = {-10, -20}, loose = false, ndmin = 2
 })
 assert(lr.array_equal(data, {{1, -20}, {-10, 2}}))
+```
+
+For integer arrays, use a decimal string to give a fill outside the
+range of a signed Lua integer. Decimal input for 64-bit integers retains
+all bits. Boolean fields accept `True` and `False` in either case.
+
+```lua
+local lr = require("luaray")
+local data = lr.genfromtxt({"1,NA", "2,3"}, {
+  delimiter = ",", dtype = "uint64", filling_values = "18446744073709551615"
+})
+assert(data.dtype == "uint64" and data:get(2, 2) == 3)
 ```
 
 `skip_header` counts input lines. `max_rows` counts accepted rows.

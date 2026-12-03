@@ -428,6 +428,59 @@ return function(lr)
     return value
   end
 
+  local function text_integer(token, wide)
+    if wide then
+      token = token:match("^%s*(.-)%s*$"):gsub("(%d)_(%f[%d])", "%1")
+      return token:match("^[+-]?%d+$")
+    end
+    local number = text_float(token)
+    if number == nil or number ~= number then return nil end
+    if math.abs(number) == math.huge then error("integer field is infinite", 3) end
+    local integer = math.modf(number)
+    return string.format("%.0f", integer)
+  end
+
+  local function text_boolean(token)
+    local name = token:lower()
+    if name == "true" then return true end
+    if name == "false" then return false end
+  end
+
+  local function integer_field(token, minimum, maximum)
+    if token:match("^%-0+$") then token = "0" end
+    return check_decimal(token, minimum, maximum)
+  end
+
+  local function field_operations(dtype)
+    if dtype.kind == "f" then
+      return text_float, function(fill)
+        if fill == nil then return math.abs(0 / 0) end
+        return fill
+      end
+    end
+    if dtype.kind == "b" then
+      return text_boolean, function(fill)
+        return fill ~= nil and fill ~= false and fill ~= 0
+      end
+    end
+    local min = dtype.kind == "i" and signed_min[dtype.itemsize] or nil
+    local max = (dtype.kind == "i" and signed_max or unsigned_max)[dtype.itemsize]
+    return function(token)
+      local value = text_integer(token, dtype.itemsize == 8)
+      if value ~= nil then return integer_field(value, min, max) end
+    end, function(fill)
+      if fill == nil then fill = -1 end
+      if type(fill) == "number" then
+        if fill ~= fill or math.abs(fill) == math.huge then
+          error("integer filling value must be finite", 3)
+        end
+        fill = math.modf(fill)
+        fill = math.type(fill) == "integer" and tostring(fill) or string.format("%.0f", fill)
+      end
+      return integer_field(fill, min, max)
+    end
+  end
+
   local function missing_settings(input)
     if input == nil then input = {} end
     if type(input) ~= "table" then error("genfromtxt options must be a table", 3) end
@@ -435,8 +488,8 @@ return function(lr)
       if not missing_options[key] then error("unsupported genfromtxt option " .. tostring(key), 3) end
     end
     local dtype = lr.dtype(input.dtype)
-    if dtype.kind ~= "f" or dtype.itemsize > 8 then
-      error("genfromtxt requires float16, float32 or float64 dtype", 3)
+    if not dtype.kind:match("^[biuf]$") or dtype.itemsize > 8 then
+      error("genfromtxt requires a supported boolean, integer or floating dtype", 3)
     end
     local delimiter = input.delimiter
     if delimiter ~= nil and (type(delimiter) ~= "string" or delimiter:find("[\r\n]")) then
@@ -470,12 +523,16 @@ return function(lr)
       end
     end
     local fills = input.filling_values
+    local function check_fill(value)
+      if type(value) == "number" then return end
+      if dtype.kind == "b" and type(value) == "boolean" then return end
+      if (dtype.kind == "i" or dtype.kind == "u") and type(value) == "string" then return end
+      error("filling value must match the requested dtype", 3)
+    end
     if type(fills) == "table" then
-      for _, value in ipairs(sequence(fills, "filling_values")) do
-        if type(value) ~= "number" then error("filling_values entries must be numbers", 3) end
-      end
-    elseif fills ~= nil and type(fills) ~= "number" then
-      error("filling_values must be a number or sequence", 3)
+      for _, value in ipairs(sequence(fills, "filling_values")) do check_fill(value) end
+    elseif fills ~= nil then
+      check_fill(fills)
     end
     return {
       dtype=dtype, delimiter=delimiter, comments=comments and {comments} or {},
@@ -489,6 +546,7 @@ return function(lr)
   local function load_missing(lines, config)
     local rows, values, line_number = 0, {}, 0
     local projection, columns
+    local parse, cast_fill = field_operations(config.dtype)
     while rows < config.max do
       local line = lines()
       if line == nil then break end
@@ -515,7 +573,7 @@ return function(lr)
         if valid then
           for i, index in ipairs(projection) do
             local token = fields[index]
-            local value = text_float(token)
+            local value = parse(token)
             if value == nil then
               local marker = token:match("^%s*(.-)%s*$")
               if not config.loose and not (config.common_missing[marker] or
@@ -524,7 +582,7 @@ return function(lr)
               end
               local fills = config.fills
               if type(fills) == "table" then fills = fills[i] end
-              value = fills or math.abs(0 / 0)
+              value = cast_fill(fills)
             end
             values[#values + 1] = value
           end
@@ -536,7 +594,13 @@ return function(lr)
         end
       end
     end
-    local result = lr.array(values, config.dtype)
+    local kind = config.dtype.kind
+    local result
+    if #values > 0 and (kind == "i" or kind == "u") then
+      result = lr.fromstring(table.concat(values, " "), {dtype=config.dtype, sep=" "})
+    else
+      result = lr.array(values, config.dtype)
+    end
     if rows == 0 then
       if config.ndmin == 2 then result = result:reshape({0, 1}) end
     elseif config.ndmin == 2 or (rows > 1 and columns > 1) then

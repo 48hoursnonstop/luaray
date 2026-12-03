@@ -17,7 +17,6 @@ local function member_specs(lr, data)
     end
   end
   if numeric_count ~= max_index then error("NPZ positional arrays must be contiguous", 3) end
-  if numeric_count + #names >= 0xFFFF then error("too many members for a ZIP32 archive", 3) end
   local members = {}
   for i = 1, max_index do
     local key = "arr_" .. (i - 1)

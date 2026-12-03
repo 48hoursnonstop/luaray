@@ -1,5 +1,4 @@
 #include "lua_zip.h"
-#include <limits.h>
 #include <stdint.h>
 #include <zlib.h>
 
@@ -57,6 +56,16 @@ static void append_chunk(lua_State *L, lua_Integer *index, const Bytef *bytes, s
     lua_seti(L, -2, ++*index);
 }
 
+static void supply_input(z_stream *stream, const Bytef *bytes, size_t length, size_t *supplied)
+{
+    if (stream->avail_in || *supplied == length) return;
+    size_t remaining = length - *supplied;
+    uInt count = remaining > 65536 ? 65536 : (uInt)remaining;
+    stream->next_in = (Bytef *)(bytes + *supplied);
+    stream->avail_in = count;
+    *supplied += count;
+}
+
 int ln_lua_zip_crc32(lua_State *L)
 {
     size_t length;
@@ -76,7 +85,6 @@ int ln_lua_zip_deflate(lua_State *L)
     const Bytef *parts[2];
     for (int i = 0; i < 2; ++i) {
         parts[i] = zip_bytes(L, i + 1, &lengths[i]);
-        if (lengths[i] > UINT_MAX) return luaL_error(L, "ZIP input chunk exceeds zlib range");
     }
     zip_codec *codec = start(L, CODEC_DEFLATE);
     z_stream *stream = &codec->stream;
@@ -85,11 +93,11 @@ int ln_lua_zip_deflate(lua_State *L)
     Bytef output[32768];
     for (int i = 0; i < 2; ++i) {
         if (i == 0 && lengths[i] == 0) continue;
-        stream->next_in = (Bytef *)parts[i];
-        stream->avail_in = (uInt)lengths[i];
-        int flush = i == 0 ? Z_NO_FLUSH : Z_FINISH;
+        size_t supplied = 0;
         int status;
         do {
+            supply_input(stream, parts[i], lengths[i], &supplied);
+            int flush = i == 1 && supplied == lengths[i] ? Z_FINISH : Z_NO_FLUSH;
             stream->next_out = output;
             stream->avail_out = sizeof output;
             status = deflate(stream, flush);
@@ -98,7 +106,7 @@ int ln_lua_zip_deflate(lua_State *L)
                 return luaL_error(L, "ZIP Deflate failed: %s", zError(status));
             }
             append_chunk(L, &index, output, sizeof output - stream->avail_out);
-        } while (status != Z_STREAM_END && (stream->avail_in || flush == Z_FINISH));
+        } while (status != Z_STREAM_END && (supplied < lengths[i] || stream->avail_in || i == 1));
     }
     finish(codec);
     return 1;
@@ -109,19 +117,19 @@ int ln_lua_zip_inflate(lua_State *L)
     size_t length;
     const Bytef *bytes = zip_bytes(L, 1, &length);
     lua_Integer expected = luaL_checkinteger(L, 2);
-    if (length > UINT_MAX || expected < 0 || (uint64_t)expected > SIZE_MAX)
+    if (expected < 0 || (uint64_t)expected > SIZE_MAX)
         return luaL_error(L, "ZIP member exceeds native decoding range");
 
     zip_codec *codec = start(L, CODEC_INFLATE);
     z_stream *stream = &codec->stream;
-    stream->next_in = (Bytef *)bytes;
-    stream->avail_in = (uInt)length;
     lua_createtable(L, 0, 0);
     lua_Integer index = 0;
     size_t remaining = (size_t)expected;
+    size_t supplied = 0;
     Bytef output[32768];
     int status;
     do {
+        supply_input(stream, bytes, length, &supplied);
         stream->next_out = output;
         stream->avail_out = sizeof output;
         status = inflate(stream, Z_NO_FLUSH);
@@ -137,7 +145,7 @@ int ln_lua_zip_inflate(lua_State *L)
         remaining -= count;
         append_chunk(L, &index, output, count);
     } while (status != Z_STREAM_END);
-    int extra_input = stream->avail_in != 0;
+    int extra_input = stream->avail_in || supplied < length;
     finish(codec);
     if (remaining || extra_input)
         return luaL_error(L, "ZIP Deflate stream does not match its declared sizes");

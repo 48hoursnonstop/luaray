@@ -76,8 +76,10 @@ permanecen abiertos.
 
 `lr.savez_compressed(archivo, arrays)` escribe miembros comprimidos con
 Deflate. Las dos funciones aceptan las mismas entradas. La lectura admite
-miembros sin compresión o con Deflate en directorios centrales ZIP32,
-incluidas las cabeceras ZIP64 locales de NumPy.
+miembros sin compresión o con Deflate en archivos ZIP32 y ZIP64. Al guardar,
+se usa ZIP64 cuando un tamaño, un desplazamiento o el número de miembros
+supera los campos ZIP32. El array y el miembro comprimido deben caber en
+el espacio de memoria del proceso.
 
 ```lua
 local lr = require("luaray")

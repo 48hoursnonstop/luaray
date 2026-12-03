@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.220.0-dev
+
+Reads and writes ZIP64 directory records and extended member sizes and
+offsets. Deflate transfers split input into bounded native chunks.
+
 ## 0.219.0-dev
 
 Adds `savez_compressed`, Deflate member decoding, and native CRC-32 through

@@ -73,8 +73,9 @@ caller stay open.
 
 Use `lr.savez_compressed(file, arrays)` to write Deflate-compressed members.
 Both functions accept the same inputs. Loading recognizes stored and
-Deflate-compressed entries in ZIP32 central directories, including NumPy's
-local ZIP64 headers.
+Deflate-compressed entries in ZIP32 and ZIP64 archives. Saving uses ZIP64
+when sizes, offsets, or member counts exceed ZIP32 fields. The in-memory
+array and compressed member must each fit in the process address space.
 
 ```lua
 local lr = require("luaray")
@@ -93,3 +94,7 @@ assert(archive:close() and file:close())
 **1,588 cases / 34,411 checks** passed with NumPy 2.5.5 for NPY files. The
 checks read and write NPY 1.0, 2.0 and 3.0 arrays, preserve C and Fortran
 storage, validate stream offsets and compare bytes for supported descriptors.
+NPZ tests cover files written and read by NumPy and LuaRay, CRC-32 checks,
+stored and Deflate members, and ZIP64 directories.
+See the [PKWARE ZIP specification](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)
+for the archive format.

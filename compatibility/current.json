@@ -1,5 +1,5 @@
 {
-  "version": "0.208.0-dev",
+  "version": "0.211.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -186,7 +186,8 @@
     "Isdtype/common_type do not claim Python scalar class returns, subclass/foreign dispatch, object/structured/variableStringDType or every ABI. Isdtype matches scalar classes; descriptor equivalence has different semantics. Common_type is metadata-only and does not validate element convertibility.",
     "Ordinary scalar to clongdouble packing follows the source double-component conversion. This is not an assertion of full scalar/array casting fidelity; source Python class protocols, warnings, every ABI and every operation remain uncertified.",
     "Business day offsets reject overflow and stage computed results before writing out. Text offsets use Lua decimal ASCII digits. Full NumPy partial-write behavior and Python argument protocols are not claimed.",
-    "nditer and nested_iters use one-based axes and separate Lua returns. Nested iteration currently uses direct unbuffered operands."
+    "nditer and nested_iters use one-based axes and separate Lua returns. Nested iteration currently uses direct unbuffered operands.",
+    "Numeric loadtxt uses one-based column selection and canonical empty strides. Its scope covers native numeric dtypes and literal delimiters."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -200,10 +201,12 @@
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "nested-write": 588
+    "nested-buffered": 498,
+    "iterator-native-order": 477,
+    "loadtxt": 363
   },
-  "new_reference_checks": 52581,
-  "new_check_semantics": "Writable nested views, direct alias visibility, stride orders, broadcast accumulators, and output permissions.",
+  "new_reference_checks": 172228,
+  "new_check_semantics": "buffered nested iteration, native-order Unicode conversion, and numeric loadtxt",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -375,10 +378,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "0107667b067c49b4d341689ff1d073c4c5534c014de5e894ce048d96af53bdc8",
-      "files": 506
+      "sha256": "1f30e5d74c3da3f45bb86d2c10cced3964602acbf3f1edc717b7fad842f3028e",
+      "files": 510
     },
-    "version": "0.208.0-dev",
+    "version": "0.211.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -728,16 +731,22 @@
       "matrix205-iterator-reduction.lua",
       "matrix206-iterator-axis-reduction.lua",
       "matrix207-nested-iterators.lua",
-      "matrix208-nested-write.lua"
+      "matrix208-nested-write.lua",
+      "matrix209-nested-buffered.lua",
+      "matrix210-iterator-native-order.lua",
+      "matrix211-loadtxt.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.208.0-dev-sanitizers.log"
+    "log": "artifacts/matrix-0.211.0-dev-sanitizers.log"
   },
   "iterator_range196_differences": {
     "cases": 270,
     "condition": "The original NumPy 2.5.5 indexed range traversal differs from the same logical window of a full traversal. Full traversal slices verify the affected cases separately."
   },
   "buffered_index_control_cases": 24,
-  "masked_reduction206_disagreements": 14
+  "masked_reduction206_disagreements": 14,
+  "cumulative_reference_exceptions": {
+    "211_empty_layout_controls": 48
+  }
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.225.0-dev
+
+Adds `ufunc:at` with sequential updates at repeated indices, broadcasting
+on indexed views, and snapshots for overlapping input arrays.
+
 ## 0.224.0-dev
 
 Adds ufunc dtype resolution before execution, with strong descriptors,

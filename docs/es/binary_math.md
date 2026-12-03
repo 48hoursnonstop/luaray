@@ -196,3 +196,27 @@ convertirse a ese dtype. La regla `casting` vale `"same_kind"` por defecto.
 Las ufuncs binarias admiten entradas débiles y tipadas en la misma llamada.
 Los descriptores muestran las rutinas que ejecuta LuaRay, incluido
 `signbit` directo para enteros y booleanos.
+
+### Actualizar elementos por índice
+
+`operacion:at(array, selector, operando)` aplica una ufunc binaria a una
+selección. Omite `operando` para una ufunc unaria. Cada resultado se escribe
+en el array original, también al operar sobre vistas. Un índice repetido
+usa el resultado de la actualización anterior.
+
+```lua
+local lr = require("luaray")
+local clases = lr.zeros({4}, "int32")
+lr.ufunc("add"):at(clases, lr.array({1, 1, 4}), {2, 3, 5})
+assert(lr.array_equal(clases, {5, 0, 0, 5}))
+lr.ufunc("negative"):at(clases, lr.slice(2, 5))
+assert(lr.array_equal(clases, {5, 0, 0, -5}))
+```
+
+Puedes usar un entero, un intervalo, un array entero o una máscara
+booleana como selector. Para varias dimensiones, usa una tabla Lua
+de selectores. Los índices y operandos que comparten memoria con el
+destino se leen de copias. Los índices inválidos y las formas
+incompatibles se comprueban antes de escribir.
+Si una operación genera un error aritmético a mitad del recorrido,
+se conservan las actualizaciones ya completadas.

@@ -92,6 +92,11 @@ size_t ln_ufunc_registry_count(void);
 int ln_ufunc_resolve_types(const ln_ufunc *ufunc, const ln_ufunc_operand *operands,
                           ln_ufunc_resolution *resolution, ln_error *err);
 
+/* Unbuffered indexed updates use the previous result at repeated indices. */
+int ln_ufunc_at(const ln_ufunc *ufunc, ln_array *destination,
+                 const ln_index *indices, int index_num, const ln_array *operand,
+                 ln_error *err);
+
 /* Execute a ufunc.  `outputs` has ufunc->nout entries; NULL entries are
  * allocated using the resolved output descriptor and replaced in-place.
  * Non-NULL outputs are borrowed and receive same_kind-cast writeback.

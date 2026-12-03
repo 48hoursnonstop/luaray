@@ -1081,6 +1081,23 @@ advanced_assign_prepared(ln_array *dst, const ln_index *indices,
     return 0;
 }
 
+static int
+snapshot_indices(ln_array *dst, const ln_index *indices, int index_num,
+                 ln_index *prepared, ln_array **copies, ln_error *err)
+{
+    memcpy(prepared, indices, (size_t)index_num * sizeof *indices);
+    for (int j = 0; j < index_num; ++j) {
+        const ln_array *ind = indices[j].array;
+        if ((indices[j].kind == LN_INDEX_FANCY || indices[j].kind == LN_INDEX_0D_BOOL)
+                && ln_arrays_may_overlap(dst, ind)) {
+            copies[j] = ln_array_copy_c(ind, err);
+            if (!copies[j]) return -1;
+            prepared[j].array = copies[j];
+        }
+    }
+    return 0;
+}
+
 int
 ln_array_advanced_assign_array(ln_array *dst,const ln_index *indices,
                                int index_num,const ln_array *values,ln_error *err)
@@ -1091,21 +1108,105 @@ ln_array_advanced_assign_array(ln_array *dst,const ln_index *indices,
     if(!dst || !indices || index_num<=0)
         return advanced_assign_prepared(dst,indices,index_num,values,err);
     ln_index prepared[LN_MAXDIMS*2+1];ln_array *copies[LN_MAXDIMS*2+1]={0};
-    memcpy(prepared,indices,(size_t)index_num*sizeof(*indices));
     int rc=-1;
-    for(int j=0;j<index_num;++j) {
-        const ln_array *ind=indices[j].array;
-        if((indices[j].kind==LN_INDEX_FANCY || indices[j].kind==LN_INDEX_0D_BOOL) &&
-           ln_arrays_may_overlap(dst,ind)) {
-            copies[j]=ln_array_copy_c(ind,err);
-            if(!copies[j])goto done;
-            prepared[j].array=copies[j];
-        }
-    }
-    rc=advanced_assign_prepared(dst,prepared,index_num,values,err);
-done:
+    if (snapshot_indices(dst, indices, index_num, prepared, copies, err) == 0)
+        rc=advanced_assign_prepared(dst,prepared,index_num,values,err);
     for(int j=0;j<index_num;++j)ln_array_free(copies[j]);
     return rc;
+}
+
+static int
+visit_prepared(ln_array *dst, const ln_index *indices, int index_num,
+               const ln_array *operand, ln_indexed_visit_fn visit, void *context,
+               ln_error *err)
+{
+    ln_map_plan p = {0};
+    ln_array *view = NULL, *copy = NULL;
+    int fancy = 0, rc = -1;
+    for (int i = 0; i < index_num; ++i)
+        fancy |= indices[i].kind == LN_INDEX_FANCY || indices[i].kind == LN_INDEX_0D_BOOL;
+
+    if (fancy) {
+        if (plan_build(dst, indices, index_num, &p, err) < 0 || check_fancy_bounds(&p, err) < 0)
+            return -1;
+    }
+    else {
+        view = ln_array_basic_view(dst, indices, index_num, err);
+        if (!view) return -1;
+        p.baseoffset = view->data;
+        p.sub_nd = p.out_nd = view->nd;
+        for (int i = 0; i < view->nd; ++i) {
+            p.sub_shape[i] = p.out_shape[i] = view->dimensions[i];
+            p.sub_strides[i] = view->strides[i];
+        }
+    }
+
+    ln_intp count, ftotal, stotal;
+    if (shape_product(p.out_nd, p.out_shape, &count, err) < 0
+            || shape_product(p.nd_fancy, p.fancy_shape, &ftotal, err) < 0
+            || shape_product(p.sub_nd, p.sub_shape, &stotal, err) < 0)
+        goto done;
+
+    ln_intp operand_strides[LN_MAXDIMS] = {0};
+    if (operand) {
+        if (ln_arrays_may_overlap(dst, operand)) {
+            copy = ln_array_copy_c(operand, err);
+            if (!copy) goto done;
+            operand = copy;
+        }
+        if (ln_broadcast_strides(p.out_nd, p.out_shape, operand->nd,
+                operand->dimensions, operand->strides, "ufunc operand", operand_strides, err) < 0)
+            goto done;
+    }
+    if (count == 0) {
+        rc = 0;
+        goto done;
+    }
+
+    ln_intp fancy_coord[LN_MAXDIMS] = {0};
+    for (ln_intp i = 0; i < ftotal; ++i) {
+        char *base = p.baseoffset;
+        for (int j = 0; j < p.num_fancy; ++j)
+            if (fancy_pointer(&p, j, fancy_coord, &base, err) < 0) goto done;
+        ln_intp sub_coord[LN_MAXDIMS] = {0};
+        for (ln_intp j = 0; j < stotal; ++j) {
+            char *target = base;
+            for (int d = 0; d < p.sub_nd; ++d)
+                target += sub_coord[d] * p.sub_strides[d];
+            const char *rhs = operand ? source_ptr_for_internal(&p, operand, operand_strides,
+                                                                fancy_coord, sub_coord) : NULL;
+            if (visit(target, rhs, context, err) < 0) goto done;
+            advance_coord(p.sub_nd, p.sub_shape, sub_coord);
+        }
+        advance_coord(p.nd_fancy, p.fancy_shape, fancy_coord);
+    }
+    rc = 0;
+done:
+    ln_array_free(view);
+    ln_array_free(copy);
+    return rc;
+}
+
+int
+ln_array_visit_indexed(ln_array *dst, const ln_index *indices, int index_num,
+                       const ln_array *operand, ln_indexed_visit_fn visit,
+                       void *context, ln_error *err)
+{
+    if (!dst || !indices || !visit || index_num < 0 || index_num > LN_MAXDIMS * 2 + 1) {
+        map_error(err, "invalid indexed ufunc update");
+        return -1;
+    }
+    if (!(dst->flags & LN_ARRAY_WRITEABLE)) {
+        map_error(err, "ufunc destination is read-only");
+        return -1;
+    }
+    ln_index prepared[LN_MAXDIMS * 2 + 1];
+    ln_array *copies[LN_MAXDIMS * 2 + 1] = {0};
+    int result = -1;
+    if (snapshot_indices(dst, indices, index_num, prepared, copies, err) == 0)
+        result = visit_prepared(dst, prepared, index_num, operand, visit, context, err);
+    for (int i = 0; i < index_num; ++i) ln_array_free(copies[i]);
+    return result;
 }
 
 int

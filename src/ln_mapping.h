@@ -41,6 +41,16 @@ int ln_array_advanced_assign_scalar(ln_array *dst, const ln_index *indices,
                                     int index_num, double v, int64_t vi,
                                     int is_integer, ln_error *err);
 
+typedef int (*ln_indexed_visit_fn)(char *destination, const char *operand,
+                                   void *context, ln_error *err);
+
+/* Visit selected elements in MapIter order, including repeated indices.
+ * Bounds and operand broadcasting are checked before the first write.
+ * A missing operand selects unary visitation. */
+int ln_array_visit_indexed(ln_array *dst, const ln_index *indices, int index_num,
+                           const ln_array *operand, ln_indexed_visit_fn visit,
+                           void *context, ln_error *err);
+
 /* C-order copy, used for scalar-array indexing semantics and overlap safety. */
 ln_array *ln_array_copy_c(const ln_array *src, ln_error *err);
 

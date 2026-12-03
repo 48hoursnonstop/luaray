@@ -194,3 +194,26 @@ checks whether the selected loop can cast to that dtype. The optional
 supported for binary ufuncs. The reported descriptors describe LuaRay's
 actual numerical loops, including its direct integer and boolean
 `signbit` loops.
+
+### Update indexed elements in place
+
+`operation:at(array, selector, operand)` applies a binary ufunc to an
+indexed selection. Omit `operand` for a unary ufunc. Write each update to
+the original array, including updates through views. Repeated indices
+use the value from the previous update.
+
+```lua
+local lr = require("luaray")
+local bins = lr.zeros({4}, "int32")
+lr.ufunc("add"):at(bins, lr.array({1, 1, 4}), {2, 3, 5})
+assert(lr.array_equal(bins, {5, 0, 0, 5}))
+lr.ufunc("negative"):at(bins, lr.slice(2, 5))
+assert(lr.array_equal(bins, {5, 0, 0, -5}))
+```
+
+Use an integer, slice, integer array, or boolean mask as a selector. Use a
+Lua table of selectors for multiple dimensions. Indices and operands that
+overlap the destination are read from snapshots. Invalid indices and
+incompatible operand shapes are checked before writing.
+If an operation raises an arithmetic error partway through, completed
+updates remain visible.

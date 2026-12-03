@@ -9,6 +9,7 @@
 #include "ln_clip.h"
 #include "ln_dtype_transfer.h"
 #include "ln_time_scale.h"
+#include "ln_mapping.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -917,6 +918,87 @@ ln_ufunc_resolve_types(const ln_ufunc *u, const ln_ufunc_operand *operands,
             return -1;
     }
     return resolve_call(u, inputs, resolution, err);
+}
+
+typedef struct indexed_ufunc {
+    int nin;
+    const ln_dtype *destination_dtype;
+    const ln_dtype *operand_dtype;
+    ln_ufunc_resolution resolution;
+    void *loop_data;
+    ln_array *cells[3];
+} indexed_ufunc;
+
+static int
+update_indexed_cell(char *destination, const char *operand, void *context, ln_error *err)
+{
+    indexed_ufunc *call = context;
+    char *args[3] = {call->cells[0]->data, call->cells[1]->data, NULL};
+    if (ln_cast_strided_numeric(destination, 0, call->destination_dtype,
+                                args[0], 0, call->resolution.descrs[0], 1, err) < 0)
+        return -1;
+    if (call->nin == 2) {
+        args[2] = call->cells[2]->data;
+        if (ln_cast_strided_numeric(operand, 0, call->operand_dtype,
+                                    args[1], 0, call->resolution.descrs[1], 1, err) < 0)
+            return -1;
+    }
+    const ln_ufunc_loop *method = call->resolution.method;
+    ln_intp count = 1, steps[3] = {0};
+    if (method->validate && method->validate(args, &count, steps, NULL, 0,
+                                            method->validate_data, err) < 0)
+        return -1;
+    method->loop(args, &count, steps, call->loop_data);
+    return ln_cast_strided_numeric(args[call->nin], 0, call->resolution.descrs[call->nin],
+                                   destination, 0, call->destination_dtype, 1, err);
+}
+
+int
+ln_ufunc_at(const ln_ufunc *u, ln_array *destination,
+            const ln_index *indices, int index_num, const ln_array *operand,
+            ln_error *err)
+{
+    if (!u || !destination || u->nout != 1 || u->nin != (operand ? 2 : 1)) {
+        ufunc_error(err, "indexed ufuncs require one output and one or two inputs");
+        return -1;
+    }
+    if (!(destination->flags & LN_ARRAY_WRITEABLE)) {
+        ufunc_error(err, "ufunc destination is read-only");
+        return -1;
+    }
+    const ln_array *inputs[2] = {destination, operand};
+    indexed_ufunc call = {
+        .nin = u->nin,
+        .destination_dtype = destination->descr,
+        .operand_dtype = operand ? operand->descr : NULL,
+    };
+    if (resolve_call(u, inputs, &call.resolution, err) < 0) return -1;
+    for (int i = 0; i < u->nin; ++i) {
+        if (ln_dtype_validate_transfer(inputs[i]->descr, call.resolution.descrs[i], err) < 0)
+            return -1;
+    }
+    if (ln_dtype_validate_transfer(call.resolution.descrs[u->nin], destination->descr, err) < 0)
+        return -1;
+
+    const ln_ufunc_loop *method = call.resolution.method;
+    call.loop_data = method->data;
+    if (method->resolve_loop_data) {
+        call.loop_data = NULL;
+        if (method->resolve_loop_data(method, call.resolution.descrs, &call.loop_data, err) < 0)
+            return -1;
+    }
+    int result = -1;
+    for (int i = 0; i <= u->nin; ++i) {
+        call.cells[i] = ln_array_new(0, NULL, call.resolution.descrs[i], 0, 0, err);
+        if (!call.cells[i]) goto done;
+    }
+    result = ln_array_visit_indexed(destination, indices, index_num, operand,
+                                    update_indexed_cell, &call, err);
+done:
+    if (method->resolve_loop_data && method->free_loop_data)
+        method->free_loop_data(call.loop_data);
+    for (int i = 0; i <= u->nin; ++i) ln_array_free(call.cells[i]);
+    return result;
 }
 
 int

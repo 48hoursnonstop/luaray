@@ -70,6 +70,10 @@ return function(lr)
     return lr._ufunc_resolve_dtypes(states[self].info.name, dtypes, options)
   end
 
+  function methods:at(target, selectors, ...)
+    return lr._ufunc_at(states[self].info.name, target, selectors, ...)
+  end
+
   local metatable = {
     __name = "luaray.ufunc",
     __call = function(self, ...) return states[self].execute(...) end,
@@ -82,6 +86,7 @@ return function(lr)
       if key == "outer" and info.nin ~= 2 then return nil end
       if key == "reduce" and not reductions[info.name] then return nil end
       if (key == "accumulate" or key == "reduceat") and not ordered[info.name] then return nil end
+      if key == "at" and (info.nout ~= 1 or info.nin < 1 or info.nin > 2) then return nil end
       return info[key] or methods[key]
     end,
   }

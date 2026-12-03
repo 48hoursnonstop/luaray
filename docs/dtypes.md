@@ -208,5 +208,5 @@ assert(dates():item().isnat)
 
 Numeric descriptors accept decimal text, which can preserve values beyond
 the precision of a Lua number. A call without an input creates zero,
-`false`, an empty string, or `NaT`, depending on the dtype. Existing dtype
-name constants such as `lr.int16` remain strings for use in array options.
+`false`, an empty string, or `NaT`, depending on the dtype. Dtype name
+constants such as `lr.int16` are strings that can be passed in array options.

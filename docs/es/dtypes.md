@@ -208,4 +208,4 @@ assert(fechas():item().isnat)
 Los descriptores numéricos aceptan texto decimal para conservar valores
 que exceden la precisión de un número Lua. Una llamada sin argumento
 produce cero, `false`, una cadena vacía o `NaT`, según el dtype. Las
-constantes de nombre de dtype como `lr.int16` siguen siendo cadenas.
+constantes como `lr.int16` son cadenas válidas en las opciones de creación.

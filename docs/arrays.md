@@ -127,3 +127,42 @@ assert(matrix:get(1, 1) == 1)
 Reshaping and transposing can return views. [Shape and layout](layout.md) explains
 copy policies, strides, flattening, and contiguity. [Masked writes](masked_writes.md)
 explains how shared storage affects assignment.
+
+## Format an array for display
+
+`lr.array2string(array, options)` prints the values and preserves the
+array's row structure. It supports integers, booleans, byte strings,
+Unicode strings, dates, and durations. Other dtypes accept a custom formatter.
+
+```lua
+local lr = require("luaray")
+local a = lr.arange(12):reshape({3, 4})
+assert(lr.array2string(a, {threshold = 4, edgeitems = 1}) ==
+  "[[ 0 ...  3]\n ...\n [ 8 ... 11]]")
+
+local hex = lr.array2string(lr.arange(3), {
+  separator = ", ",
+  formatter = {int = function(value) return ("0x%x"):format(value) end},
+})
+assert(hex == "[0x0, 0x1, 0x2]")
+```
+
+`threshold` defaults to 1000 elements and `edgeitems` to 3 values at each
+end of a summarized axis. `linewidth` (also `max_line_width` in
+`array2string`) defaults to 75. `prefix` and `suffix` reserve space for text
+you will add around the result. `sign` controls integer signs. Formatter
+callbacks receive LuaRay scalar values and return strings.
+
+`lr.get_printoptions()` returns a copy of the active options.
+`lr.set_printoptions(options)` updates the current coroutine's defaults
+and resets an omitted formatter. `lr.printoptions(options, callback, ...)`
+runs the callback with temporary defaults and restores the previous values
+when the callback returns or raises an error.
+
+```lua
+local lr = require("luaray")
+local text = lr.printoptions({sign = "+"}, function(a)
+  return lr.array2string(a)
+end, lr.arange(3))
+assert(text == "[+0 +1 +2]")
+```

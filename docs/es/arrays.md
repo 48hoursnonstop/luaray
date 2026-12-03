@@ -128,3 +128,43 @@ assert(matrix:get(1, 1) == 1)
 Cambiar la forma o transponer puede devolver vistas. [Forma y disposición](layout.md)
 explica copias, strides, aplanado y contigüidad. [Escrituras con máscara](masked_writes.md)
 explica cómo afecta la memoria compartida a las asignaciones.
+
+## Mostrar los valores de un array
+
+`lr.array2string(array, opciones)` escribe los valores y conserva la
+estructura de las filas. Admite enteros, booleanos, cadenas de bytes,
+cadenas Unicode, fechas y duraciones. Los demás dtypes admiten un
+formateador personalizado.
+
+```lua
+local lr = require("luaray")
+local a = lr.arange(12):reshape({3, 4})
+assert(lr.array2string(a, {threshold = 4, edgeitems = 1}) ==
+  "[[ 0 ...  3]\n ...\n [ 8 ... 11]]")
+
+local hex = lr.array2string(lr.arange(3), {
+  separator = ", ",
+  formatter = {int = function(valor) return ("0x%x"):format(valor) end},
+})
+assert(hex == "[0x0, 0x1, 0x2]")
+```
+
+`threshold` vale 1000 elementos por defecto y `edgeitems` conserva 3 valores
+en cada extremo de un eje resumido. `linewidth` (también `max_line_width`
+en `array2string`) vale 75. `prefix` y `suffix` reservan espacio para texto
+que agregarás alrededor del resultado. `sign` controla el signo de los
+enteros. Los formateadores reciben escalares de LuaRay y devuelven cadenas.
+
+`lr.get_printoptions()` devuelve una copia de las opciones activas.
+`lr.set_printoptions(opciones)` actualiza las opciones de la corrutina
+actual y restablece el formateador si se omite.
+`lr.printoptions(opciones, callback, ...)` ejecuta el callback con opciones
+temporales y restaura las anteriores cuando este devuelve un valor o falla.
+
+```lua
+local lr = require("luaray")
+local texto = lr.printoptions({sign = "+"}, function(a)
+  return lr.array2string(a)
+end, lr.arange(3))
+assert(texto == "[+0 +1 +2]")
+```

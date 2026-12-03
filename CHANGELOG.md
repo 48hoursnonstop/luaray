@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.216.0-dev
+
+Adds `array2string` with multidimensional summaries and line wrapping for
+integer, boolean, string, and temporal arrays. Print options support
+coroutine-local defaults and scoped callbacks.
+
 ## 0.215.0-dev
 
 Exposes the native Dragon4 positional and scientific float formatters with

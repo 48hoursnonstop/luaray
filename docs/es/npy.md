@@ -95,4 +95,9 @@ assert(paquete:close() and archivo:close())
 
 ## Validación
 
+Las pruebas NPZ cubren lectura y escritura entre NumPy y LuaRay,
+comprobaciones CRC-32, miembros almacenados y comprimidos, y directorios
+ZIP64. Ambas implementaciones abrieron un archivo ZIP64 con 65,536 arrays
+escrito por LuaRay.
+
 Aprobaron **1 588 casos / 34 411 comprobaciones** con NumPy 2.5.5. Las pruebas leen y escriben matrices NPY 1.0, 2.0 y 3.0, preservan los órdenes C y Fortran, verifican la posición del archivo y comparan los bytes para los descriptores admitidos.

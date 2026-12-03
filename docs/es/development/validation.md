@@ -1,6 +1,10 @@
 # Verificación
 
-## Código actual · 0.219.0-dev
+## Código actual · 0.220.0-dev
+
+Esta versión reúne directorios y metadatos ZIP64, entrada Deflate nativa por bloques y compatibilidad de archivos de arrays. Las nuevas referencias de NumPy 2.5.5 aprobaron 33 casos y 1,301 comprobaciones. Pasaron las suites mantenidas y 695 bloques Lua de documentación. ASan y UBSan aprobaron 130 referencias acumuladas con 112 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.219.0-dev
 
 Esta versión reúne archivos NPZ almacenados y comprimidos con Deflate, sumas de comprobación y acceso diferido a los arrays. Las nuevas referencias de NumPy 2.5.5 aprobaron 65 casos y 1,923 comprobaciones. Pasaron las suites mantenidas y 695 bloques Lua de documentación. ASan y UBSan aprobaron 129 referencias acumuladas con 112 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
 

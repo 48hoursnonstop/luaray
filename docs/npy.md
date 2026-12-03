@@ -95,6 +95,7 @@ assert(archive:close() and file:close())
 checks read and write NPY 1.0, 2.0 and 3.0 arrays, preserve C and Fortran
 storage, validate stream offsets and compare bytes for supported descriptors.
 NPZ tests cover files written and read by NumPy and LuaRay, CRC-32 checks,
-stored and Deflate members, and ZIP64 directories.
+stored and Deflate members, and ZIP64 directories. Both implementations
+opened a ZIP64 archive written by LuaRay with 65,536 arrays.
 See the [PKWARE ZIP specification](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)
 for the archive format.

@@ -57,6 +57,26 @@ assert(tostring(dates:get(1)) == "2021-01-01")
 assert(lr.isnat(dates):get(2))
 ```
 
+## Write a table with savetxt
+
+`lr.savetxt(destination, array, options)` writes a one- or two-dimensional
+array to a path or an open file. A vector writes one value per line.
+`fmt` accepts one format for every column, a format per column, or a format
+for the full row. The default is `"%.18e"`. Set `delimiter` and `newline`
+to choose the separators, and use `header` and `footer` for notes prefixed
+with `comments`.
+
+```lua
+local lr = require("luaray")
+local file <close> = assert(io.tmpfile())
+lr.savetxt(file, {{1.25, 2}, {3.75, 4}}, {
+  delimiter = ",", fmt = {"%.2f", "%d"}, header = "x,count"
+})
+assert(file:seek("set"))
+local samples = lr.loadtxt(file, {delimiter = ",", ndmin = 2})
+assert(lr.array_equal(samples, {{1.25, 2}, {3.75, 4}}))
+```
+
 ## Parse a string with fromstring
 
 Use `lr.fromstring(text, {sep = ",", dtype = "float64"})` to read delimited

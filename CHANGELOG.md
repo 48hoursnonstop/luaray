@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.214.0-dev
+
+Adds `lr.savetxt` with formats for rows and columns, exact unsigned integer
+output, complex values, and optional headers and footers.
+
 ## 0.213.0-dev
 
 Adds field converters and datetime and timedelta dtypes to `loadtxt`.

@@ -59,6 +59,26 @@ assert(tostring(dates:get(1)) == "2021-01-01")
 assert(lr.isnat(dates):get(2))
 ```
 
+## Escribir una tabla con savetxt
+
+`lr.savetxt(destination, array, options)` escribe un array de una o dos
+dimensiones en una ruta o en un archivo abierto. Para un vector, escribe
+un valor por línea. `fmt` admite un formato común, un formato por columna
+o un formato para toda la fila. El predeterminado es `"%.18e"`. Usa
+`delimiter` y `newline` para elegir los separadores, y `header` y `footer`
+para añadir notas con el prefijo `comments`.
+
+```lua
+local lr = require("luaray")
+local file <close> = assert(io.tmpfile())
+lr.savetxt(file, {{1.25, 2}, {3.75, 4}}, {
+  delimiter = ",", fmt = {"%.2f", "%d"}, header = "x,count"
+})
+assert(file:seek("set"))
+local samples = lr.loadtxt(file, {delimiter = ",", ndmin = 2})
+assert(lr.array_equal(samples, {{1.25, 2}, {3.75, 4}}))
+```
+
 ## Leer una cadena con fromstring
 
 Usa `lr.fromstring(texto, {sep = ",", dtype = "float64"})` para leer valores

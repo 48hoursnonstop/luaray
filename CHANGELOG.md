@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.215.0-dev
+
+Exposes the native Dragon4 positional and scientific float formatters with
+precision, rounding, sign, trimming, padding, and exponent controls.
+
 ## 0.214.0-dev
 
 Adds `lr.savetxt` with formats for rows and columns, exact unsigned integer

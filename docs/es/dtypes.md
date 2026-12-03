@@ -133,3 +133,34 @@ Python. Consulta [operaciones temporales](temporal_scaling.md) y
 La frontera nativa ofrece formato y equivalencia mediante `ln_dtype_info.h`, con
 buffers de salida del llamador. Los bindings obtienen descriptores inmutables
 prestados mediante `ln_lua_check_dtype`. El uso normal no requiere Python.
+
+## Formatear un escalar de punto flotante
+
+`lr.format_float_positional(valor, opciones)` escribe en notación decimal.
+`lr.format_float_scientific(valor, opciones)` escribe en notación científica.
+Un array de punto flotante de dimensión cero conserva su precisión nativa,
+incluidas `float16`, `float32` y la `longdouble` de la plataforma.
+
+```lua
+local lr = require("luaray")
+local valor = lr.array(math.pi, "float32")
+assert(lr.format_float_positional(valor) == "3.1415927")
+assert(lr.format_float_scientific(valor, { exp_digits = 4 }) == "3.1415927e+0000")
+assert(lr.format_float_positional(0.125, {
+    unique = false, precision = 4, sign = true,
+}) == "+0.1250")
+```
+
+| Opción | Comportamiento |
+| --- | --- |
+| `precision` | Limita los dígitos después del punto decimal. El formato posicional con `fractional = false` limita los dígitos significativos. |
+| `unique` | Vale `true` por defecto y busca la representación más corta que permite recuperar el valor, sujeta a la precisión. Con `false`, indica una precisión para redondear el valor almacenado. |
+| `min_digits` | Establece un mínimo de dígitos significativos en modo único. |
+| `trim` | `"k"` conserva los dígitos y el punto decimal, `"."` recorta ceros finales, `"0"` conserva un cero tras un punto sin dígitos y `"-"` recorta los ceros y el punto sin dígitos. |
+| `sign` | Añade un signo positivo a los valores no negativos, cuando corresponde. |
+| `pad_left`, `pad_right` | Rellenan con espacios a la izquierda o derecha del punto decimal. `pad_right` solo es posicional. |
+| `exp_digits` | Rellena el exponente en notación científica. Dragon4 limita este relleno a cinco dígitos. |
+| `fractional` | Solo posicional. Vale `true` por defecto. Usa `false` para contar dígitos significativos. |
+
+Las opciones numéricas aceptan enteros de 0 a 4096. Los números y booleanos
+Lua y los arrays enteros o booleanos de dimensión cero usan precisión doble.

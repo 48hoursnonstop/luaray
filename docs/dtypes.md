@@ -134,3 +134,34 @@ reduction dtype rules and [validation](development/validation.md) for evidence.
 The native boundary exposes descriptor formatting/equivalence through
 `ln_dtype_info.h`; callers supply output buffers. Lua binding readers borrow
 immutable descriptors through `ln_lua_check_dtype`. High-level use needs no Python.
+
+## Format a floating-point scalar
+
+`lr.format_float_positional(value, options)` writes decimal notation.
+`lr.format_float_scientific(value, options)` writes exponential notation.
+A zero-dimensional floating-point array preserves its native precision,
+including `float16`, `float32`, and the platform's `longdouble`.
+
+```lua
+local lr = require("luaray")
+local value = lr.array(math.pi, "float32")
+assert(lr.format_float_positional(value) == "3.1415927")
+assert(lr.format_float_scientific(value, { exp_digits = 4 }) == "3.1415927e+0000")
+assert(lr.format_float_positional(0.125, {
+    unique = false, precision = 4, sign = true,
+}) == "+0.1250")
+```
+
+| Option | Behavior |
+| --- | --- |
+| `precision` | Caps the number of digits after the decimal point. Positional formatting with `fractional = false` caps significant digits instead. |
+| `unique` | Defaults to `true` for the shortest round-trip representation, subject to precision. With `false`, supply a precision to round the exact stored value. |
+| `min_digits` | Sets a lower bound on significant output digits in unique mode. |
+| `trim` | `"k"` keeps the digits and decimal point, `"."` trims trailing zeros, `"0"` keeps one zero after a bare point, and `"-"` trims zeros and a bare point. |
+| `sign` | Requests a plus sign on nonnegative values, where applicable. |
+| `pad_left`, `pad_right` | Pad with spaces to the left or right of the decimal point. `pad_right` is positional-only. |
+| `exp_digits` | Pads the exponent in scientific mode. Dragon4 caps the exponent padding at five digits. |
+| `fractional` | Positional-only. Defaults to `true`. Use `false` to count significant digits. |
+
+Numeric options accept integers from 0 to 4096. Plain Lua numbers, booleans
+and zero-dimensional integer and boolean arrays use double precision.

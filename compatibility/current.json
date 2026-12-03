@@ -1,5 +1,5 @@
 {
-  "version": "0.215.0-dev",
+  "version": "0.217.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -189,7 +189,8 @@
     "nditer and nested_iters use one-based axes and separate Lua returns. Nested iteration currently uses direct unbuffered operands.",
     "Numeric loadtxt uses one-based column selection and canonical empty strides. Its scope covers native numeric dtypes and literal delimiters.",
     "Loadtxt uses one-based columns, UTF-8 input, Latin-1 byte-string output, and rejects temporal overflow.",
-    "Savetxt outputs plain text. Explicit float precision and padding options are bounded at 4096."
+    "Savetxt outputs plain text. Explicit float precision and padding options are bounded at 4096.",
+    "Array printing implements the current NumPy layout, without historical legacy modes or complete Python Unicode character classification."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -203,11 +204,11 @@
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "savetxt": 264,
-    "float-format": 2298
+    "arrayprint": 1002,
+    "array-display": 824
   },
-  "new_reference_checks": 5007,
-  "new_check_semantics": "text export, per-column formats, and explicit Dragon4 floating-point formatting",
+  "new_reference_checks": 2114,
+  "new_check_semantics": "array display, scoped print options, native float and complex alignment, and array representations",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -380,10 +381,10 @@
   "sanitizers": {
     "reused_sanitized_objects": [],
     "source_fingerprint": {
-      "sha256": "39a6b601bac65a6ffd35ae608c22ed96984becb395fb6713068b1b1e1e7d451b",
-      "files": 517
+      "sha256": "9a982dc8d4f57f2ac5ad53bdb777bea69bfc30aefb63dac6a38f00028871cd7f",
+      "files": 520
     },
-    "version": "0.215.0-dev",
+    "version": "0.217.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -744,11 +745,13 @@
       "matrix212-loadtxt-quoted.lua",
       "matrix213-loadtxt-converters.lua",
       "matrix214-savetxt.lua",
-      "matrix215-float-format.lua"
+      "matrix215-float-format.lua",
+      "matrix216-arrayprint.lua",
+      "matrix217-array-display.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.215.0-dev-sanitizers.log"
+    "log": "artifacts/matrix-0.217.0-dev-sanitizers.log"
   },
   "iterator_range196_differences": {
     "cases": 270,

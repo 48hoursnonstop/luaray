@@ -131,8 +131,8 @@ explains how shared storage affects assignment.
 ## Format an array for display
 
 `lr.array2string(array, options)` prints the values and preserves the
-array's row structure. It supports integers, booleans, byte strings,
-Unicode strings, dates, and durations. Other dtypes accept a custom formatter.
+array's row structure. It supports numeric, boolean, string, and temporal
+arrays.
 
 ```lua
 local lr = require("luaray")
@@ -166,3 +166,23 @@ local text = lr.printoptions({sign = "+"}, function(a)
 end, lr.arange(3))
 assert(text == "[+0 +1 +2]")
 ```
+
+`lr.array_str` uses spaces between elements and shows a scalar value for a
+zero-dimensional array. `lr.array_repr` uses commas and includes dtype or
+shape information when the display needs it. Both accept a print options table.
+
+```lua
+local lr = require("luaray")
+local a = lr.array({1, 0.00000001, 5}, "float32")
+assert(lr.array_str(a) == "[1.e+00 1.e-08 5.e+00]")
+assert(lr.array_repr(a, {suppress_small = true, precision = 2}) ==
+  "array([1., 0., 5.], dtype=float32)")
+```
+
+`floatmode` selects `"maxprec"` (the default), `"maxprec_equal"`, `"unique"`,
+or `"fixed"`. `precision` defaults to 8. `suppress` (also `suppress_small`
+in a display call) keeps small values in positional notation unless a large
+value requires exponent notation. `nanstr` and `infstr` set the special
+value labels. `override_repr` accepts a callback for `array_repr` and is
+reset when omitted from `set_printoptions`. The current NumPy display
+layout is supported.

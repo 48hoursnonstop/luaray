@@ -1,7 +1,12 @@
+local float_formatter = require("luaray.print_floats")
+
 local defaults = {
   edgeitems = 3, threshold = 1000, linewidth = 75, sign = "-",
+  precision = 8, floatmode = "maxprec", suppress = false, nanstr = "nan", infstr = "inf",
+  legacy = false,
 }
 
+local float_modes = {fixed = true, unique = true, maxprec = true, maxprec_equal = true}
 local keys = {
   all = true, bool = true, int = true, int_kind = true,
   float = true, longfloat = true, float_kind = true,
@@ -23,9 +28,13 @@ local function read_options(input, base, rendering)
     if input.linewidth ~= nil and input.max_line_width ~= nil then
       error("specify only one of linewidth and max_line_width", 3)
     end
+    if input.suppress ~= nil and input.suppress_small ~= nil then
+      error("specify only one of suppress and suppress_small", 3)
+    end
   end
   for key, value in pairs(input) do
     local name = rendering and key == "max_line_width" and "linewidth" or key
+    if rendering and name == "suppress_small" then name = "suppress" end
     if name == "edgeitems" or name == "threshold" or name == "linewidth" then
       local unlimited = name == "threshold" and value == math.huge
       if not unlimited and (math.type(value) ~= "integer" or value < 0) then
@@ -34,6 +43,22 @@ local function read_options(input, base, rendering)
     elseif name == "sign" then
       if value ~= "-" and value ~= "+" and value ~= " " then
         error("sign must be '-', '+', or a space", 3)
+      end
+    elseif name == "precision" then
+      if math.type(value) ~= "integer" or value < 0 or value > 4096 then
+        error("precision must be an integer between 0 and 4096", 3)
+      end
+    elseif name == "floatmode" then
+      if not float_modes[value] then error("unsupported floatmode", 3) end
+    elseif name == "suppress" then
+      if type(value) ~= "boolean" then error("suppress must be a boolean", 3) end
+    elseif name == "nanstr" or name == "infstr" then
+      if type(value) ~= "string" then error(name .. " must be a string", 3) end
+    elseif name == "legacy" then
+      if value ~= false then error("only the current print layout is supported", 3) end
+    elseif name == "override_repr" then
+      if value ~= false and type(value) ~= "function" then
+        error("override_repr must be a function or false", 3)
       end
     elseif name == "formatter" then
       if value ~= false then
@@ -115,6 +140,19 @@ local function walk(axes, axis, visitor, include_omitted)
   for i = span.length - span.tail + 1, span.length do visitor(i) end
 end
 
+local function visit_atoms(axes, index, visitor, include_omitted)
+  local function scan(axis)
+    if axis > #axes then
+      visitor()
+    else
+      walk(axes, axis, function(i)
+        if i then index[axis] = i; scan(axis + 1) end
+      end, include_omitted)
+    end
+  end
+  scan(1)
+end
+
 local function layout(axes, index, format, options)
   local sep = options.separator or " "
   local row_sep = rstrip(sep)
@@ -180,16 +218,30 @@ local groups = {
   M = {"datetime"}, m = {"timedelta"},
 }
 
+local function typed_view(lr, array, axes, index)
+  if #axes == 0 then return array end
+  index[#axes + 1] = lr.ellipsis
+  return array:get(table.unpack(index, 1, #axes + 1))
+end
+
+local function format_floats(lr, array, options, axes, index)
+  local bytes = {}
+  local function view()
+    return typed_view(lr, array, axes, index)
+  end
+  visit_atoms(axes, index, function()
+    bytes[#bytes + 1] = view():tobytes()
+  end, options.edgeitems == 0)
+  local data = lr.ndarray({#bytes}, {dtype = array.dtype, buffer = table.concat(bytes)})
+  local format = float_formatter(lr, data, options)
+  return function() return format(view()) end
+end
+
 local function formatter(lr, array, options, axes, index)
   local dtype = lr.dtype(array.dtype)
   local kind = dtype.kind
   local function at_index()
     return array:get(table.unpack(index, 1, #axes))
-  end
-  local function view()
-    if #axes == 0 then return array end
-    index[#axes + 1] = lr.ellipsis
-    return array:get(table.unpack(index, 1, #axes + 1))
   end
   local group = groups[kind]
   if not group then error("unsupported print dtype " .. dtype.name, 3) end
@@ -213,10 +265,22 @@ local function formatter(lr, array, options, axes, index)
   if kind == "U" or kind == "S" then
     return function() return string_repr(at_index(), kind == "S") end
   end
+  if kind == "f" then return format_floats(lr, array, options, axes, index) end
+  if kind == "c" then
+    local imag_opts = copy(options)
+    imag_opts.sign = "+"
+    local real = format_floats(lr, lr.real(array), options, axes, index)
+    local imag = format_floats(lr, lr.imag(array), imag_opts, axes, index)
+    return function()
+      local real_text, imag_text = real(), imag()
+      local ending = #rstrip(imag_text)
+      return real_text .. imag_text:sub(1, ending) .. "j" .. imag_text:sub(ending + 1)
+    end
+  end
   local raw
   if kind == "i" or kind == "u" then
     if kind == "u" and dtype.itemsize == 8 then
-      raw = function() return view():astype("U"):item() end
+      raw = function() return typed_view(lr, array, axes, index):astype("U"):item() end
     else
       raw = function() return tostring(at_index()) end
     end
@@ -226,24 +290,15 @@ local function formatter(lr, array, options, axes, index)
       if scalar.isnat then return "'NaT'" end
       return kind == "M" and string_repr(tostring(scalar), false) or tostring(scalar.value)
     end
-  else
-    error("this dtype requires an explicit formatter", 3)
   end
   local width, negative = 0, false
-  local function scan(axis)
-    if axis > #axes then
-      local word = raw()
-      local minus = word:sub(1, 1) == "-"
-      local plus = options.sign == "+" and (kind == "i" or kind == "u")
-      width = math.max(width, text_width(word) + (plus and not minus and 1 or 0))
-      negative = negative or minus
-      return
-    end
-    walk(axes, axis, function(i)
-      if i then index[axis] = i; scan(axis + 1) end
-    end, options.edgeitems == 0)
-  end
-  scan(1)
+  visit_atoms(axes, index, function()
+    local word = raw()
+    local minus = word:sub(1, 1) == "-"
+    local plus = options.sign == "+" and (kind == "i" or kind == "u")
+    width = math.max(width, text_width(word) + (plus and not minus and 1 or 0))
+    negative = negative or minus
+  end, options.edgeitems == 0)
   local leading_space = options.sign == " " and not negative and (kind == "i" or kind == "u")
   if leading_space then width = width + 1 end
   return function()
@@ -254,6 +309,32 @@ local function formatter(lr, array, options, axes, index)
     return (" "):rep(width - text_width(word)) .. word
   end
 end
+
+local function require_array(array)
+  if type(array) ~= "userdata" or type(array.ndim) ~= "number" then
+    error("array printing requires an ndarray", 3)
+  end
+end
+
+local function render(lr, array, options)
+  if array.size == 0 then return "[]" end
+  local axes = axis_limits(array.shape, options.edgeitems, array.size > options.threshold)
+  local index = {}
+  local format = formatter(lr, array, options, axes, index)
+  return layout(axes, index, format, options)
+end
+
+local function tuple(shape)
+  return "(" .. table.concat(shape, ", ") .. (#shape == 1 and "," or "") .. ")"
+end
+
+local function dtype_repr(dtype)
+  if dtype.kind == "S" or dtype.kind == "U" then return string_repr(dtype.str, false) end
+  local name = dtype.name
+  return name:match("^%a%w*$") and name or string_repr(name, false)
+end
+
+local implied_dtypes = {int64 = true, float64 = true, complex128 = true, bool = true}
 
 return function(lr)
   local contexts = setmetatable({}, {__mode = "k"})
@@ -271,6 +352,7 @@ return function(lr)
   lr.set_printoptions = function(options)
     local updated = read_options(options, current(), false)
     if options == nil or options.formatter == nil then updated.formatter = nil end
+    if options == nil or options.override_repr == nil then updated.override_repr = nil end
     contexts[coroutine.running()] = updated
   end
   lr.printoptions = function(options, callback, ...)
@@ -284,14 +366,45 @@ return function(lr)
     return table.unpack(result, 2, result.n)
   end
   lr.array2string = function(array, options)
-    if type(array) ~= "userdata" or type(array.ndim) ~= "number" then
-      error("array2string requires an ndarray", 2)
-    end
+    require_array(array)
     options = read_options(options, current(), true)
-    if array.size == 0 then return "[]" end
-    local axes = axis_limits(array.shape, options.edgeitems, array.size > options.threshold)
-    local index = {}
-    local format = formatter(lr, array, options, axes, index)
-    return layout(axes, index, format, options)
+    return render(lr, array, options)
+  end
+  lr.array_str = function(array, options)
+    require_array(array)
+    options = read_options(options, current(), true)
+    if array.ndim == 0 then
+      local kind = lr.dtype(array.dtype).kind
+      if kind == "b" then return array:item() and "True" or "False" end
+      if kind == "S" then return "np.bytes_(" .. string_repr(array:item(), true) .. ")" end
+      return array:astype("U"):item()
+    end
+    options.separator, options.prefix, options.suffix = " ", "", ""
+    return render(lr, array, options)
+  end
+  lr.array_repr = function(array, options)
+    require_array(array)
+    options = read_options(options, current(), true)
+    if options.override_repr then
+      local text = options.override_repr(array)
+      if type(text) ~= "string" then error("override_repr must return a string", 2) end
+      return text
+    end
+    options.separator, options.prefix, options.suffix = ", ", "array(", ")"
+    local text = "array(" .. render(lr, array, options)
+    local extras = {}
+    if array.size == 0 and array.ndim ~= 1 or array.size > options.threshold then
+      extras[#extras + 1] = "shape=" .. tuple(array.shape)
+    end
+    local dtype = lr.dtype(array.dtype)
+    if not (dtype.isnative and implied_dtypes[dtype.name]) or array.size == 0 then
+      extras[#extras + 1] = "dtype=" .. dtype_repr(dtype)
+    end
+    if #extras == 0 then return text .. ")" end
+    local tail = table.concat(extras, ", ") .. ")"
+    local last_line = text:match("[^\n]*$")
+    local spacer = text_width(last_line) + text_width(tail) + 2 > options.linewidth
+                   and "\n      " or " "
+    return text .. "," .. spacer .. tail
   end
 end

@@ -132,9 +132,8 @@ explica cómo afecta la memoria compartida a las asignaciones.
 ## Mostrar los valores de un array
 
 `lr.array2string(array, opciones)` escribe los valores y conserva la
-estructura de las filas. Admite enteros, booleanos, cadenas de bytes,
-cadenas Unicode, fechas y duraciones. Los demás dtypes admiten un
-formateador personalizado.
+estructura de las filas. Admite arrays numéricos, booleanos, de cadenas y
+temporales.
 
 ```lua
 local lr = require("luaray")
@@ -168,3 +167,25 @@ local texto = lr.printoptions({sign = "+"}, function(a)
 end, lr.arange(3))
 assert(texto == "[+0 +1 +2]")
 ```
+
+`lr.array_str` separa los elementos con espacios y muestra un valor escalar
+para los arrays de dimensión cero. `lr.array_repr` usa comas e incluye el
+dtype o la forma cuando hacen falta para interpretar el resultado. Ambas
+funciones aceptan una tabla con opciones de impresión.
+
+```lua
+local lr = require("luaray")
+local a = lr.array({1, 0.00000001, 5}, "float32")
+assert(lr.array_str(a) == "[1.e+00 1.e-08 5.e+00]")
+assert(lr.array_repr(a, {suppress_small = true, precision = 2}) ==
+  "array([1., 0., 5.], dtype=float32)")
+```
+
+`floatmode` selecciona `"maxprec"` (el valor por defecto),
+`"maxprec_equal"`, `"unique"` o `"fixed"`. `precision` vale 8 por defecto.
+`suppress` (también `suppress_small` al mostrar un array) mantiene los
+valores pequeños en notación decimal si ningún valor grande requiere
+exponentes. `nanstr` e `infstr` definen las etiquetas de valores especiales.
+`override_repr` acepta un callback para `array_repr` y se restablece al
+omitirlo de `set_printoptions`. La disposición corresponde al formato
+actual de NumPy.

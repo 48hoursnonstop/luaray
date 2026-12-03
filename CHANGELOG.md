@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.217.0-dev
+
+Adds `array_str` and `array_repr` and extends array display to floating-point
+and complex dtypes. Float formatting preserves native precision, aligns
+decimal points, and supports scientific notation and nonfinite labels.
+
 ## 0.216.0-dev
 
 Adds `array2string` with multidimensional summaries and line wrapping for

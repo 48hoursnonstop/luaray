@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.211.0-dev
+
+Adds `lr.loadtxt` for numeric tables, with column selection, custom
+delimiters and comments, and bounded reading from files or Lua iterators.
+
 ## 0.210.0-dev
 
 Adds `dtype:newbyteorder()` for supported descriptor orders and `nbo` for

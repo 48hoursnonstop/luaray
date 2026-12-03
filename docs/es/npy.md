@@ -2,11 +2,12 @@
 docs_examples: true
 ---
 
-# Guardar y cargar arrays NPY
+# Guardar y cargar arrays NPY y NPZ
 
-`lr.save(file, array)` y `lr.load(file)` intercambian arrays individuales
-en el formato NPY de NumPy. Cada registro guarda su dtype, forma, orden de
-memoria y bytes. Se admite una ruta o un archivo de Lua abierto.
+`lr.save(file, array)` escribe arrays individuales en el formato NPY de
+NumPy. `lr.load(file)` reconoce arrays NPY y archivos NPZ por su contenido.
+Un registro NPY guarda su dtype, forma, orden de memoria y bytes. Se admite
+una ruta o un archivo de Lua abierto.
 
 ```lua
 local lr = require("luaray")
@@ -42,6 +43,39 @@ ajustar el límite en bytes. El valor predeterminado es 10 000.
 Se admiten descriptores numéricos y temporales nativos, cadenas de bytes de
 ancho fijo y Unicode. Usa [archivos binarios de arrays](raw_files.md) si el
 dtype y la forma se guardan por separado.
+
+## Guardar varios arrays en un archivo NPZ
+
+`lr.savez(archivo, arrays)` escribe un ZIP con un miembro NPY por array.
+Los campos con nombre lo conservan y los valores posicionales reciben
+nombres como `arr_0` y `arr_1`. Al guardar en una ruta, se agrega `.npz`
+cuando hace falta.
+
+```lua
+local lr = require("luaray")
+local archivo = assert(io.tmpfile())
+lr.savez(archivo, {lr.arange(4), matriz = lr.eye(2, 2)})
+assert(archivo:seek("set", 0) == 0)
+
+do
+  local paquete <close> = lr.load(archivo)
+  assert(#paquete == 2 and paquete.files[1] == "arr_0")
+  assert(lr.array_equal(paquete.arr_0, lr.arange(4)))
+  assert(lr.array_equal(paquete:get("matriz.npy"), lr.eye(2, 2)))
+end
+assert(archivo:close())
+```
+
+La entrada NPZ debe permitir desplazamientos. Al leer un miembro se comprueba
+su CRC-32 y se devuelve un array modificable o los bytes de otro tipo de
+contenido. `paquete.files` lista los nombres y `paquete:get(nombre, valor)`
+lee un miembro o devuelve el valor indicado si no existe. `paquete:close()`
+cierra el archivo que se abrió por ruta. Una variable `<close>` también lo
+cierra al salir de su ámbito. Los archivos proporcionados por el usuario
+permanecen abiertos.
+
+Se admiten miembros almacenados y directorios centrales ZIP32, incluidas
+las cabeceras ZIP64 locales que NumPy escribe para los arrays pequeños.
 
 ## Validación
 

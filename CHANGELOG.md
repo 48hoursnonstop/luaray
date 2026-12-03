@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.218.0-dev
+
+Adds `savez` and lazy `load` for stored NPZ archives with named arrays,
+checksum validation, and explicit archive lifetime management.
+
 ## 0.217.0-dev
 
 Adds `array_str` and `array_repr` and extends array display to floating-point

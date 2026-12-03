@@ -5,19 +5,14 @@ return function(lr)
   local length_formats={'<I2','<I4','<I4'}
   local header_limit=10000
 
-  local function with_file(file,mode,append_suffix,operation)
+  local function open_file(file,mode,extension)
     if type(file)~='string' then
       if io.type(file)~='file' then error('expected a path or an open file',3) end
-      return operation(file)
+      return file,false
     end
     if file:find('\0',1,true) then error('file path contains a NUL byte',3) end
-    if append_suffix and file:sub(-4)~='.npy' then file=file..'.npy' end
-    local handle=assert(io.open(file,mode))
-    local ok,result=pcall(operation,handle)
-    local closed,message=handle:close()
-    if not ok then error(result,0) end
-    if not closed then error(message,3) end
-    return result
+    if extension and file:sub(-#extension)~=extension then file=file..extension end
+    return assert(io.open(file,mode)),true
   end
 
   local function read_exact(file,count)
@@ -128,11 +123,16 @@ return function(lr)
     end
     local array=lr.asanyarray(input)
     local header,fortran=make_header(array,version)
-    with_file(file,'wb',true,function(handle)
+    local handle,owned=open_file(file,'wb','.npy')
+    local ok,result=pcall(function()
       assert(handle:write(header))
       if fortran then lr.transpose(array):tofile(handle)
       else array:tofile(handle) end
     end)
+    local closed,message=true
+    if owned then closed,message=handle:close() end
+    if not ok then error(result,0) end
+    if not closed then error(message,2) end
   end
 
   local function loaded_shape(array,shape)
@@ -142,43 +142,83 @@ return function(lr)
     return lr.reshape(array,shape)
   end
 
-  function lr.load(file,options)
+  local function load_limit(options)
     local limit=option(options,'max_header_size')
     if limit==nil then limit=header_limit end
     if math.type(limit)~='integer' or limit<0 then
       error('NPY header limit must be a nonnegative Lua integer',2)
     end
-    return with_file(file,'rb',false,function(handle)
-      local tag=read_exact(handle,#magic+2)
-      if tag:sub(1,#magic)~=magic then error('expected an NPY array stream',3) end
-      local major,minor=tag:byte(-2,-1)
-      local fmt=length_formats[major]
-      if not fmt or minor~=0 then error('unsupported NPY version',3) end
-      local length=string.unpack(fmt,read_exact(handle,string.packsize(fmt)))
-      if length>limit then error('NPY header exceeds the configured limit',3) end
-      local header=read_header(read_exact(handle,length))
-      local dtype=lr.dtype(header.descr)
-      local shape=header.shape
-      local count=1
-      for _,extent in ipairs(shape) do
-        if extent~=0 and count>math.maxinteger//extent then
-          error('NPY array size exceeds native range',3)
-        end
-        count=count*extent
-      end
-      local flat
-      if dtype.itemsize==0 then
-        flat=lr.ndarray({count},dtype)
-      else
-        flat=lr.fromfile(handle,{dtype=dtype,count=count})
-        if flat.size~=count then error('truncated NPY array payload',3) end
-      end
-      if header.fortran_order then
-        local reversed={}
-        for i=#shape,1,-1 do reversed[#reversed+1]=shape[i] end
-        return lr.transpose(loaded_shape(flat,reversed))
-      end
-      return loaded_shape(flat,shape)
-    end)
+    return limit
   end
+
+  local function decode(read, read_flat, limit)
+    local tag=read(#magic+2)
+    if tag:sub(1,#magic)~=magic then error('expected an NPY array stream',3) end
+    local major,minor=tag:byte(-2,-1)
+    local fmt=length_formats[major]
+    if not fmt or minor~=0 then error('unsupported NPY version',3) end
+    local length=string.unpack(fmt,read(string.packsize(fmt)))
+    if length>limit then error('NPY header exceeds the configured limit',3) end
+    local header=read_header(read(length))
+    local dtype=lr.dtype(header.descr)
+    local shape=header.shape
+    local count=1
+    for _,extent in ipairs(shape) do
+      if extent~=0 and count>math.maxinteger//extent then
+        error('NPY array size exceeds native range',3)
+      end
+      count=count*extent
+    end
+    local flat
+    if dtype.itemsize==0 then
+      flat=lr.ndarray({count},dtype)
+    else
+      flat=read_flat(dtype,count)
+      if flat.size~=count then error('truncated NPY array payload',3) end
+    end
+    if header.fortran_order then
+      local reversed={}
+      for i=#shape,1,-1 do reversed[#reversed+1]=shape[i] end
+      return lr.transpose(loaded_shape(flat,reversed))
+    end
+    return loaded_shape(flat,shape)
+  end
+
+  local function read_file(handle, limit, prefix)
+    local function read(count)
+      if prefix then
+        local tag=prefix..read_exact(handle,count-#prefix)
+        prefix=nil
+        return tag
+      end
+      return read_exact(handle,count)
+    end
+    return decode(read,function(dtype,count)
+      return lr.fromfile(handle,{dtype=dtype,count=count})
+    end,limit)
+  end
+
+  local function from_bytes(contents, limit)
+    local offset=0
+    local function read(count)
+      if count>#contents-offset then error('truncated NPY stream',3) end
+      local first=offset+1
+      offset=offset+count
+      return contents:sub(first,offset)
+    end
+    return decode(read,function(dtype,count)
+      if count>(#contents-offset)//dtype.itemsize then
+        error('truncated NPY array payload',3)
+      end
+      return lr.ndarray({count},{dtype=dtype,buffer=contents,offset=offset}):copy()
+    end,limit)
+  end
+
+  local function encode(array)
+    local header,fortran=make_header(array,1)
+    return header,(fortran and lr.transpose(array) or array):tobytes()
+  end
+
+  return {magic=magic,open_file=open_file,load_limit=load_limit,read_file=read_file,
+          from_bytes=from_bytes,encode=encode}
 end

@@ -2,11 +2,12 @@
 docs_examples: true
 ---
 
-# Saving and loading NPY arrays
+# Saving and loading NPY and NPZ arrays
 
-`lr.save(file, array)` and `lr.load(file)` exchange individual arrays in
-NumPy's NPY format. Each record stores its dtype, shape, storage order and
-element bytes. Supply a path or an open Lua file handle.
+`lr.save(file, array)` writes individual arrays in NumPy's NPY format.
+`lr.load(file)` recognizes NPY arrays and NPZ archives from their contents.
+An NPY record stores its dtype, shape, storage order, and element bytes.
+Supply a path or an open Lua file handle.
 
 ```lua
 local lr = require("luaray")
@@ -42,6 +43,39 @@ The supported descriptors cover native numeric and temporal types and
 fixed-width byte strings and Unicode. Use [binary array files](raw_files.md)
 for raw values whose dtype and shape are stored separately.
 
+## Store multiple arrays in an NPZ file
+
+`lr.savez(file, arrays)` writes a ZIP archive with one NPY member per array.
+Named fields become member names, and positional values receive names
+`arr_0`, `arr_1`, and so on. Saving to a path adds `.npz` when needed.
+
+```lua
+local lr = require("luaray")
+local file = assert(io.tmpfile())
+lr.savez(file, {lr.arange(4), matrix = lr.eye(2, 2)})
+assert(file:seek("set", 0) == 0)
+
+do
+  local archive <close> = lr.load(file)
+  assert(#archive == 2 and archive.files[1] == "arr_0")
+  assert(lr.array_equal(archive.arr_0, lr.arange(4)))
+  assert(lr.array_equal(archive:get("matrix.npy"), lr.eye(2, 2)))
+end
+assert(file:close())
+```
+
+NPZ input must be seekable. Reading a member validates its CRC-32 and returns
+a writable array or the bytes of a member with other contents.
+`archive.files` lists the names and `archive:get(name, default)` reads a
+member by name. `archive:close()` closes archives opened by path. Lua
+to-be-closed variables also close them at scope exit. Handles supplied by the
+caller stay open.
+
+Stored entries and ZIP32 central directories are supported, including the
+local ZIP64 headers written by NumPy for small arrays.
+
 ## Validation
 
-**1,588 cases / 34,411 checks** passed with NumPy 2.5.5. The checks read and write NPY 1.0, 2.0 and 3.0 arrays, preserve C and Fortran storage, validate stream offsets and compare bytes for supported descriptors.
+**1,588 cases / 34,411 checks** passed with NumPy 2.5.5 for NPY files. The
+checks read and write NPY 1.0, 2.0 and 3.0 arrays, preserve C and Fortran
+storage, validate stream offsets and compare bytes for supported descriptors.

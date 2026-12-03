@@ -2909,7 +2909,7 @@ static int split_function(lua_State *L, int flavor)
         if(bound_array->a->dimensions[0]>=1000000)return luaL_error(L,"too many split boundaries");
         count=(size_t)bound_array->a->dimensions[0]+1;
     } else return luaL_error(L,"split boundaries must be an integer, table, or 1-D ndarray");
-    lua_createtable(L,(int)count,0);
+    lua_createtable(L,count <= 1024 ? (int)count : 0,0);
     int output_table=lua_gettop(L);
     ln_intp prev=0;
     for(size_t i=0;i<count;++i) {
@@ -5301,11 +5301,37 @@ static int np_datetime_as_string(lua_State *L){
 }
 
 
-/* Random Generator: scalar uint64 SeedSequence + PCG64, same raw stream as
- * NumPy default_rng(seed). No global hidden RNG state. */
+/* A generator keeps its SeedSequence identity independently of its draw
+ * position. Only spawn advances the child counter. */
+typedef struct lua_generator {
+    ln_pcg64 rng;
+    uint64_t seed;
+    uint64_t spawned;
+    size_t key_size;
+    uint32_t key[];
+} lua_generator;
+
+static lua_generator *check_generator_data(lua_State *L,int idx)
+{
+    return (lua_generator *)luaL_checkudata(L,idx,GENERATOR_MT);
+}
+
 static ln_pcg64 *check_generator(lua_State *L,int idx)
 {
-    return (ln_pcg64 *)luaL_checkudata(L,idx,GENERATOR_MT);
+    return &check_generator_data(L,idx)->rng;
+}
+
+static lua_generator *push_generator(lua_State *L,uint64_t seed,size_t key_size)
+{
+    if (key_size > (SIZE_MAX - sizeof(lua_generator))/sizeof(uint32_t))
+        luaL_error(L,"generator spawn key is too large");
+    size_t bytes = sizeof(lua_generator) + key_size*sizeof(uint32_t);
+    lua_generator *generator = lua_newuserdatauv(L,bytes,0);
+    generator->seed = seed;
+    generator->spawned = 0;
+    generator->key_size = key_size;
+    luaL_setmetatable(L,GENERATOR_MT);
+    return generator;
 }
 
 static uint64_t lua_random_seed(lua_State *L,int idx)
@@ -5336,18 +5362,44 @@ static int lua_default_rng(lua_State *L)
 {
     if(lua_gettop(L)>1)return luaL_error(L,"default_rng accepts at most one seed");
     uint64_t seed=lua_random_seed(L,1);
-    ln_pcg64 *rng=(ln_pcg64 *)lua_newuserdatauv(L,sizeof(*rng),0);
-    ln_pcg64_seed(rng,seed);
-    luaL_setmetatable(L,GENERATOR_MT);
+    lua_generator *generator=push_generator(L,seed,0);
+    ln_pcg64_seed(&generator->rng,seed);
     return 1;
 }
 
 static int lua_generator_reseed(lua_State *L)
 {
-    ln_pcg64 *rng=check_generator(L,1);
+    lua_generator *generator=check_generator_data(L,1);
     if(lua_gettop(L)>2)return luaL_error(L,"reseed accepts one seed");
-    ln_pcg64_seed(rng,lua_random_seed(L,2));
+    uint64_t seed=lua_random_seed(L,2);
+    generator->seed=seed;
+    generator->spawned=0;
+    generator->key_size=0;
+    ln_pcg64_seed(&generator->rng,seed);
     return 0;
+}
+
+static int lua_generator_spawn(lua_State *L)
+{
+    lua_generator *parent=check_generator_data(L,1);
+    if (lua_gettop(L)!=2 || !lua_isinteger(L,2))
+        return luaL_error(L,"spawn expects one integer child count");
+    lua_Integer count=luaL_checkinteger(L,2);
+    if (count<0 || count>INT_MAX)
+        return luaL_error(L,"generator spawn count is outside the supported range");
+    const uint64_t max_children = (uint64_t)UINT32_MAX + 1;
+    if ((uint64_t)count > max_children - parent->spawned)
+        return luaL_error(L,"generator spawn key exceeds uint32 range");
+    lua_createtable(L,count <= 1024 ? (int)count : 0,0);
+    for (lua_Integer i=0;i<count;i++) {
+        lua_generator *child=push_generator(L,parent->seed,parent->key_size+1);
+        memcpy(child->key,parent->key,parent->key_size*sizeof(*child->key));
+        child->key[parent->key_size]=(uint32_t)(parent->spawned+(uint64_t)i);
+        ln_pcg64_seed_spawn(&child->rng,child->seed,child->key,child->key_size);
+        lua_seti(L,-2,i+1);
+    }
+    parent->spawned+=(uint64_t)count;
+    return 1;
 }
 
 static int lua_generator_advance(lua_State *L)
@@ -7707,7 +7759,7 @@ static const luaL_Reg generator_funcs[]={
     {"shuffle",lua_generator_shuffle},{"permutation",lua_generator_permutation},
     {"permuted",lua_generator_permuted},{"choice",generator_choice},
     {"multivariate_normal",lua_generator_multivariate_normal},
-    {"raw_hex",lua_generator_raw_hex},{"bytes",lua_generator_bytes},{"advance",lua_generator_advance},
+    {"raw_hex",lua_generator_raw_hex},{"spawn",lua_generator_spawn},{"bytes",lua_generator_bytes},{"advance",lua_generator_advance},
     {"reseed",lua_generator_reseed},{NULL,NULL}
 };
 

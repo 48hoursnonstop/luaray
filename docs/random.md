@@ -15,6 +15,21 @@ local replay = lr.random.default_rng(42)
 assert(lr.array_equal(samples, replay:random({2, 3})))
 ```
 
+## Spawn child streams
+
+`rng:spawn(count)` returns a Lua list of independent PCG64 generators.
+Repeated calls take successive child keys, and each child can spawn
+its own streams. Spawning leaves the parent’s draw position intact.
+Use `rng:reseed(seed)` to start a fresh tree and draw stream.
+
+```lua
+local parent = lr.random.default_rng(42)
+local children = parent:spawn(2)
+assert(children[1]:raw_hex() == "eaafbebf7f55d256")
+assert(children[2]:raw_hex() == "77ad79cb131f4097")
+assert(parent:raw_hex() == lr.random.default_rng(42):raw_hex())
+```
+
 ## Sample bounded integers
 
 `integers(low, high, size, dtype, endpoint)` includes `low` and excludes

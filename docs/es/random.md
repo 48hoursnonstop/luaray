@@ -16,6 +16,22 @@ local replay = lr.random.default_rng(42)
 assert(lr.array_equal(samples, replay:random({2, 3})))
 ```
 
+## Crear generadores hijos
+
+`rng:spawn(count)` devuelve una lista Lua de generadores PCG64
+independientes. Las llamadas sucesivas toman claves de hijo consecutivas
+y cada hijo puede crear sus propios generadores. Crear hijos conserva
+la posición de muestreo del padre. Usa `rng:reseed(seed)` para empezar
+un árbol y una secuencia nuevos.
+
+```lua
+local parent = lr.random.default_rng(42)
+local children = parent:spawn(2)
+assert(children[1]:raw_hex() == "eaafbebf7f55d256")
+assert(children[2]:raw_hex() == "77ad79cb131f4097")
+assert(parent:raw_hex() == lr.random.default_rng(42):raw_hex())
+```
+
 ## Muestrear enteros en un intervalo
 
 `integers(low, high, size, dtype, endpoint)` incluye `low` y excluye `high`

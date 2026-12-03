@@ -22,7 +22,8 @@ static uint32_t seed_mix(uint32_t left, uint32_t right)
     return value ^ (value >> 16);
 }
 
-void ln_pcg64_seed(ln_pcg64 *rng, uint64_t seed)
+void ln_pcg64_seed_spawn(ln_pcg64 *rng, uint64_t seed,
+                         const uint32_t *key, size_t key_size)
 {
     rng->has_uint32=0;
     rng->cached_uint32=0;
@@ -35,6 +36,12 @@ void ln_pcg64_seed(ln_pcg64 *rng, uint64_t seed)
         for (int target=0;target<4;target++)
             if (source!=target)
                 pool[target] = seed_mix(pool[target],seed_hash(pool[source],&hash));
+    /* NumPy SeedSequence pads scalar entropy to the four-word pool
+     * before appending spawn-key words, then mixes each remaining word
+     * into every pool entry in order. */
+    for (size_t i = 0; i < key_size; i++)
+        for (int target = 0; target < 4; target++)
+            pool[target] = seed_mix(pool[target],seed_hash(key[i],&hash));
     hash = UINT32_C(0x8b51f9dd);
     uint32_t words[8];
     for (int i=0;i<8;i++) {
@@ -54,6 +61,11 @@ void ln_pcg64_seed(ln_pcg64 *rng, uint64_t seed)
     rng->state=rng->increment;
     rng->state=rng->state+initstate;
     rng->state=rng->state*mult+rng->increment;
+}
+
+void ln_pcg64_seed(ln_pcg64 *rng, uint64_t seed)
+{
+    ln_pcg64_seed_spawn(rng,seed,NULL,0);
 }
 
 uint64_t ln_pcg64_next64(ln_pcg64 *rng)

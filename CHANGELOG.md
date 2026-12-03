@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.247.0-dev
+
+- Spawn independent PCG64 generators with NumPy-compatible SeedSequence
+  keys. Child counters, nested streams and reseeding preserve reproducible
+  generator identities without advancing the parent draw stream.
+
 ## 0.246.0-dev
 
 - Apply floating-point policies to `fmod` and both results of `divmod`.

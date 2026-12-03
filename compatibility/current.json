@@ -1,5 +1,5 @@
 {
-  "version": "0.213.0-dev",
+  "version": "0.215.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -188,7 +188,8 @@
     "Business day offsets reject overflow and stage computed results before writing out. Text offsets use Lua decimal ASCII digits. Full NumPy partial-write behavior and Python argument protocols are not claimed.",
     "nditer and nested_iters use one-based axes and separate Lua returns. Nested iteration currently uses direct unbuffered operands.",
     "Numeric loadtxt uses one-based column selection and canonical empty strides. Its scope covers native numeric dtypes and literal delimiters.",
-    "Loadtxt uses one-based columns, UTF-8 input, Latin-1 byte-string output, and rejects temporal overflow."
+    "Loadtxt uses one-based columns, UTF-8 input, Latin-1 byte-string output, and rejects temporal overflow.",
+    "Savetxt outputs plain text. Explicit float precision and padding options are bounded at 4096."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -202,11 +203,11 @@
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "loadtxt-quoted": 606,
-    "loadtxt-converters": 264
+    "savetxt": 264,
+    "float-format": 2298
   },
-  "new_reference_checks": 12321,
-  "new_check_semantics": "quoted and multiline text tables, column converters, and temporal loadtxt dtypes",
+  "new_reference_checks": 5007,
+  "new_check_semantics": "text export, per-column formats, and explicit Dragon4 floating-point formatting",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -377,11 +378,12 @@
     "version": "0.192.0-dev"
   },
   "sanitizers": {
+    "reused_sanitized_objects": [],
     "source_fingerprint": {
-      "sha256": "9bd80097f1076dd296b4b03f2edc95bb7b315a8ef68d2e763f2db504db4747a9",
-      "files": 512
+      "sha256": "39a6b601bac65a6ffd35ae608c22ed96984becb395fb6713068b1b1e1e7d451b",
+      "files": 517
     },
-    "version": "0.213.0-dev",
+    "version": "0.215.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -459,7 +461,9 @@
       "lua_busday",
       "ln_iterator",
       "lua_iterator",
-      "lua_iterator_writeback"
+      "lua_iterator_writeback",
+      "ln_float_format",
+      "lua_float_format"
     ],
     "instrumented_harnesses": [
       "tests/runner.c",
@@ -575,6 +579,8 @@
         "ln_iterator.o",
         "lua_iterator.o",
         "lua_iterator_writeback.o",
+        "ln_float_format.o",
+        "lua_float_format.o",
         "runner.o",
         "tests/test_matrix_core.o",
         "tests/test_comparison134_core.o",
@@ -736,11 +742,13 @@
       "matrix210-iterator-native-order.lua",
       "matrix211-loadtxt.lua",
       "matrix212-loadtxt-quoted.lua",
-      "matrix213-loadtxt-converters.lua"
+      "matrix213-loadtxt-converters.lua",
+      "matrix214-savetxt.lua",
+      "matrix215-float-format.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.213.0-dev-sanitizers.log"
+    "log": "artifacts/matrix-0.215.0-dev-sanitizers.log"
   },
   "iterator_range196_differences": {
     "cases": 270,
@@ -751,6 +759,7 @@
   "cumulative_reference_exceptions": {
     "211_empty_layout_controls": 48,
     "212_empty_layout_controls": 0,
-    "213_temporal_range_controls": 6
+    "213_temporal_range_controls": 6,
+    "214_literal_delimiter_controls": 3
   }
 }

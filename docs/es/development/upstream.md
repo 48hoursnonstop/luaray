@@ -15,6 +15,8 @@ desarrollo: el runtime Lua no ejecuta Python ni NumPy.
   [aviso BSD](https://github.com/48hoursnonstop/luaray/blob/main/THIRD_PARTY_NUMPY_LICENSE.txt).
 - PocketFFT conserva su
   [licencia](https://github.com/48hoursnonstop/luaray/blob/main/src/third_party/pocketfft/LICENSE.md).
+- PCG64 y PCG64DXSM conservan el
+  [aviso de PCG](https://github.com/48hoursnonstop/luaray/blob/main/src/third_party/pcg/LICENSE.txt).
 - BLAS/CBLAS, LAPACK y zlib son dependencias nativas externas.
 
 Conserva estos avisos al redistribuir código o binarios. Las notas originales y

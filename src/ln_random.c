@@ -5,7 +5,7 @@
 
 /* Native SeedSequence mixing, derived from NumPy's documented constants and
  * algorithms. The generated PCG64 stream is the same for supported seeds.
- * See NUMPY_2_5_3_RANDOM_FILE_HASHES.sha256 and THIRD_PARTY_NUMPY_LICENSE.txt.
+ * See compatibility/numpy-source.sha256 and THIRD_PARTY_NUMPY_LICENSE.txt.
  */
 
 static uint32_t seed_hash(uint32_t value, uint32_t *constant)
@@ -50,6 +50,11 @@ static uint32_t seed_word(const uint32_t *pool,size_t pool_size,size_t *cursor,u
     return value^(value>>16);
 }
 
+static const __uint128_t pcg64_multiplier =
+    ((__uint128_t)UINT64_C(2549297995355413924)<<64) | UINT64_C(4865540595714422341);
+/* PCG64DXSM is based on NumPy's pcg64.h. See third_party/pcg/LICENSE.txt. */
+static const uint64_t dxsm_multiplier = UINT64_C(0xda942042e4dd58b5);
+
 void ln_seed_sequence_generate(const uint32_t *pool,size_t pool_size,void *out,
                                size_t count,int wide)
 {
@@ -77,16 +82,16 @@ void ln_pcg64_seed_pool(ln_pcg64 *rng,const uint32_t *pool,size_t pool_size)
 {
     rng->has_uint32=0;
     rng->cached_uint32=0;
+    rng->dxsm=0;
     uint64_t states[4];
     ln_seed_sequence_generate(pool,pool_size,states,4,1);
     const __uint128_t initstate=((__uint128_t)states[0]<<64)|states[1];
     const __uint128_t initseq=((__uint128_t)states[2]<<64)|states[3];
-    const __uint128_t mult=((__uint128_t)UINT64_C(2549297995355413924)<<64)
-                           | UINT64_C(4865540595714422341);
     rng->increment=(initseq<<1)|1;
     rng->state=rng->increment;
     rng->state=rng->state+initstate;
-    rng->state=rng->state*mult+rng->increment;
+    /* Both variants initialize with the standard 128-bit multiplier. */
+    rng->state=rng->state*pcg64_multiplier+rng->increment;
 }
 
 void ln_pcg64_seed(ln_pcg64 *rng, uint64_t seed)
@@ -97,9 +102,16 @@ void ln_pcg64_seed(ln_pcg64 *rng, uint64_t seed)
 
 uint64_t ln_pcg64_next64(ln_pcg64 *rng)
 {
-    const __uint128_t mult=((__uint128_t)UINT64_C(2549297995355413924)<<64)
-                           | UINT64_C(4865540595714422341);
-    rng->state=rng->state*mult+rng->increment;
+    if (rng->dxsm) {
+        uint64_t high=(uint64_t)(rng->state>>64);
+        uint64_t low=(uint64_t)rng->state | 1;
+        high ^= high>>32;
+        high *= dxsm_multiplier;
+        high ^= high>>48;
+        rng->state=rng->state*dxsm_multiplier+rng->increment;
+        return high*low;
+    }
+    rng->state=rng->state*pcg64_multiplier+rng->increment;
     uint64_t high=(uint64_t)(rng->state>>64);
     uint64_t x=high^(uint64_t)rng->state;
     unsigned int r=(unsigned int)(rng->state>>122);
@@ -115,8 +127,7 @@ void ln_pcg64_advance128(ln_pcg64 *rng,__uint128_t delta)
 {
     rng->has_uint32=0;
     rng->cached_uint32=0;
-    const __uint128_t mult=((__uint128_t)UINT64_C(2549297995355413924)<<64)
-                           | UINT64_C(4865540595714422341);
+    const __uint128_t mult=rng->dxsm ? dxsm_multiplier : pcg64_multiplier;
     __uint128_t acc_mult=1,acc_plus=0,cur_mult=mult,cur_plus=rng->increment;
     while (delta) {
         if(delta&1) {acc_mult*=cur_mult; acc_plus=acc_plus*cur_mult+cur_plus;}

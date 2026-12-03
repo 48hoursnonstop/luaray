@@ -27,7 +27,7 @@ assert(mixed:raw_hex() == "ec9d7381db6e94d4")
 
 ## Spawn child streams
 
-`rng:spawn(count)` returns a Lua list of independent PCG64 generators.
+`rng:spawn(count)` returns a Lua list of independent generators using the parent's bit generator algorithm.
 Repeated calls take successive child keys, and each child can spawn
 its own streams. Spawning leaves the parent’s draw position intact.
 Use `rng:reseed(seed)` to start a fresh tree and draw stream.
@@ -76,7 +76,7 @@ assert(seq.n_children_spawned == 2)
 
 `lr.random.PCG64(seed)` creates a bit generator. Use
 `lr.random.Generator(bits)` or `lr.random.default_rng(bits)` to draw
-from the same stream. Each LuaRay PCG64 stream has one generator
+from the same stream. Each LuaRay stream has one generator
 object, available with either constructor, and `rng.bit_generator`
 returns the bit generator.
 
@@ -127,6 +127,19 @@ local bits = lr.random.PCG64(42)
 local seq = bits.seed_seq
 bits:spawn(2)
 assert(seq.entropy == 42 and seq.n_children_spawned == 2)
+```
+
+### PCG64DXSM
+
+`lr.random.PCG64DXSM(seed)` selects the DXSM output function and
+64-bit step multiplier. Both classes accept the same seed formats and
+provide the methods above. Spawned and jumped streams retain the
+algorithm. Restore a snapshot on a stream of the matching class.
+
+```lua
+local bits = lr.random.PCG64DXSM(42)
+assert(bits.state.bit_generator == "PCG64DXSM")
+assert(bits:raw_hex() == "ab1c50338e63481d")
 ```
 
 ## Sample bounded integers

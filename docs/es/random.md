@@ -28,8 +28,8 @@ assert(mixed:raw_hex() == "ec9d7381db6e94d4")
 
 ## Crear generadores hijos
 
-`rng:spawn(count)` devuelve una lista Lua de generadores PCG64
-independientes. Las llamadas sucesivas toman claves de hijo consecutivas
+`rng:spawn(count)` devuelve una lista Lua de generadores independientes
+con el algoritmo de origen. Las llamadas sucesivas toman claves de hijo consecutivas
 y cada hijo puede crear sus propios generadores. Crear hijos conserva
 la posición de muestreo del padre. Usa `rng:reseed(seed)` para empezar
 un árbol y una secuencia nuevos.
@@ -79,7 +79,7 @@ assert(seq.n_children_spawned == 2)
 
 `lr.random.PCG64(seed)` crea un generador de bits. Usa
 `lr.random.Generator(bits)` o `lr.random.default_rng(bits)`
-para muestrear de la misma secuencia. Cada secuencia PCG64 de
+para muestrear de la misma secuencia. Cada secuencia de
 LuaRay tiene un objeto generador, disponible mediante ambos
 constructores. `rng.bit_generator` devuelve el generador de bits.
 
@@ -133,6 +133,20 @@ local bits = lr.random.PCG64(42)
 local seq = bits.seed_seq
 bits:spawn(2)
 assert(seq.entropy == 42 and seq.n_children_spawned == 2)
+```
+
+### PCG64DXSM
+
+`lr.random.PCG64DXSM(seed)` selecciona la función de salida DXSM y
+un multiplicador de 64 bits para avanzar. Ambas clases aceptan los
+mismos formatos de semilla y ofrecen los métodos de esta sección.
+Los saltos y las secuencias hijas conservan el algoritmo de origen.
+Restaura cada estado en un generador de la clase correspondiente.
+
+```lua
+local bits = lr.random.PCG64DXSM(42)
+assert(bits.state.bit_generator == "PCG64DXSM")
+assert(bits:raw_hex() == "ab1c50338e63481d")
 ```
 
 ## Muestrear enteros en un intervalo

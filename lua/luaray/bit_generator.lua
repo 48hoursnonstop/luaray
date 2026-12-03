@@ -1,8 +1,10 @@
 return function(lr)
   local random = lr.random
   local default_rng = random.default_rng
+  local pcg64dxsm = random._pcg64dxsm
   local register_factory = random._set_bit_generator_factory
   random._set_bit_generator_factory = nil
+  random._pcg64dxsm = nil
 
   local generators = setmetatable({}, {__mode = "k"})
   local methods = {}
@@ -17,7 +19,7 @@ return function(lr)
   end
 
   local metatable = {
-    __name = "luaray.random.PCG64",
+    __name = "luaray.random.BitGenerator",
     __metatable = false,
     __index = function(self, key)
       if key == "state" then return generators[self]:_pcg64_state() end
@@ -25,7 +27,7 @@ return function(lr)
       return methods[key]
     end,
     __newindex = function(self, key, value)
-      if key ~= "state" then error("PCG64 fields are read-only", 2) end
+      if key ~= "state" then error("bit generator fields are read-only", 2) end
       generators[self]:_pcg64_set_state(value)
     end,
   }
@@ -36,17 +38,25 @@ return function(lr)
     return bitgen
   end)
 
-  function random.PCG64(seed, ...)
-    if select("#", ...) ~= 0 then error("PCG64 accepts at most one seed", 2) end
+  local function new_bit_generator(factory, name, seed, ...)
+    if select("#", ...) ~= 0 then error(name .. " accepts at most one seed", 3) end
     if generators[seed] or type(seed) == "userdata" then
-      error("PCG64 requires seed entropy or a SeedSequence", 2)
+      error(name .. " requires seed entropy or a SeedSequence", 3)
     end
-    return default_rng(seed).bit_generator
+    return factory(seed).bit_generator
+  end
+
+  function random.PCG64(seed, ...)
+    return new_bit_generator(default_rng, "PCG64", seed, ...)
+  end
+
+  function random.PCG64DXSM(seed, ...)
+    return new_bit_generator(pcg64dxsm, "PCG64DXSM", seed, ...)
   end
 
   function random.Generator(bitgen)
     local generator = generators[bitgen]
-    if not generator then error("Generator requires a PCG64 bit generator", 2) end
+    if not generator then error("Generator requires a bit generator", 2) end
     return generator
   end
 
@@ -69,9 +79,11 @@ return function(lr)
   end
 
   function methods:jumped(jumps)
-    local generator = default_rng()
+    local state = self.state
+    local factory = state.bit_generator == "PCG64DXSM" and pcg64dxsm or default_rng
+    local generator = factory()
     local jumped = generator.bit_generator
-    jumped.state = self.state
+    jumped.state = state
     generator:_pcg64_jump(jumps)
     return jumped
   end

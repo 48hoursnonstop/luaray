@@ -12,6 +12,7 @@ typedef struct ln_pcg64 {
     __uint128_t increment;
     uint32_t cached_uint32;
     int has_uint32;
+    int dxsm;
 } ln_pcg64;
 
 /* NumPy-compatible SeedSequence(pool_size=4) + PCG64 for a scalar uint64 seed. */

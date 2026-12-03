@@ -19,6 +19,8 @@ execute Python or upstream NumPy.
   [NumPy BSD notice](https://github.com/48hoursnonstop/luaray/blob/main/THIRD_PARTY_NUMPY_LICENSE.txt).
 - Vendored PocketFFT retains its
   [license](https://github.com/48hoursnonstop/luaray/blob/main/src/third_party/pocketfft/LICENSE.md).
+- PCG64 and PCG64DXSM retain the
+  [PCG notice](https://github.com/48hoursnonstop/luaray/blob/main/src/third_party/pcg/LICENSE.txt).
 - BLAS/CBLAS, LAPACK, and zlib are external native dependencies.
 
 Preserve these notices when redistributing source or binaries. Detailed original

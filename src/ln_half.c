@@ -1,10 +1,10 @@
 #include "ln_half.h"
+#include <fenv.h>
 #include <string.h>
 
-/* Direct C translation of NumPy main:
- * numpy/_core/src/common/half_private.hpp and npymath/halffloat.cpp.
- * Floating-point status flag plumbing is intentionally outside this tranche;
- * bit conversion and round-to-nearest-ties-even behavior are preserved. */
+/* Adapted from NumPy 2.5.5 common/half_private.hpp and
+ * npymath/halffloat.cpp. Narrowing keeps round-to-nearest-ties-even
+ * and reports overflow or inexact subnormal results. */
 static uint32_t fbits(float f){uint32_t u;memcpy(&u,&f,sizeof u);return u;}
 static uint64_t dbits(double d){uint64_t u;memcpy(&u,&d,sizeof u);return u;}
 static float ffrom(uint32_t u){float f;memcpy(&f,&u,sizeof f);return f;}
@@ -20,11 +20,16 @@ static uint16_t from_float_bits(uint32_t f)
             if(f_sig){uint16_t r=(uint16_t)(0x7c00u+(f_sig>>13));if(r==0x7c00u)r++;return (uint16_t)(h_sgn+r);}
             return (uint16_t)(h_sgn+0x7c00u);
         }
+        feraiseexcept(FE_OVERFLOW);
         return (uint16_t)(h_sgn+0x7c00u);
     }
     if(f_exp<=0x38000000u){
-        if(f_exp<0x33000000u)return h_sgn;
+        if(f_exp<0x33000000u){
+            if(f&0x7fffffffu) feraiseexcept(FE_UNDERFLOW);
+            return h_sgn;
+        }
         f_exp>>=23; f_sig=0x00800000u+(f&0x007fffffu);
+        if(f_sig&((UINT32_C(1)<<(126-f_exp))-1)) feraiseexcept(FE_UNDERFLOW);
         f_sig>>=(113-f_exp);
         if(((f_sig&0x00003fffu)!=0x00001000u)||(f&0x000007ffu))f_sig+=0x00001000u;
         h_sig=(uint16_t)(f_sig>>13); return (uint16_t)(h_sgn+h_sig);
@@ -32,6 +37,7 @@ static uint16_t from_float_bits(uint32_t f)
     h_exp=(uint16_t)((f_exp-0x38000000u)>>13); f_sig=f&0x007fffffu;
     if((f_sig&0x00003fffu)!=0x00001000u)f_sig+=0x00001000u;
     h_sig=(uint16_t)(f_sig>>13); h_sig=(uint16_t)(h_sig+h_exp);
+    if(h_sig==0x7c00u) feraiseexcept(FE_OVERFLOW);
     return (uint16_t)(h_sgn+h_sig);
 }
 
@@ -45,11 +51,16 @@ static uint16_t from_double_bits(uint64_t d)
             if(d_sig){uint16_t r=(uint16_t)(0x7c00u+(d_sig>>42));if(r==0x7c00u)r++;return (uint16_t)(h_sgn+r);}
             return (uint16_t)(h_sgn+0x7c00u);
         }
+        feraiseexcept(FE_OVERFLOW);
         return (uint16_t)(h_sgn+0x7c00u);
     }
     if(d_exp<=0x3f00000000000000ULL){
-        if(d_exp<0x3e60000000000000ULL)return h_sgn;
+        if(d_exp<0x3e60000000000000ULL){
+            if(d&0x7fffffffffffffffULL) feraiseexcept(FE_UNDERFLOW);
+            return h_sgn;
+        }
         d_exp>>=52; d_sig=0x0010000000000000ULL+(d&0x000fffffffffffffULL);
+        if(d_sig&((UINT64_C(1)<<(1051-d_exp))-1)) feraiseexcept(FE_UNDERFLOW);
         d_sig<<=(d_exp-998);
         if((d_sig&0x003fffffffffffffULL)!=0x0010000000000000ULL)d_sig+=0x0010000000000000ULL;
         h_sig=(uint16_t)(d_sig>>53); return (uint16_t)(h_sgn+h_sig);
@@ -57,6 +68,7 @@ static uint16_t from_double_bits(uint64_t d)
     h_exp=(uint16_t)((d_exp-0x3f00000000000000ULL)>>42); d_sig=d&0x000fffffffffffffULL;
     if((d_sig&0x000007ffffffffffULL)!=0x0000020000000000ULL)d_sig+=0x0000020000000000ULL;
     h_sig=(uint16_t)(d_sig>>42); h_sig=(uint16_t)(h_sig+h_exp);
+    if(h_sig==0x7c00u) feraiseexcept(FE_OVERFLOW);
     return (uint16_t)(h_sgn+h_sig);
 }
 

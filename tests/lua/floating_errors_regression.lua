@@ -88,3 +88,14 @@ assert(lr.array_equal(mod,{0,0}))
 local positive = lr.array({2},"uint8")
 assert(not pcall(lr.errstate,{divide="raise"},lr.remainder,positive,lr.array({0},"uint8")))
 assert(not pcall(lr.errstate,{divide="raise"},function() return lr.array({1.0}) / 0.0 end))
+
+local largest_half = lr.array({65504}, "float16")
+local overflow_half = pcall(lr.errstate, {over = "raise"}, lr.add,
+    largest_half, lr.array({16}, "float16"))
+assert(not overflow_half)
+local tiny = lr.array({2^-24}, "float16")
+assert(lr.errstate({under = "raise"}, lr.add, tiny, tiny)[1] == 2^-23)
+assert(not pcall(lr.errstate, {under = "raise"}, lr.multiply, tiny,
+    lr.array({0.5}, "float16")))
+assert(not pcall(lr.errstate, {over = "raise"}, lr.add,
+    lr.array({65520}, "float64"), largest_half, {dtype = "float16"}))

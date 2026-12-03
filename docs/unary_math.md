@@ -164,3 +164,7 @@ local ok = pcall(lr.errstate, {divide = "raise"}, function()
 end)
 assert(not ok)
 ```
+
+The float16 rounding step also reports overflow to infinity and underflow
+for inexact subnormal results. Exactly representable subnormal values
+retain their normal result and error status.

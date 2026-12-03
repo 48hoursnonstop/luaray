@@ -165,3 +165,8 @@ local ok = pcall(lr.errstate, {divide = "raise"}, function()
 end)
 assert(not ok)
 ```
+
+El redondeo a float16 también señala desbordamiento a infinito y
+subdesbordamiento en resultados subnormales inexactos. Los valores
+subnormales representables con exactitud se conservan sin un error
+de redondeo.

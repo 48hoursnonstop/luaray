@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.245.0-dev
+
+- Propagate float16 conversion overflow and underflow through elementwise
+  error policies, including exact subnormal and ties-to-even boundaries.
+
 ## 0.244.0-dev
 
 - Apply floating-point error policies to ndarray arithmetic operators.

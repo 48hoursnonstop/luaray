@@ -38,6 +38,33 @@ to store the result in that array. When no calculation dtype is given,
 the output dtype participates in promotion. Contractions use the direct
 native path. The supported subscript form is the string form.
 
+## Planning contraction order
+
+`lr.einsum_path(subscripts, operands..., options)` returns a path and a
+table of estimated costs. Each step uses 1-based positions in the current
+operand list. Remove the selected operands and append their contraction
+result before interpreting the next step.
+
+```lua
+local x = lr.ones({15, 4})
+local y = lr.ones({4, 7})
+local z = lr.ones({7, 3})
+local path, costs = lr.einsum_path("ij,jk,kl->il", x, y, z)
+assert(path[1] == "einsum_path")
+assert(path[2][1] == 2 and path[2][2] == 3)
+assert(costs.optimized_flops == 529)
+assert(costs.largest_intermediate == 45)
+```
+
+The planner defaults to `optimize = "greedy"`. Choose `false` for a single
+contraction, `"optimal"` for exhaustive search with up to seven operands,
+or `{"greedy", max_elements}` to constrain intermediate sizes during
+search. If the budget leaves no eligible pair, the remaining operands
+are contracted in one step. An explicit path can also be passed as
+`optimize` to validate it and calculate its costs. The report includes
+`naive_flops`, `optimized_flops`, `naive_scaling`, `optimized_scaling`,
+`largest_intermediate`, `speedup`, and per-step estimates in `steps`.
+
 ## Validation
 
-**1,041 cases / 33,943 checks** passed with NumPy 2.5.5. The checks cover the direct string form, repeated and implicit labels, ellipsis broadcasting, writable views, dtype and output casting, empty contractions and finite rounding budgets. Optimized paths and alternate subscript-list notation remain unimplemented.
+**1,041 cases / 33,943 checks** passed with NumPy 2.5.5. The checks cover the direct string form, repeated and implicit labels, ellipsis broadcasting, writable views, dtype and output casting, empty contractions and finite rounding budgets. The planner has been compared against NumPy 2.5.5 in 708 cases and 15,058 checks. LuaRay returns a numeric report table. Executing a planned contraction and alternate subscript-list notation remain separate work.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.231.0-dev
+
+- Plan tensor contractions with `einsum_path`, including greedy or exhaustive
+  search, intermediate element budgets, one-based step lists and numeric costs.
+
 ## 0.230.0-dev
 
 - Add vectorized Lua callbacks with array broadcasting, explicit output dtypes,

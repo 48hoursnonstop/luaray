@@ -1,4 +1,6 @@
 -- Parse the string form of NumPy 2.5.5 Einstein summation.
+local planner = require("luaray.einsum_path")
+
 return function(lr)
   local contract=lr._einsum
   lr._einsum=nil
@@ -53,7 +55,7 @@ return function(lr)
     return value.dtype,value.out,order:upper(),casting
   end
 
-  function lr.einsum(subscripts,...)
+  local function prepare(subscripts,...)
     if type(subscripts)~='string' then error('einsum requires a subscript string',2) end
     subscripts=subscripts:gsub(' ','')
     local arrow=subscripts:find('->',1,true)
@@ -64,7 +66,6 @@ return function(lr)
     local n=#terms
     local argc=select('#',...)
     if n>63 or argc<n or argc>n+1 then error('einsum operand count differs from subscripts',2) end
-    local dtype,out,order,casting=options((select(n+1,...)))
     local arrays,maps,gaps,counts={},{},{},{}
     local width=0
     for i,term in ipairs(terms) do
@@ -110,6 +111,23 @@ return function(lr)
       for j,label in ipairs(expanded) do expanded[j]=positions[label] end
       maps[i]=expanded
     end
+    return arrays,maps,ordered,output_rank,(select(n+1,...))
+  end
+
+  function lr.einsum_path(subscripts,...)
+    local arrays,maps,ordered,output_rank,value=prepare(subscripts,...)
+    if value~=nil and type(value)~='table' then error('einsum_path options must be a table',2) end
+    for key in pairs(value or {}) do
+      if key~='optimize' then error('unknown einsum_path option',2) end
+    end
+    local optimize=value and value.optimize
+    if value==nil or optimize==nil then optimize='greedy' end
+    return planner(arrays,maps,ordered,output_rank,optimize)
+  end
+
+  function lr.einsum(subscripts,...)
+    local arrays,maps,ordered,output_rank,value=prepare(subscripts,...)
+    local dtype,out,order,casting=options(value)
     local result=contract(arrays,maps,#ordered,output_rank,dtype,order,casting,out)
     if out==nil and result.ndim==0 then return result:item() end
     return result

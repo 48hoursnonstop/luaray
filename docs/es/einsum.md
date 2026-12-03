@@ -38,6 +38,35 @@ modificable como `out` para guardar el resultado ahí. Si se omite el dtype
 de cálculo, el dtype de salida participa en la promoción. Las contracciones
 usan el cálculo nativo directo y los subíndices se pasan como cadena.
 
+## Planificar el orden de contracción
+
+`lr.einsum_path(subscripts, operands..., options)` devuelve una ruta y
+una tabla de costes estimados. Cada paso usa posiciones desde 1 en la
+lista actual de operandos. Retira los operandos seleccionados y añade
+al final el resultado de su contracción antes de interpretar el
+siguiente paso.
+
+```lua
+local x = lr.ones({15, 4})
+local y = lr.ones({4, 7})
+local z = lr.ones({7, 3})
+local path, costs = lr.einsum_path("ij,jk,kl->il", x, y, z)
+assert(path[1] == "einsum_path")
+assert(path[2][1] == 2 and path[2][2] == 3)
+assert(costs.optimized_flops == 529)
+assert(costs.largest_intermediate == 45)
+```
+
+El planificador usa `optimize = "greedy"` por defecto. Puedes pasar
+`false` para una sola contracción, `"optimal"` para una búsqueda exhaustiva
+de hasta siete operandos o `{"greedy", max_elements}` para limitar el
+tamaño de los intermedios durante la búsqueda. Si el presupuesto deja la
+búsqueda sin pares válidos, los operandos restantes se contraen en un
+solo paso. También puedes pasar una ruta explícita como `optimize` para
+validarla y calcular sus costes. El informe incluye `naive_flops`,
+`optimized_flops`, `naive_scaling`, `optimized_scaling`,
+`largest_intermediate`, `speedup` y los costes por paso en `steps`.
+
 ## Validación
 
-Aprobaron **1 041 casos / 33 943 comprobaciones** con NumPy 2.5.5. Las pruebas cubren la forma directa con cadenas, etiquetas repetidas e implícitas, broadcasting con puntos suspensivos, vistas modificables, conversiones, contracciones vacías y tolerancias de redondeo. Quedan pendientes las rutas optimizadas y la notación de listas.
+Aprobaron **1 041 casos / 33 943 comprobaciones** con NumPy 2.5.5. Las pruebas cubren la forma directa con cadenas, etiquetas repetidas e implícitas, broadcasting con puntos suspensivos, vistas modificables, conversiones, contracciones vacías y tolerancias de redondeo. El planificador se comparó con NumPy 2.5.5 en 708 casos y 15 058 comprobaciones. LuaRay devuelve una tabla con el informe numérico. Quedan pendientes la ejecución mediante rutas y la notación de listas.

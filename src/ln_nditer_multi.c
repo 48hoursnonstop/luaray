@@ -19,9 +19,9 @@ typedef struct ln_multi_order_axis {
 } ln_multi_order_axis;
 
 static int
-build_keeporder_axes(int nin,int nout,const ln_array *const *inputs,
+build_iteration_axes(int nin,int nout,const ln_array *const *inputs,
         ln_array *const *outputs,const ln_array *where,int nd,const ln_intp *shape,
-        ln_multi_order_axis *axes,ln_error *err)
+        char requested,ln_multi_order_axis *axes,ln_error *err)
 {
     const ln_array *ops[LN_NDITER_MULTI_ORDER_MAXOPS];int nop=0;
     for(int i=0;i<nin;++i)ops[nop++]=inputs[i];
@@ -35,7 +35,17 @@ build_keeporder_axes(int nin,int nout,const ln_array *const *inputs,
     const ln_intp *rows[LN_NDITER_MULTI_ORDER_MAXOPS];
     for(int k=0;k<nop;k++)rows[k]=bs[k];
     int order[LN_MAXDIMS];
-    if(ln_keeporder_axes(nd,nop,rows,order,err)<0)return -1;
+    if (requested == 'A') {
+        requested = 'F';
+        for (int k = 0; k < nop; k++)
+            if (!(ops[k]->flags & LN_ARRAY_F_CONTIGUOUS)) requested = 'C';
+    }
+    if (requested == 'K') {
+        if (ln_keeporder_axes(nd,nop,rows,order,err) < 0) return -1;
+    }
+    else {
+        for (int i = 0; i < nd; i++) order[i] = requested == 'F' ? i : nd - 1 - i;
+    }
     for(int ia=0;ia<nd;++ia){
         int d=order[ia];axes[ia].shape=shape[d];axes[ia].original_axis=d;
         for(int k=0;k<nop;++k)axes[ia].strides[k]=bs[k][d];
@@ -57,10 +67,6 @@ iter_error(ln_error *err, const char *msg)
 {
     if (err){snprintf(err->message,sizeof(err->message),"%s",msg?msg:"iterator error");err->kind=LN_ERROR_VALUE;}
 }
-
-static int
-can_cast_same_kind(const ln_dtype *from,const ln_dtype *to)
-{return ln_dtype_can_cast(from,to,LN_SAME_KIND_CASTING);}
 
 static int
 same_shape(const ln_array *a,int nd,const ln_intp *shape)
@@ -184,11 +190,12 @@ static int masked_validated_chunk(int nop,char **args,const ln_intp *steps,ln_in
     return 0;
 }
 
-static int
-execute(int nin,int nout,
+int
+ln_nditer_multi_execute_options(int nin,int nout,
         const ln_array *const *inputs,ln_array **outputs,const ln_array *where,
         const ln_dtype_descr *const *loop_dtypes,ln_strided_loop loop,void *loop_data,
-        ln_nditer_validate_fn validate,void *validate_data,int uniform,ln_error *err)
+        ln_nditer_validate_fn validate,void *validate_data,
+        const ln_nditer_multi_options *options,ln_error *err)
 {
     if(nin<1||nout<1||nin+nout>LN_NDITER_MULTI_MAXARGS||!inputs||!outputs||!loop_dtypes||!loop){
         iter_error(err,"invalid generalized iterator call");return -1;
@@ -196,12 +203,15 @@ execute(int nin,int nout,
     for(int i=0;i<nin;++i)if(!inputs[i]){iter_error(err,"invalid iterator input");return -1;}
     if(where&&where->descr->type_num!=LN_BOOL){iter_error(err,"where mask must have bool dtype");return -1;}
 
+    int uniform = options && options->uniform;
+    char requested = options ? options->order : 'K';
+    ln_casting casting = options ? options->casting : LN_SAME_KIND_CASTING;
     int nd=0;ln_intp shape[LN_MAXDIMS]={0};
     if(build_shape(nin,nout,inputs,outputs,where,&nd,shape,err)<0)return -1;
 
     int allocated[LN_NDITER_MULTI_MAXARGS]={0};
     ln_multi_order_axis order_axes[LN_MAXDIMS];memset(order_axes,0,sizeof(order_axes));
-    if(build_keeporder_axes(nin,nout,inputs,outputs,where,nd,shape,order_axes,err)<0)return -1;
+    if(build_iteration_axes(nin,nout,inputs,outputs,where,nd,shape,requested,order_axes,err)<0)return -1;
     for(int j=0;j<nout;++j){
         const ln_dtype *loopdt=loop_dtypes[nin+j];
         if(!outputs[j]){
@@ -211,10 +221,10 @@ execute(int nin,int nout,
             allocated[j]=1;
         }else{
             if(!(outputs[j]->flags&LN_ARRAY_WRITEABLE)){iter_error(err,"output array is not writeable");goto fail;}
-            if(!can_cast_same_kind(loopdt,outputs[j]->descr)){
+            if(!ln_dtype_can_cast(loopdt,outputs[j]->descr,casting)){
                 char msg[256];snprintf(msg,sizeof(msg),
-                    "Cannot cast ufunc output from dtype('%s') to dtype('%s') with casting rule 'same_kind'",
-                    loopdt->name,outputs[j]->descr->name);
+                    "Cannot cast ufunc output from dtype('%s') to dtype('%s') with casting rule '%s'",
+                    loopdt->name,outputs[j]->descr->name,ln_casting_name(casting));
                 iter_error(err,msg);if(err)err->kind=LN_ERROR_TYPE;goto fail;
             }
         }
@@ -420,8 +430,7 @@ fail:
 int ln_nditer_multi_execute(int nin,int nout,const ln_array *const *inputs,
         ln_array **outputs,const ln_array *where,const ln_dtype_descr *const *dtypes,
         ln_strided_loop loop,void *data,ln_nditer_validate_fn validate,void *validation,ln_error *err)
-{return execute(nin,nout,inputs,outputs,where,dtypes,loop,data,validate,validation,0,err);}
-int ln_nditer_multi_execute_uniform(int nin,int nout,const ln_array *const *inputs,
-        ln_array **outputs,const ln_array *where,const ln_dtype_descr *const *dtypes,
-        ln_strided_loop loop,void *data,ln_nditer_validate_fn validate,void *validation,ln_error *err)
-{return execute(nin,nout,inputs,outputs,where,dtypes,loop,data,validate,validation,1,err);}
+{
+    return ln_nditer_multi_execute_options(nin,nout,inputs,outputs,where,dtypes,
+                                          loop,data,validate,validation,NULL,err);
+}

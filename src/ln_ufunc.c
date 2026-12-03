@@ -343,8 +343,15 @@ resolve_string_compare_descrs(const ln_ufunc *u,const ln_ufunc_loop *method,
                               const ln_array *const *inputs,
                               const ln_dtype_descr **descrs,ln_error *err)
 {
-    (void)u;(void)method;(void)err;
-    descrs[0]=inputs[0]->descr;descrs[1]=inputs[1]->descr;descrs[2]=ln_dtype_by_num(LN_BOOL);
+    (void)u;(void)method;
+    for (int i = 0; i < 2; i++) {
+        const ln_dtype *dtype = inputs[i]->descr;
+        if (dtype->type_num == LN_UNICODE && dtype->byteorder != ln_string_default_dtype(1)->byteorder)
+            dtype = ln_string_make_dtype(1,ln_string_nchars(dtype),'=',err);
+        if (!dtype) return -1;
+        descrs[i] = dtype;
+    }
+    descrs[2] = ln_dtype_by_num(LN_BOOL);
     return 0;
 }
 
@@ -1002,8 +1009,9 @@ done:
 }
 
 int
-ln_ufunc_execute_operands(const ln_ufunc *u,const ln_ufunc_operand *operands,
-                          ln_array **outputs,const ln_array *where,ln_error *err)
+ln_ufunc_execute_operands_configured(const ln_ufunc *u,const ln_ufunc_operand *operands,
+                                     ln_array **outputs,const ln_array *where,
+                                     const ln_ufunc_call_config *config,ln_error *err)
 {
     if(!u||!operands||!outputs||u->nin<1||u->nout<1||u->nin+u->nout>LN_UFUNC_MAXARGS){
         ufunc_error(err,"invalid ufunc call");return -1;
@@ -1045,11 +1053,41 @@ ln_ufunc_execute_operands(const ln_ufunc *u,const ln_ufunc_operand *operands,
     ln_ufunc_resolution resolution;
     if(resolve_call(u,inputs,&resolution,err)<0){for(int j=0;j<LN_UFUNC_MAXARGS;++j)free(dynamic_storage[j]);return -1;}
     const ln_ufunc_loop *method=resolution.method;
+    if (config && config->explicit_casting) {
+        for (int j = 0; j < u->nin; j++) {
+            const ln_dtype *source = inputs[j]->descr;
+            if (operands[j].kind == LN_UFUNC_WEAK_BOOL) source = ln_dtype_by_num(LN_BOOL);
+            if (config->casting == LN_EQUIV_CASTING) {
+                switch (operands[j].kind) {
+                case LN_UFUNC_WEAK_INT:
+                    /* The legacy integer comparison resolver presents both
+                     * operands already converted to the narrow integer loop. */
+                    if (!((source->kind == 'i' || source->kind == 'u') &&
+                          resolution.descrs[u->nin]->type_num == LN_BOOL))
+                        source = ln_dtype_by_name("intp");
+                    break;
+                case LN_UFUNC_WEAK_FLOAT: source = ln_dtype_by_num(LN_DOUBLE); break;
+                case LN_UFUNC_WEAK_COMPLEX: source = ln_dtype_by_num(LN_CDOUBLE); break;
+                default: break;
+                }
+            }
+            if (!ln_dtype_can_cast(source,resolution.descrs[j],config->casting)) {
+                if (err) snprintf(err->message,sizeof(err->message),
+                        "Cannot cast ufunc input from dtype('%s') to dtype('%s') with casting rule '%s'",
+                        source->name,resolution.descrs[j]->name,ln_casting_name(config->casting));
+                if (err) err->kind = LN_ERROR_TYPE;
+                for (int k = 0; k < LN_UFUNC_MAXARGS; k++) free(dynamic_storage[k]);
+                return -1;
+            }
+        }
+    }
     for(int j=0;j<u->nin;++j)if(ln_dtype_validate_transfer(inputs[j]->descr,resolution.descrs[j],err)<0){
-        for(int k=0;k<LN_UFUNC_MAXARGS;++k)free(dynamic_storage[k]);return -1;
+        for(int k=0;k<LN_UFUNC_MAXARGS;++k)free(dynamic_storage[k]);
+        return -1;
     }
     for(int j=0;j<u->nout;++j)if(outputs[j]&&ln_dtype_validate_transfer(resolution.descrs[u->nin+j],outputs[j]->descr,err)<0){
-        for(int k=0;k<LN_UFUNC_MAXARGS;++k)free(dynamic_storage[k]);return -1;
+        for(int k=0;k<LN_UFUNC_MAXARGS;++k)free(dynamic_storage[k]);
+        return -1;
     }
     void *loop_data=method->data;
     if(method->resolve_loop_data){
@@ -1060,7 +1098,7 @@ ln_ufunc_execute_operands(const ln_ufunc *u,const ln_ufunc_operand *operands,
      * for exact equally shaped contiguous inputs and optional scalars. Singleton strides
      * follow NewLikeArray, rather than general iterator permutation strides. */
     ln_array *trivial_output=NULL;
-    if(!where&&u->nout==1&&!outputs[0]&&(u->nin>=1&&u->nin<=3)) {
+    if((!config || config->order == 'K') && !where&&u->nout==1&&!outputs[0]&&(u->nin>=1&&u->nin<=3)) {
         int candidate=-1,eligible=1;
         unsigned common_order=LN_ARRAY_C_CONTIGUOUS|LN_ARRAY_F_CONTIGUOUS;
         for(int j=0;j<u->nin;++j)if(inputs[j]->nd) {
@@ -1090,13 +1128,25 @@ ln_ufunc_execute_operands(const ln_ufunc *u,const ln_ufunc_operand *operands,
             }
         }
     }
-    int uniform=strcmp(u->name,"clip")==0;
-    int rc=(uniform?ln_nditer_multi_execute_uniform:ln_nditer_multi_execute)(u->nin,u->nout,inputs,outputs,where,
-            resolution.descrs,method->loop,loop_data,method->validate,method->validate_data,err);
+    ln_nditer_multi_options options = {
+        .casting = config ? config->casting : LN_SAME_KIND_CASTING,
+        .order = config ? config->order : 'K',
+        .uniform = strcmp(u->name,"clip") == 0
+    };
+    int rc=ln_nditer_multi_execute_options(u->nin,u->nout,inputs,outputs,where,
+            resolution.descrs,method->loop,loop_data,method->validate,method->validate_data,
+            &options,err);
     if(rc<0&&trivial_output){ln_array_free(trivial_output);outputs[0]=NULL;}
     if(method->resolve_loop_data && method->free_loop_data)method->free_loop_data(loop_data);
     for(int j=0;j<LN_UFUNC_MAXARGS;++j)free(dynamic_storage[j]);
     return rc;
+}
+
+int
+ln_ufunc_execute_operands(const ln_ufunc *u,const ln_ufunc_operand *operands,
+                          ln_array **outputs,const ln_array *where,ln_error *err)
+{
+    return ln_ufunc_execute_operands_configured(u,operands,outputs,where,NULL,err);
 }
 
 int

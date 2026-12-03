@@ -2,6 +2,7 @@
 #define LUARAY_NDITER_MULTI_H
 
 #include "ln_core.h"
+#include "ln_dtype_transfer.h"
 #include "ln_ufunc_loops.h"
 
 #ifdef __cplusplus
@@ -48,8 +49,15 @@ int ln_nditer_multi_execute(
         void *validate_data,
         ln_error *err);
 
-/* Uniform kernels whose observable behavior depends on buffered strides. */
-int ln_nditer_multi_execute_uniform(
+typedef struct ln_nditer_multi_options {
+    char order;
+    ln_casting casting;
+    int uniform;
+} ln_nditer_multi_options;
+
+/* Select allocation order and output casting. Uniform kernels use the
+ * predicted buffered strides when choosing their numerical loop. */
+int ln_nditer_multi_execute_options(
         int nin, int nout,
         const ln_array *const *inputs,
         ln_array **outputs,
@@ -59,7 +67,7 @@ int ln_nditer_multi_execute_uniform(
         void *loop_data,
         ln_nditer_validate_fn validate,
         void *validate_data,
-        ln_error *err);
+        const ln_nditer_multi_options *options, ln_error *err);
 
 #ifdef __cplusplus
 }

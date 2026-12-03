@@ -147,6 +147,30 @@ assert(lr.base_repr(maximo:get(1, lr.ellipsis), 16) == "FFFFFFFFFFFFFFFF")
 
 Usa un array entero de dimensión cero para conservar todo el rango de `uint64`.
 
+## Elegir la conversión y el orden de memoria
+
+Las operaciones nativas elemento a elemento como `add`, `sqrt` y
+`divmod` admiten una regla `casting` y una opción `order`. Las reglas de
+conversión son `"no"`, `"equiv"`, `"safe"`, `"same_kind"` y `"unsafe"`.
+Una regla explícita comprueba las conversiones hacia el bucle seleccionado
+y hacia cualquier arreglo que pases en `out`.
+
+Usa `"C"` para ordenar por filas, `"F"` para ordenar por columnas,
+`"A"` para ordenar por columnas si todos los operandos tienen orden
+Fortran contiguo y `"K"` para conservar el orden que determina el
+iterador. El valor predeterminado es `"K"`. Si pasas `out`, sus strides
+determinan dónde se guardan los valores.
+
+```lua
+local a = lr.array({{1.5, 2.5}, {3.5, 4.5}})
+local column_major = lr.add(a, a, {order = "F"})
+assert(column_major.flags.f_contiguous)
+
+local out = lr.zeros({2, 2}, "int16")
+assert(rawequal(lr.add(a, a, {out = out, casting = "unsafe"}), out))
+assert(lr.array_equal(out, {{3, 5}, {7, 9}}))
+```
+
 ## Usar una operación como ufunc
 
 `lr.ufunc("add")` devuelve un descriptor invocable para una operación

@@ -1485,6 +1485,7 @@ static int array_unm(lua_State*L){
 
 typedef struct ufunc_call_options {
     lua_array *out;
+    ln_ufunc_call_config config;
     const ln_array *where;
     ln_array where_scalar;
     uint8_t where_scalar_value;
@@ -1527,10 +1528,36 @@ parse_where_value(lua_State *L, int idx, ufunc_call_options *opts)
     return 0;
 }
 
+static void
+parse_ufunc_config(lua_State *L, int table, ln_ufunc_call_config *config)
+{
+    lua_getfield(L,table,"casting");
+    if (lua_type(L,-1) != LUA_TNIL) {
+        size_t length;
+        const char *casting = luaL_checklstring(L,-1,&length);
+        if (strlen(casting) != length || ln_parse_casting(casting,&config->casting) < 0)
+            luaL_error(L,"casting must be no, equiv, safe, same_kind or unsafe");
+        config->explicit_casting = 1;
+    }
+    lua_pop(L,1);
+    lua_getfield(L,table,"order");
+    if (lua_type(L,-1) != LUA_TNIL) {
+        size_t length;
+        const char *order = luaL_checklstring(L,-1,&length);
+        int code = toupper((unsigned char)order[0]);
+        if (length != 1 || !code || !strchr("KACF",code))
+            luaL_error(L,"ufunc order must be K, A, C or F");
+        config->order = (char)code;
+    }
+    lua_pop(L,1);
+}
+
 static int
 parse_ufunc_call_options(lua_State *L, int idx, ufunc_call_options *opts)
 {
     memset(opts,0,sizeof(*opts));
+    opts->config.casting = LN_SAME_KIND_CASTING;
+    opts->config.order = 'K';
     int top=lua_gettop(L);
     if(top<idx || lua_type(L,idx)==LUA_TNIL)return 0;
     int t=lua_type(L,idx);
@@ -1543,6 +1570,7 @@ parse_ufunc_call_options(lua_State *L, int idx, ufunc_call_options *opts)
     }
     if(t!=LUA_TTABLE)return luaL_error(L,"ufunc options must be {out=..., where=...} or an output ndarray");
     opts->options_table_index=lua_absindex(L,idx);
+    parse_ufunc_config(L,opts->options_table_index,&opts->config);
     lua_getfield(L,opts->options_table_index,"out");
     if(lua_type(L,-1)!=LUA_TNIL){
         opts->out=test_array(L,-1);
@@ -1584,7 +1612,7 @@ binary_function_named(lua_State *L, const char *name)
     }
     ln_array *out=opts.out?opts.out->a:NULL;
     ln_error e={0};
-    if(ln_ufunc_execute_operands(u,operands,&out,opts.where,&e)<0)return fail(L,&e);
+    if(ln_ufunc_execute_operands_configured(u,operands,&out,opts.where,&opts.config,&e)<0)return fail(L,&e);
     if(opts.out)return push_existing_out(L,&opts);
     return push_array(L,out);
 }
@@ -1633,9 +1661,9 @@ unary_function_named(lua_State *L, const char *name)
     const ln_ufunc *u=ln_ufunc_by_name(name);
     if(!u||u->nin!=1||u->nout!=1)
         return luaL_error(L,"internal error: unary ufunc '%s' is not registered",name);
-    const ln_array *inputs[1]={a};
+    ln_ufunc_operand inputs[1]={{.kind=LN_UFUNC_OPERAND_ARRAY,.array=a}};
     ln_array *out=opts.out?opts.out->a:NULL;
-    if(ln_ufunc_execute(u,inputs,&out,opts.where,&e)<0)return fail(L,&e);
+    if(ln_ufunc_execute_operands_configured(u,inputs,&out,opts.where,&opts.config,&e)<0)return fail(L,&e);
     if(opts.out)return push_existing_out(L,&opts);
     return push_array(L,out);
 }
@@ -1713,6 +1741,7 @@ static int np_arctanh(lua_State*L){return unary_function_named(L,"arctanh");}
 
 typedef struct multiout_ufunc_options {
     lua_array *out[2];
+    ln_ufunc_call_config config;
     int has_out_table;
     int options_table_index;
     const ln_array *where;
@@ -1724,9 +1753,12 @@ static int
 parse_multiout_options(lua_State *L,int idx,multiout_ufunc_options *o)
 {
     memset(o,0,sizeof(*o));
+    o->config.casting = LN_SAME_KIND_CASTING;
+    o->config.order = 'K';
     if(lua_gettop(L)<idx || lua_type(L,idx)==LUA_TNIL)return 0;
     if(lua_type(L,idx)!=LUA_TTABLE)return luaL_error(L,"multi-output ufunc options must be a table");
     o->options_table_index=lua_absindex(L,idx);
+    parse_ufunc_config(L,o->options_table_index,&o->config);
     lua_getfield(L,o->options_table_index,"out");
     if(lua_type(L,-1)!=LUA_TNIL){
         if(lua_type(L,-1)!=LUA_TTABLE){lua_pop(L,1);return luaL_error(L,"out must be a table containing two ndarrays/nil values");}
@@ -1778,11 +1810,11 @@ multiout_unary_function(lua_State *L,const char *name)
     if(parse_multiout_options(L,2,&o))return 0;
     const ln_ufunc *u=ln_ufunc_by_name(name);
     if(!u)return luaL_error(L,"unknown ufunc %s",name);
-    const ln_array *inputs[1]={a->a};
+    ln_ufunc_operand inputs[1]={{.kind=LN_UFUNC_OPERAND_ARRAY,.array=a->a}};
     ln_array *outs[2]={o.out[0]?o.out[0]->a:NULL,o.out[1]?o.out[1]->a:NULL};
     int allocated[2]={outs[0]==NULL,outs[1]==NULL};
     ln_error e={0};
-    if(ln_ufunc_execute(u,inputs,outs,o.where,&e)<0)return fail(L,&e);
+    if(ln_ufunc_execute_operands_configured(u,inputs,outs,o.where,&o.config,&e)<0)return fail(L,&e);
     push_multiout_result(L,&o,0,outs[0],allocated[0]);
     push_multiout_result(L,&o,1,outs[1],allocated[1]);
     return 2;
@@ -1796,11 +1828,14 @@ multiout_binary_function(lua_State *L,const char *name)
     if(parse_multiout_options(L,3,&o))return 0;
     const ln_ufunc *u=ln_ufunc_by_name(name);
     if(!u)return luaL_error(L,"unknown ufunc %s",name);
-    const ln_array *inputs[2]={a->a,b->a};
+    ln_ufunc_operand inputs[2]={
+        {.kind=LN_UFUNC_OPERAND_ARRAY,.array=a->a},
+        {.kind=LN_UFUNC_OPERAND_ARRAY,.array=b->a}
+    };
     ln_array *outs[2]={o.out[0]?o.out[0]->a:NULL,o.out[1]?o.out[1]->a:NULL};
     int allocated[2]={outs[0]==NULL,outs[1]==NULL};
     ln_error e={0};
-    if(ln_ufunc_execute(u,inputs,outs,o.where,&e)<0)return fail(L,&e);
+    if(ln_ufunc_execute_operands_configured(u,inputs,outs,o.where,&o.config,&e)<0)return fail(L,&e);
     push_multiout_result(L,&o,0,outs[0],allocated[0]);
     push_multiout_result(L,&o,1,outs[1],allocated[1]);
     return 2;
@@ -1840,10 +1875,13 @@ generic_binary_ufunc_function(lua_State *L,const char *name)
         }
         barr=&scalar;
     }
-    const ln_array *inputs[2]={a->a,barr};
+    ln_ufunc_operand inputs[2]={
+        {.kind=LN_UFUNC_OPERAND_ARRAY,.array=a->a},
+        {.kind=LN_UFUNC_OPERAND_ARRAY,.array=barr}
+    };
     ln_array *out=opts.out?opts.out->a:NULL;
     ln_error e={0};
-    if(ln_ufunc_execute(u,inputs,&out,opts.where,&e)<0)return fail(L,&e);
+    if(ln_ufunc_execute_operands_configured(u,inputs,&out,opts.where,&opts.config,&e)<0)return fail(L,&e);
     if(opts.out)return push_existing_out(L,&opts);
     return push_array(L,out);
 }

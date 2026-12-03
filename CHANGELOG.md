@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.233.0-dev
+
+- Apply explicit input and output casting rules for native elementwise
+  ufuncs. Add C, Fortran, automatic and keep-order execution and allocation
+  for unary, binary and multi-output kernels.
+
 ## 0.232.0-dev
 
 - Execute planned Einstein contractions through the native strided engine.

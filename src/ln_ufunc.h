@@ -2,6 +2,7 @@
 #define LUARAY_UFUNC_H
 
 #include "ln_core.h"
+#include "ln_dtype_transfer.h"
 #include "ln_ufunc_loops.h"
 #include "ln_nditer_multi.h"
 
@@ -114,6 +115,17 @@ int ln_ufunc_execute_operands(const ln_ufunc *ufunc,
         const ln_ufunc_operand *operands,
         ln_array **outputs,
         const ln_array *where,
+        ln_error *err);
+
+typedef struct ln_ufunc_call_config {
+    char order;
+    ln_casting casting;
+    int explicit_casting;
+} ln_ufunc_call_config;
+
+int ln_ufunc_execute_operands_configured(const ln_ufunc *ufunc,
+        const ln_ufunc_operand *operands, ln_array **outputs,
+        const ln_array *where, const ln_ufunc_call_config *config,
         ln_error *err);
 
 #ifdef __cplusplus

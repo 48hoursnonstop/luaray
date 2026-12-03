@@ -146,6 +146,28 @@ assert(lr.base_repr(max:get(1, lr.ellipsis), 16) == "FFFFFFFFFFFFFFFF")
 
 Use a zero-dimensional integer array to preserve the full `uint64` range.
 
+## Choose casting and memory order
+
+Native elementwise operations such as `add`, `sqrt` and `divmod` accept a
+`casting` policy and an `order` option. The casting policies are `"no"`,
+`"equiv"`, `"safe"`, `"same_kind"` and `"unsafe"`. An explicit policy
+checks conversions into the selected loop and into any supplied `out`.
+
+Use `"C"` for row-major order, `"F"` for column-major order, `"A"` for
+column-major when all operands are Fortran-contiguous and `"K"` to keep
+the iterator’s inferred order. `"K"` is the default. When you supply
+`out`, its existing strides determine where values are stored.
+
+```lua
+local a = lr.array({{1.5, 2.5}, {3.5, 4.5}})
+local column_major = lr.add(a, a, {order = "F"})
+assert(column_major.flags.f_contiguous)
+
+local out = lr.zeros({2, 2}, "int16")
+assert(rawequal(lr.add(a, a, {out = out, casting = "unsafe"}), out))
+assert(lr.array_equal(out, {{3, 5}, {7, 9}}))
+```
+
 ## Use an operation as a ufunc
 
 `lr.ufunc("add")` returns a callable descriptor for a native operation.

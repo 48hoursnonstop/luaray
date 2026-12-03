@@ -1161,7 +1161,12 @@ DEFINE_INT_DIVMOD2(LONGLONG,long long)
 
 #define DEFINE_UINT_DIVMOD2(NAME, TYPE) \
 static void ln_##NAME##_divmod2(char **args,const ln_intp *dimensions,const ln_intp *steps,void *func) { \
-    (void)func; LN_BINARY_TWO_OUT(TYPE, { TYPE q=in2?(TYPE)(in1/in2):(TYPE)0; TYPE r=in2?(TYPE)(in1%in2):(TYPE)0; memcpy(op1,&q,sizeof(q)); memcpy(op2,&r,sizeof(r)); }); \
+    (void)func; LN_BINARY_TWO_OUT(TYPE, { \
+        TYPE q=0; TYPE r=0; \
+        if(in2){q=(TYPE)(in1/in2);r=(TYPE)(in1%in2);} \
+        else feraiseexcept(FE_DIVBYZERO); \
+        memcpy(op1,&q,sizeof(q));memcpy(op2,&r,sizeof(r)); \
+    }); \
 }
 DEFINE_UINT_DIVMOD2(UBYTE,uint8_t)
 DEFINE_UINT_DIVMOD2(USHORT,uint16_t)

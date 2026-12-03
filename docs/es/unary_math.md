@@ -170,3 +170,7 @@ El redondeo a float16 también señala desbordamiento a infinito y
 subdesbordamiento en resultados subnormales inexactos. Los valores
 subnormales representables con exactitud se conservan sin un error
 de redondeo.
+
+Las reglas también se aplican a `fmod` y `divmod`. Si proporcionas los
+arrays de salida de `divmod`, la operación escribe el cociente y el
+residuo antes de informar de un error aritmético.

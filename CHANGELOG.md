@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.246.0-dev
+
+- Apply floating-point policies to `fmod` and both results of `divmod`.
+  Report integral zero divisors and preserve both supplied outputs on a
+  reported arithmetic exception.
+
 ## 0.245.0-dev
 
 - Propagate float16 conversion overflow and underflow through elementwise

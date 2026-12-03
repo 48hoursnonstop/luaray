@@ -168,3 +168,7 @@ assert(not ok)
 The float16 rounding step also reports overflow to infinity and underflow
 for inexact subnormal results. Exactly representable subnormal values
 retain their normal result and error status.
+
+The policies also apply to `fmod` and `divmod`. If `divmod` receives
+supplied outputs, it writes the quotient and remainder before reporting
+a floating-point condition.

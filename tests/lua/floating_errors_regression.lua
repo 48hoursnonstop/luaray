@@ -99,3 +99,16 @@ assert(not pcall(lr.errstate, {under = "raise"}, lr.multiply, tiny,
     lr.array({0.5}, "float16")))
 assert(not pcall(lr.errstate, {over = "raise"}, lr.add,
     lr.array({65520}, "float64"), largest_half, {dtype = "float16"}))
+
+local numerator = lr.array({8,1}, "uint8")
+local denominator = lr.array({3,0}, "uint8")
+local quotient = lr.full({2}, 7, "uint8")
+local remainder = lr.full({2}, 9, "uint8")
+local ok_divmod = pcall(lr.errstate, {divide = "raise"}, lr.divmod,
+    numerator, denominator, {out = {quotient, remainder}})
+assert(not ok_divmod)
+assert(lr.array_equal(quotient, {2,0}) and lr.array_equal(remainder, {2,0}))
+local q, r = lr.errstate({divide = "raise"}, lr.ufunc("divmod"),
+    numerator, denominator, {out = {quotient, remainder}, where = lr.array({true,false})})
+assert(rawequal(q,quotient) and rawequal(r,remainder))
+assert(not pcall(lr.errstate, {divide = "raise"}, lr.fmod, numerator, denominator))

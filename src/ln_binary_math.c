@@ -1,6 +1,7 @@
 #include "ln_binary_math.h"
 #include "ln_half.h"
 #include "ln_string.h"
+#include <fenv.h>
 #include <limits.h>
 #include <math.h>
 #include <stdint.h>
@@ -18,7 +19,8 @@ static int ready;
 
 #define INT_MOD(NUM,T,SIGNED) \
 case NUM:{T a,b,z;memcpy(&a,pa,sizeof a);memcpy(&b,pb,sizeof b); \
-    z=b==0||((SIGNED)&&b==(T)-1)?0:(T)(a%b); \
+    if(b==0){feraiseexcept(FE_DIVBYZERO);z=0;} \
+    else z=((SIGNED)&&b==(T)-1)?0:(T)(a%b); \
     memcpy(dst,&z,sizeof z);break;}
 #define REAL_MOD(NUM,T,FUNC) \
 case NUM:{T a,b,z;memcpy(&a,pa,sizeof a);memcpy(&b,pb,sizeof b); \

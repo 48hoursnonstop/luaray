@@ -8,7 +8,7 @@ local conditions = {
 }
 local operations = {
   "true_divide", "add", "subtract", "multiply", "power", "float_power",
-  "floor_divide", "remainder", "negative",
+  "floor_divide", "remainder", "fmod", "divmod", "negative",
   "reciprocal", "square", "sqrt", "exp", "exp2", "expm1", "log", "log2",
   "log10", "log1p", "logaddexp", "logaddexp2", "arcsin", "arccos",
   "arccosh", "arctanh", "sinh", "cosh", "ldexp",
@@ -72,7 +72,10 @@ return function(lr)
 
   function lr.errstate(options, callback, ...)
     if callback ~= nil and type(callback) ~= "function" then
-      error("errstate callback must be a function", 2)
+      local mt = getmetatable(callback)
+      if type(mt) ~= "table" or type(mt.__call) ~= "function" then
+        error("errstate callback must be callable", 2)
+      end
     end
     local thread = coroutine.running()
     local previous, previous_handler = states[thread], handlers[thread]
@@ -110,21 +113,24 @@ return function(lr)
     end
   end
 
+  local function finish(state, thread, name, flags, ...)
+    if flags ~= 0 then
+      for _, condition in ipairs(conditions) do
+        local mode = state[condition[1]]
+        if mode ~= "ignore" and flags & condition[3] ~= 0 then
+          report(mode, condition[2], name, flags, thread)
+        end
+      end
+    end
+    return ...
+  end
+
   local wrappers = {}
   local function checked(name, execute)
     return function(...)
       local thread = coroutine.running()
       local state = states[thread] or defaults
-      local flags, result = capture(execute, ...)
-      if flags ~= 0 then
-        for _, condition in ipairs(conditions) do
-          local mode = state[condition[1]]
-          if mode ~= "ignore" and flags & condition[3] ~= 0 then
-            report(mode,condition[2],name,flags,thread)
-          end
-        end
-      end
-      return result
+      return finish(state, thread, name, capture(execute, ...))
     end
   end
 

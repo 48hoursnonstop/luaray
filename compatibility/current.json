@@ -1,5 +1,5 @@
 {
-  "version": "0.241.0-dev",
+  "version": "0.244.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -8,8 +8,8 @@
   "status": "implemented_partial",
   "availability_inventory": {
     "scoped_names": 675,
-    "available_callables": 575,
-    "missing_bindings": 99,
+    "available_callables": 580,
+    "missing_bindings": 94,
     "not_applicable_to_lua": 1,
     "complete_apis_declared": 0,
     "scope": "Direct public callable names; not overall compatibility"
@@ -201,7 +201,8 @@
     "Exhaustive contraction planning supports up to seven operands. Paths use one-based operand positions and return numeric estimates. Planned kernels can differ from NumPy BLAS in rounding and keep-order layout.",
     "Explicit ufunc dtype and signature selection currently supports native numeric DTypes. Floating-point warning state and some specialized kernels have separate interfaces.",
     "File mappings target regular POSIX files. The inferred data range must begin inside the file; one NumPy 2.5.5 empty-file control accepts an offset beyond EOF as an empty mapping.",
-    "Mapped NPY data uses complete existing payloads when loading. The malformed writable fixture records NumPy extending one truncated file; LuaRay checks that loading leaves the file bytes intact."
+    "Mapped NPY data uses complete existing payloads when loading. The malformed writable fixture records NumPy extending one truncated file; LuaRay checks that loading leaves the file bytes intact.",
+    "Error policies observe the integrated elementwise kernels and arithmetic operators. Lua warnings use the Lua warning mechanism, and user handlers are coroutine-local."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -215,12 +216,12 @@
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "memmap-handle": 192,
-    "npy-mmap": 148,
-    "open-memmap": 168
+    "fp-state": 120,
+    "fp-handlers": 66,
+    "fp-operators": 154
   },
-  "new_reference_checks": 16133,
-  "new_check_semantics": "borrowed file mappings and mapped NPY loads and creation",
+  "new_reference_checks": 4904,
+  "new_check_semantics": "scoped floating-point settings, warning handlers and ndarray operators",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -392,10 +393,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "375a9b8804c9c50fb3dbfce77241a90077ed04410f27c70d4849a14eb294a0e9",
-      "files": 553
+      "sha256": "9670d05062a3fb30690fbba94edb0a8ebd26f7d5d9b2775fd90db8fda8dcaa2e",
+      "files": 557
     },
-    "version": "0.241.0-dev",
+    "version": "0.244.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -478,7 +479,8 @@
       "lua_float_format",
       "lua_zip",
       "ln_memmap",
-      "lua_memmap"
+      "lua_memmap",
+      "lua_fp_status"
     ],
     "instrumented_harnesses": [
       "tests/runner.c",
@@ -599,6 +601,7 @@
         "lua_zip.o",
         "ln_memmap.o",
         "lua_memmap.o",
+        "lua_fp_status.o",
         "runner.o",
         "tests/test_matrix_core.o",
         "tests/test_comparison134_core.o",
@@ -788,12 +791,15 @@
       "matrix238-memmap.lua",
       "matrix239-memmap-handle.lua",
       "matrix240-npy-mmap.lua",
-      "matrix241-open-memmap.lua"
+      "matrix241-open-memmap.lua",
+      "matrix242-fp-state.lua",
+      "matrix243-fp-handlers.lua",
+      "matrix244-fp-operators.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.241.0-dev-sanitizers.log",
-    "reused_sanitized_object_count": 110
+    "log": "artifacts/matrix-0.244.0-dev-sanitizers.log",
+    "reused_sanitized_object_count": 111
   },
   "iterator_range196_differences": {
     "cases": 270,

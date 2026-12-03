@@ -1,6 +1,10 @@
 # Verificación
 
-## Código actual · 0.241.0-dev
+## Código actual · 0.244.0-dev
+
+Esta versión reúne reglas de punto flotante, destinos de advertencias y operadores de ndarray. Las nuevas referencias de NumPy 2.5.5 aprobaron 340 casos y 4,904 comprobaciones. Pasaron las suites mantenidas y 741 bloques Lua de documentación. ASan y UBSan aprobaron 154 referencias acumuladas con 115 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.241.0-dev
 
 Esta versión reúne mapeo de archivos abiertos y carga y creación de NPY mapeados. Las nuevas referencias de NumPy 2.5.5 aprobaron 508 casos y 16,133 comprobaciones. Pasaron las suites mantenidas y 735 bloques Lua de documentación. ASan y UBSan aprobaron 151 referencias acumuladas con 114 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
 

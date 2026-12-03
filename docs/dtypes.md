@@ -165,3 +165,24 @@ assert(lr.format_float_positional(0.125, {
 
 Numeric options accept integers from 0 to 4096. Plain Lua numbers, booleans
 and zero-dimensional integer and boolean arrays use double precision.
+
+## Inspect temporal units and scalar values
+
+`lr.datetime_data(dtype)` returns the temporal unit and its multiplier as
+two Lua values. It accepts a dtype descriptor or a dtype name.
+
+```lua
+local lr = require("luaray")
+local unit, multiple = lr.datetime_data(lr.dtype("datetime64[3D]"))
+assert(unit == "D" and multiple == 3)
+local generic, one = lr.datetime_data("timedelta64")
+assert(generic == "generic" and one == 1)
+
+assert(lr.isscalar(lr.datetime64("2025-01-01")))
+assert(lr.isscalar(lr.complex(1, 2)))
+assert(not lr.isscalar(lr.array(2, "int16")))
+```
+
+`lr.isscalar(value)` recognizes Lua numbers, booleans, strings, and LuaRay
+complex and temporal scalar values. A zero-dimensional ndarray retains its
+array type and satisfies `a.ndim == 0`.

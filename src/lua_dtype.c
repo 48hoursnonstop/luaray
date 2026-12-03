@@ -1,6 +1,7 @@
 #include "lua_dtype.h"
 #include "lua_array_api.h"
 #include "ln_dtype_info.h"
+#include "ln_datetime.h"
 #include <string.h>
 #define DTYPE_MT "luaray.dtype"
 typedef struct {const ln_dtype *descriptor;} lua_dtype;
@@ -105,4 +106,16 @@ int ln_lua_dtype_constructor(lua_State *L)
     if(argc==1&&ln_lua_test_dtype(L,1)){lua_pushvalue(L,1);return 1;}
     const ln_dtype *d=argc==0||lua_type(L,1)==LUA_TNIL?ln_dtype_by_num(LN_DOUBLE):ln_lua_check_dtype(L,1);
     return ln_lua_push_dtype(L,d);
+}
+
+int ln_lua_datetime_data(lua_State *L)
+{
+    if (lua_gettop(L) != 1)
+        return luaL_error(L, "datetime_data requires exactly one dtype");
+    const ln_datetime_meta *meta = ln_datetime_metadata(ln_lua_check_dtype(L, 1));
+    if (!meta)
+        return luaL_error(L, "datetime_data requires a datetime or timedelta dtype");
+    lua_pushstring(L, ln_datetime_unit_name(meta->base));
+    lua_pushinteger(L, meta->num);
+    return 2;
 }

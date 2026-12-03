@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.221.0-dev
+
+Adds binary and base-2–36 integer representations, scalar classification,
+and temporal dtype unit and multiplier inspection.
+
 ## 0.220.0-dev
 
 Reads and writes ZIP64 directory records and extended member sizes and

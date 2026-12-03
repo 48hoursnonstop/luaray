@@ -127,3 +127,22 @@ make reference-test
 Véanse [matemáticas unarias](unary_math.md), [creación](creation.md) e
 [inventario](api_inventory.md). Los hashes se encuentran en
 [pinned source hashes](https://github.com/48hoursnonstop/luaray/blob/main/compatibility/numpy-source.sha256); se conserva la atribución BSD de NumPy.
+
+## Representar enteros como texto
+
+`lr.binary_repr(valor, ancho)` escribe dígitos binarios. Con valores
+negativos, el ancho selecciona el complemento a dos y se comprueba que
+el resultado quepa. `lr.base_repr(valor, base, relleno)` escribe dígitos
+en mayúsculas para bases de 2 a 36. El relleno positivo agrega esa cantidad
+de ceros. Los valores reales se truncan hacia cero en `base_repr`. Los arrays
+de punto flotante se convierten a números Lua antes del cálculo.
+
+```lua
+local lr = require("luaray")
+assert(lr.binary_repr(-3, 5) == "11101")
+assert(lr.base_repr(255, 16, 2) == "00FF")
+local maximo = lr.fromstring("18446744073709551615", {dtype = "uint64", sep = " "})
+assert(lr.base_repr(maximo:get(1, lr.ellipsis), 16) == "FFFFFFFFFFFFFFFF")
+```
+
+Usa un array entero de dimensión cero para conservar todo el rango de `uint64`.

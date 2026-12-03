@@ -126,3 +126,22 @@ make reference-test
 See [unary mathematics](unary_math.md), [creation](creation.md) and the
 [availability inventory](api_inventory.md). Source hashes are recorded in
 [pinned source hashes](https://github.com/48hoursnonstop/luaray/blob/main/compatibility/numpy-source.sha256); existing NumPy BSD attribution remains.
+
+## Represent integers as text
+
+`lr.binary_repr(value, width)` writes binary digits. For negative values,
+specifying a width selects two's complement and checks that the result fits.
+`lr.base_repr(value, base, padding)` writes uppercase digits in bases 2
+through 36. Positive padding adds that many zeros. Real inputs to
+`base_repr` are truncated toward zero. Floating-point arrays use their
+Lua number value before conversion.
+
+```lua
+local lr = require("luaray")
+assert(lr.binary_repr(-3, 5) == "11101")
+assert(lr.base_repr(255, 16, 2) == "00FF")
+local max = lr.fromstring("18446744073709551615", {dtype = "uint64", sep = " "})
+assert(lr.base_repr(max:get(1, lr.ellipsis), 16) == "FFFFFFFFFFFFFFFF")
+```
+
+Use a zero-dimensional integer array to preserve the full `uint64` range.

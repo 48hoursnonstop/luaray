@@ -164,3 +164,24 @@ assert(lr.format_float_positional(0.125, {
 
 Las opciones numéricas aceptan enteros de 0 a 4096. Los números y booleanos
 Lua y los arrays enteros o booleanos de dimensión cero usan precisión doble.
+
+## Inspeccionar unidades temporales y escalares
+
+`lr.datetime_data(dtype)` devuelve la unidad temporal y su multiplicador
+como dos valores Lua. Acepta un descriptor dtype o su nombre.
+
+```lua
+local lr = require("luaray")
+local unidad, multiplo = lr.datetime_data(lr.dtype("datetime64[3D]"))
+assert(unidad == "D" and multiplo == 3)
+local generica, uno = lr.datetime_data("timedelta64")
+assert(generica == "generic" and uno == 1)
+
+assert(lr.isscalar(lr.datetime64("2025-01-01")))
+assert(lr.isscalar(lr.complex(1, 2)))
+assert(not lr.isscalar(lr.array(2, "int16")))
+```
+
+`lr.isscalar(valor)` reconoce números, booleanos y cadenas de Lua, además
+de escalares complejos y temporales de LuaRay. Un ndarray de dimensión
+cero conserva su tipo de array y cumple `a.ndim == 0`.

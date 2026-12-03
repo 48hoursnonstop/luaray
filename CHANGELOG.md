@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.235.0-dev
+
+- Select numeric elementwise ufunc signatures with compact dtype codes
+  or a list of input and output descriptors. Partial signatures keep
+  default promotion for unspecified slots.
+
 ## 0.234.0-dev
 
 - Select native numeric elementwise loops with the `dtype` call option.

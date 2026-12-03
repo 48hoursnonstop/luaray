@@ -119,6 +119,9 @@ int ln_ufunc_execute_operands(const ln_ufunc *ufunc,
 
 typedef struct ln_ufunc_call_config {
     const ln_dtype *dtype;
+    const ln_dtype *signature[LN_UFUNC_MAXARGS];
+    int signature_size;
+    int signature_inputs;
     char order;
     ln_casting casting;
     int explicit_casting;

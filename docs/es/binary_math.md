@@ -186,6 +186,21 @@ assert(widened.dtype == "float32")
 assert(lr.array_equal(widened, {500, 555}))
 ```
 
+## Fijar una firma del bucle
+
+Usa `signature` para fijar los dtypes de entrada y salida del bucle.
+Puedes pasar códigos de dtype unidos por `->` o una lista con una
+posición por entrada y salida. En una lista, usa `false` para dejar
+una posición abierta a la promoción. `sig` es un alias.
+
+```lua
+local fraction, exponent = lr.frexp(lr.array({1.5, 16}, "float64"), {
+  signature = {lr.types.float64, lr.types.float64, lr.types.int32}
+})
+assert(lr.array_equal(fraction, {0.75, 0.5}))
+assert(lr.array_equal(exponent, {1, 5}))
+```
+
 ## Usar una operación como ufunc
 
 `lr.ufunc("add")` devuelve un descriptor invocable para una operación

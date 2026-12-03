@@ -1529,6 +1529,69 @@ parse_where_value(lua_State *L, int idx, ufunc_call_options *opts)
 }
 
 static void
+parse_ufunc_signature(lua_State *L,int table,ln_ufunc_call_config *config)
+{
+    lua_getfield(L,table,"signature");
+    lua_getfield(L,table,"sig");
+    if (lua_type(L,-1) == LUA_TNIL) lua_pop(L,1);
+    else {
+        if (lua_type(L,-2) != LUA_TNIL) luaL_error(L,"provide only one ufunc signature");
+        lua_remove(L,-2);
+    }
+    int type = lua_type(L,-1);
+    if (type == LUA_TNIL) {
+        lua_pop(L,1);
+        return;
+    }
+    if (config->dtype) luaL_error(L,"choose either dtype or a ufunc signature");
+    if (type == LUA_TTABLE) {
+        int signature = lua_absindex(L,-1);
+        size_t size = lua_rawlen(L,signature);
+        if (!size || size > LN_UFUNC_MAXARGS) luaL_error(L,"invalid ufunc signature size");
+        lua_pushnil(L);
+        while (lua_next(L,signature)) {
+            if (!lua_isinteger(L,-2)) luaL_error(L,"ufunc signature must be a list");
+            lua_Integer index = lua_tointegerx(L,-2,NULL);
+            if (index < 1 || index > (lua_Integer)size)
+                luaL_error(L,"ufunc signature must be a list");
+            lua_pop(L,1);
+        }
+        config->signature_size = (int)size;
+        for (size_t i = 0; i < size; i++) {
+            lua_rawgeti(L,signature,(lua_Integer)i+1);
+            if (lua_type(L,-1) != LUA_TNIL &&
+                !(lua_type(L,-1) == LUA_TBOOLEAN && !lua_toboolean(L,-1))) {
+                const ln_dtype *dtype = ln_lua_check_dtype(L,-1);
+                if (!strchr("biufc",dtype->kind))
+                    luaL_error(L,"ufunc signature needs numeric dtype entries or false");
+                config->signature[i] = dtype;
+            }
+            lua_pop(L,1);
+        }
+    }
+    else if (type == LUA_TSTRING) {
+        size_t size;
+        const char *text = luaL_checklstring(L,-1,&size);
+        const char *arrow = strstr(text,"->");
+        if (size < 4 || size > LN_UFUNC_MAXARGS + 2 || strlen(text) != size ||
+            !arrow || arrow == text || !arrow[2] || strstr(arrow+2,"->"))
+            luaL_error(L,"ufunc signature string must have the form 'ff->f'");
+        config->signature_size = (int)size - 2;
+        config->signature_inputs = (int)(arrow-text);
+        for (int i = 0; i < config->signature_size; i++) {
+            int offset = i < config->signature_inputs ? i : i + 2;
+            char code[] = {text[offset],0};
+            const ln_dtype *dtype = ln_dtype_by_name(code);
+            if (!dtype || !strchr("biufc",dtype->kind))
+                luaL_error(L,"invalid numeric dtype code in ufunc signature");
+            config->signature[i] = dtype;
+        }
+    }
+    else luaL_error(L,"ufunc signature must be a dtype list or type-code string");
+    lua_pop(L,1);
+}
+
+static void
 parse_ufunc_config(lua_State *L, int table, ln_ufunc_call_config *config)
 {
     lua_getfield(L,table,"dtype");
@@ -1538,6 +1601,7 @@ parse_ufunc_config(lua_State *L, int table, ln_ufunc_call_config *config)
             luaL_error(L,"ufunc dtype must select a native numeric dtype");
     }
     lua_pop(L,1);
+    parse_ufunc_signature(L,table,config);
     lua_getfield(L,table,"casting");
     if (lua_type(L,-1) != LUA_TNIL) {
         size_t length;
@@ -1613,7 +1677,8 @@ binary_function_named(lua_State *L, const char *name)
                    parse_binary_ufunc_operand(L,2,&operands[1])};
     int both_scalars=parsed[0]&&parsed[1]&&
         operands[0].kind!=LN_UFUNC_OPERAND_ARRAY&&operands[1].kind!=LN_UFUNC_OPERAND_ARRAY;
-    int keep_weak = opts.config.dtype && operands[0].kind != LN_UFUNC_WEAK_STRING
+    int keep_weak = (opts.config.dtype || opts.config.signature_size) &&
+                    operands[0].kind != LN_UFUNC_WEAK_STRING
                      && operands[1].kind != LN_UFUNC_WEAK_STRING;
     for(int i=0;i<2;++i)if(!parsed[i]||(both_scalars&&!keep_weak)){
         operands[i].array=broadcast_arg(L,i+1);

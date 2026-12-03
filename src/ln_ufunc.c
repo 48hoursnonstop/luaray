@@ -905,32 +905,53 @@ resolve_call(const ln_ufunc *u, const ln_array *const *inputs,
 }
 
 static int
-output_classes_match(const ln_ufunc *u,const ln_ufunc_loop *method,
-                     const ln_dtype_class *requested)
+signature_matches(const ln_ufunc *u,const ln_ufunc_loop *method,
+                  const ln_ufunc_call_config *config)
 {
-    for (int j = 0; j < u->nout; j++)
-        if (method->classes[u->nin+j] != requested) return 0;
+    for (int j = 0; j < u->nin + u->nout; j++) {
+        const ln_dtype *wanted = config->signature_size ? config->signature[j]
+                                 : j >= u->nin ? config->dtype : NULL;
+        if (wanted && method->classes[j] != wanted->cls) return 0;
+    }
     return 1;
 }
 
 static int
-resolve_requested_dtype(const ln_ufunc *u,const ln_array *const *inputs,
+resolve_configured_loop(const ln_ufunc *u,const ln_array *const *inputs,
                         const ln_ufunc_call_config *config,
                         ln_ufunc_resolution *resolution,ln_error *err)
 {
     ln_error ignored = {0};
-    const ln_dtype_class *cls = config->dtype->cls;
-    if (resolve_call(u,inputs,resolution,&ignored) == 0 &&
-        output_classes_match(u,resolution->method,cls)) return 0;
+    ln_array specified[LN_UFUNC_MAXARGS];
+    const ln_array *effective[LN_UFUNC_MAXARGS] = {0};
+    int fixed_inputs = 0, fixed_outputs = 0;
+    for (int j = 0; j < u->nin; j++) {
+        effective[j] = inputs[j];
+        const ln_dtype *wanted = config->signature[j];
+        if (wanted) {
+            specified[j] = *inputs[j];
+            specified[j].descr = wanted;
+            effective[j] = &specified[j];
+            fixed_inputs++;
+        }
+    }
+    for (int j = 0; j < u->nout; j++)
+        if (config->signature[u->nin+j]) fixed_outputs++;
+    if (resolve_call(u,effective,resolution,&ignored) == 0 &&
+        signature_matches(u,resolution->method,config)) return 0;
 
+    /* Unconstrained inputs still take part in default promotion when no
+     * output class pins the loop. An unsafe cast alone does not supply
+     * a missing class in a partial input signature. */
+    int partial_inputs = fixed_inputs > 0 && fixed_inputs < u->nin && !fixed_outputs;
     const ln_ufunc_loop *best = NULL;
     /* Keep the most direct input match among the requested output loops.
      * A narrower exponent in a mixed signature must not displace an
      * exact integer exponent solely because its registry entry is first. */
     int score = -1;
-    for (size_t i = 0; i < u->nloops; i++) {
+    for (size_t i = 0; !partial_inputs && i < u->nloops; i++) {
         const ln_ufunc_loop *method = &u->loops[i];
-        if (!output_classes_match(u,method,cls)) continue;
+        if (!signature_matches(u,method,config)) continue;
         ln_ufunc_resolution candidate;
         if (resolve_loop_descriptors(u,method,inputs,&candidate,&ignored) < 0) continue;
         int matches = 0, j;
@@ -946,7 +967,7 @@ resolve_requested_dtype(const ln_ufunc *u,const ln_array *const *inputs,
         }
     }
     if (best) return 0;
-    ufunc_error(err,"no ufunc loop matches the requested dtype and casting rule");
+    ufunc_error(err,"no ufunc loop matches the requested signature and casting rule");
     if (err) err->kind = LN_ERROR_TYPE;
     return -1;
 }
@@ -1095,6 +1116,12 @@ ln_ufunc_execute_operands_configured(const ln_ufunc *u,const ln_ufunc_operand *o
     ln_array temps[LN_UFUNC_MAXARGS];
     ln_clongdouble storage[LN_UFUNC_MAXARGS];
     const ln_dtype *requested = config ? config->dtype : NULL;
+    int has_signature = config && config->signature_size;
+    if (has_signature && (config->signature_size != u->nin + u->nout ||
+        (config->signature_inputs && config->signature_inputs != u->nin))) {
+        ufunc_error(err,"ufunc signature arity differs from the operation");
+        return -1;
+    }
     char *dynamic_storage[LN_UFUNC_MAXARGS]={0};
     int weak_count=0,strong_count=0;
     for(int i=0;i<u->nin;++i){
@@ -1103,9 +1130,32 @@ ln_ufunc_execute_operands_configured(const ln_ufunc *u,const ln_ufunc_operand *o
             inputs[i]=operands[i].array;strong_count++;
         }else weak_count++;
     }
-    if (weak_count && requested && (requested->kind != 'b' || strong_count == 0)) {
+    const ln_dtype *weak_hint = requested;
+    if (has_signature) {
+        /* A specified output is the natural hint for unconstrained numeric
+         * inputs. The explicit input slots always take precedence. */
+        weak_hint = config->signature[u->nin];
+        for (int i = 0; i < u->nin && !weak_hint; i++) weak_hint = config->signature[i];
+    }
+    int forced_weak = weak_hint && (weak_hint->kind != 'b' || strong_count == 0);
+    if (has_signature) {
+        for (int i = 0; i < u->nin; i++)
+            if (!inputs[i] && config->signature[i]) forced_weak = 1;
+    }
+    if (weak_count && (forced_weak || (has_signature && !strong_count))) {
         for (int i = 0; i < u->nin; i++) if (!inputs[i]) {
-            const ln_dtype *hint = requested_weak_input(&operands[i],requested);
+            const ln_dtype *fixed = has_signature ? config->signature[i] : NULL;
+            const ln_dtype *requested_input = fixed ? fixed : weak_hint;
+            if (!requested_input) requested_input = ln_dtype_by_num(LN_BOOL);
+            const ln_dtype *hint = requested_weak_input(&operands[i],requested_input);
+            if (fixed && operands[i].kind != LN_UFUNC_WEAK_BOOL &&
+                         operands[i].kind != LN_UFUNC_WEAK_STRING) {
+                if (operands[i].kind == LN_UFUNC_WEAK_COMPLEX && fixed->kind != 'c' && fixed->kind != 'b') {
+                    ufunc_error(err,"complex scalar cannot be packed into the specified real input dtype");
+                    return -1;
+                }
+                hint = fixed;
+            }
             if (!hint) {
                 ufunc_error(err,"requested numeric dtype requires numeric scalar operands");
                 return -1;
@@ -1139,11 +1189,12 @@ ln_ufunc_execute_operands_configured(const ln_ufunc *u,const ln_ufunc_operand *o
         inputs[weak_i]=&temps[weak_i];
     }
     ln_ufunc_resolution resolution;
-    int resolved = requested ? resolve_requested_dtype(u,inputs,config,&resolution,err)
-                             : resolve_call(u,inputs,&resolution,err);
+    int resolved = requested || has_signature
+                 ? resolve_configured_loop(u,inputs,config,&resolution,err)
+                 : resolve_call(u,inputs,&resolution,err);
     if(resolved<0){for(int j=0;j<LN_UFUNC_MAXARGS;++j)free(dynamic_storage[j]);return -1;}
     const ln_ufunc_loop *method=resolution.method;
-    if (config && (config->explicit_casting || requested)) {
+    if (config && (config->explicit_casting || requested || has_signature)) {
         for (int j = 0; j < u->nin; j++) {
             const ln_dtype *source = inputs[j]->descr;
             if (operands[j].kind == LN_UFUNC_WEAK_BOOL) source = ln_dtype_by_num(LN_BOOL);

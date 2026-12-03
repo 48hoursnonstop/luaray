@@ -183,6 +183,21 @@ assert(widened.dtype == "float32")
 assert(lr.array_equal(widened, {500, 555}))
 ```
 
+## Specify a loop signature
+
+Use `signature` to select the loop’s input and output dtypes. Pass dtype
+codes separated by `->`, or a list with one entry per input and output.
+Use `false` in a list to leave a slot open to promotion. `sig` is an
+alias.
+
+```lua
+local fraction, exponent = lr.frexp(lr.array({1.5, 16}, "float64"), {
+  signature = {lr.types.float64, lr.types.float64, lr.types.int32}
+})
+assert(lr.array_equal(fraction, {0.75, 0.5}))
+assert(lr.array_equal(exponent, {1, 5}))
+```
+
 ## Use an operation as a ufunc
 
 `lr.ufunc("add")` returns a callable descriptor for a native operation.

@@ -1,0 +1,21 @@
+local lr = require("luaray")
+local x = lr.array({1, 2}, "int16")
+local y = lr.array({3, 4}, "int16")
+local result = lr.add(x, y, {signature = "ff->f"})
+assert(result.dtype == "float32" and lr.array_equal(result, {4, 6}))
+local partial = lr.add(x, y, {sig = {lr.types.float64, false, false}})
+assert(partial.dtype == "float64" and lr.array_equal(partial, {4, 6}))
+assert(not pcall(lr.add, x, y, {signature = {"int8", false, false}, casting = "unsafe"}))
+assert(not pcall(lr.add, x, y, {signature = "f->ff"}))
+assert(not pcall(lr.add, x, y, {signature = "ff->f", dtype = "float32"}))
+assert(not pcall(lr.add, x, y, {signature = "ff->f", sig = "ff->f"}))
+assert(not pcall(lr.add, x, lr.complex(0,1), {signature = "ff->f", casting = "unsafe"}))
+assert(lr.array_equal(lr.add(x, 2.5, {signature = "hh->h", casting = "no"}), {3,4}))
+assert(not pcall(lr.add, x, 2.5, {dtype = "int16", casting = "no"}))
+
+local fraction, exponent = lr.ufunc("frexp")(lr.array({1.5, 16}, "float64"), {
+  signature = {lr.types.float64, lr.types.float64, lr.types.int32}
+})
+assert(fraction.dtype == "float64" and exponent.dtype == "int32")
+assert(lr.array_equal(fraction, {0.75, 0.5}))
+assert(lr.array_equal(exponent, {1, 5}))

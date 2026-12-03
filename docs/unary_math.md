@@ -108,3 +108,28 @@ make reference-test
 Source hashes: [pinned source hashes](https://github.com/48hoursnonstop/luaray/blob/main/compatibility/numpy-source.sha256). See
 [API inventory](api_inventory.md), [creation](creation.md) and
 [sampling](sampling.md) for related contracts.
+
+## Handle floating-point errors
+
+`lr.geterr()` returns the current coroutine’s policies. Use
+`lr.seterr({divide = "raise"})` to change them and retrieve the previous
+settings. The `divide`, `over`, `under` and `invalid` policies accept
+`"warn"`, `"ignore"` and `"raise"`. Use `all` to set a common rule
+with individual categories taking precedence. Warnings use Lua’s warning
+mechanism.
+
+Use `lr.errstate(options, callback, ...)` to scope a change to a callback,
+or `local scope <close> = lr.errstate(options)` to scope it to a block.
+The policies apply to elementwise calls that report floating-point
+conditions, including `sqrt`, `exp`, `multiply` and `true_divide`.
+
+```lua
+local lr = require("luaray")
+local ok = pcall(lr.errstate, {invalid = "raise"}, function()
+  return lr.sqrt({-1.0})
+end)
+assert(not ok)
+
+local result = lr.errstate({over = "ignore"}, lr.exp, {1000.0})
+assert(result[1] == math.huge)
+```

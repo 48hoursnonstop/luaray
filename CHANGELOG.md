@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.242.0-dev
+
+- Handle real floating-point divide, overflow, underflow and invalid
+  statuses in native elementwise arithmetic. Add coroutine-local policies
+  and scoped settings. Evaluate only active elements of ufunc masks.
+
 ## 0.241.0-dev
 
 - Add `open_memmap` to create and reopen mapped NPY arrays. Write the NPY

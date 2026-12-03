@@ -107,3 +107,29 @@ make reference-test
 Hashes: [pinned source hashes](https://github.com/48hoursnonstop/luaray/blob/main/compatibility/numpy-source.sha256). Véanse el
 [inventario](api_inventory.md), la [creación](creation.md) y el
 [muestreo](sampling.md).
+
+## Manejar errores de punto flotante
+
+`lr.geterr()` consulta las reglas de la corrutina actual. Usa
+`lr.seterr({divide = "raise"})` para cambiarlas y recuperar las
+anteriores. Puedes configurar las categorías `divide`, `over`, `under`
+e `invalid` con los modos `"warn"`, `"ignore"` o `"raise"`.
+`all` fija una regla común que las categorías individuales pueden
+sobrescribir. Las advertencias usan el mecanismo de Lua.
+
+Usa `lr.errstate(options, callback, ...)` para limitar un cambio a una
+llamada. También puedes usar `local scope <close> = lr.errstate(options)`
+para limitarlo a un bloque. Estas reglas se aplican a las llamadas
+elemento a elemento que detectan condiciones de punto flotante, como
+`sqrt`, `exp`, `multiply` y `true_divide`.
+
+```lua
+local lr = require("luaray")
+local ok = pcall(lr.errstate, {invalid = "raise"}, function()
+  return lr.sqrt({-1.0})
+end)
+assert(not ok)
+
+local result = lr.errstate({over = "ignore"}, lr.exp, {1000.0})
+assert(result[1] == math.huge)
+```

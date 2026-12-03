@@ -163,7 +163,7 @@ static void uniform_buffer_plan(int nin,int nout,const ln_array *const *inputs,
 /* Legacy masked kernels finish later true runs even if a previous run raised.
  * Keep a separate write mask so failed run suffixes never copy uninitialized
  * native buffer cells into caller-owned output. */
-static int masked_validated_chunk(int nop,char **args,const ln_intp *steps,ln_intp count,
+static int run_masked_chunk(int nop,char **args,const ln_intp *steps,ln_intp count,
         const uint8_t *mask,ln_intp mask_step,uint8_t *written,int *failed_run,
         ln_strided_loop loop,void *loop_data,ln_nditer_validate_fn validate,void *validate_data,
         int *partial,int *deferred,ln_error *err)
@@ -176,7 +176,7 @@ static int masked_validated_chunk(int nop,char **args,const ln_intp *steps,ln_in
         if(*failed_run){for(ln_intp i=at;i<end;++i)written[i]=0;at=end;continue;}
         char *subargs[LN_NDITER_MULTI_MAXARGS];for(int k=0;k<nop;++k)subargs[k]=args[k]+at*steps[k];
         ln_intp dims[]={end-at};
-        int status=validate(subargs,dims,steps,NULL,0,validate_data,err);
+        int status=validate ? validate(subargs,dims,steps,NULL,0,validate_data,err) : 0;
         if(status==-1)return -1;
         if(status!=0)*partial=1;
         if(status< -1){
@@ -372,8 +372,10 @@ ln_nditer_multi_execute_options(int nin,int nout,
                 const uint8_t *maskp=where?(const uint8_t *)(mrow+off*mstep):NULL;
                 ln_intp write_mask_step=mstep;uint8_t written[LN_NDITER_MULTI_BUFSIZE];
                 int validation=0;
-                if(where&&validate){
-                    if(masked_validated_chunk(nop,args,steps,count,maskp,mstep,written,&failed_mask_run,
+                if(where){
+                    /* Execute only selected runs so masked-out arithmetic
+                     * cannot change floating-point status or validate data. */
+                    if(run_masked_chunk(nop,args,steps,count,maskp,mstep,written,&failed_mask_run,
                             loop,loop_data,validate,validate_data,&partial_writeback,&deferred_error,err)<0)goto fail_work;
                     maskp=written;write_mask_step=1;
                 }else validation=validate?validate(args,dims,steps,maskp,mstep,validate_data,err):0;
@@ -384,7 +386,7 @@ ln_nditer_multi_execute_options(int nin,int nout,
                     if(prefix>count){iter_error(err,"invalid partial validation prefix");goto fail_work;}
                     dims[0]=count=prefix;
                 }
-                if(!(where&&validate))loop(args,dims,steps,loop_data);
+                if(!where)loop(args,dims,steps,loop_data);
                 for(int j=0;j<nout;++j){
                     int k=nin+j;if(!buffers[k])continue;
                     ln_intp st=nd?strides[k][inner_axis]:0;char *dst=outrow[j]+off*st;

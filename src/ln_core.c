@@ -2569,10 +2569,47 @@ ln_reduce_into_ex(const ln_array *a, const uint8_t *axis_flags,
     return rc;
 }
 
+static const ln_binary_op extrema_op[] = {
+    [LN_REDUCE_MINIMUM] = LN_OP_MINIMUM, [LN_REDUCE_MAXIMUM] = LN_OP_MAXIMUM,
+    [LN_REDUCE_FMIN] = LN_OP_FMIN, [LN_REDUCE_FMAX] = LN_OP_FMAX,
+};
+
+static int
+ordered_extrema(ln_reduce_op op)
+{
+    return op >= LN_REDUCE_MINIMUM && op <= LN_REDUCE_FMAX;
+}
+
+static ln_strided_binary_loop
+ordered_reduction_loop(const ln_dtype *dtype, ln_reduce_op op)
+{
+    if (!ordered_extrema(op)) return reduction_binary_loop(dtype, op == LN_REDUCE_PROD);
+    if (dtype->kind == 'm' || dtype->kind == 'M') return ln_datetime_minmax_loop;
+    return ln_get_binary_loop(extrema_op[op], dtype->type_num);
+}
+
+static int
+apply_ordered_loop(ln_strided_binary_loop loop, char **args, const ln_intp *dimensions,
+                   const ln_intp *steps, const ln_dtype *dtype, ln_reduce_op op,
+                   ln_error *err)
+{
+    if (!ordered_extrema(op)) return reduction_apply_loop(loop, args, dimensions, steps, dtype, err);
+    ln_binary_op binary = extrema_op[op];
+    loop(args, dimensions, steps, &binary);
+    return 0;
+}
+
 static const ln_dtype *
 resolve_accumulate_dtype(const ln_array *a, const ln_dtype *requested,
                          const ln_dtype *out_dtype,ln_reduce_op op)
 {
+    if (ordered_extrema(op)) {
+        if (requested) return requested->kind == a->descr->kind && ln_datetime_metadata(requested)
+                              ? a->descr : requested;
+        if (out_dtype && ln_datetime_metadata(a->descr))
+            return ln_promote_dtype(a->descr, out_dtype);
+        return a->descr;
+    }
     if(a->descr->kind=='m'||a->descr->kind=='M'){
         /* The out operand participates in legacy addition resolution even
          * when there are no elements to traverse. */
@@ -2600,7 +2637,7 @@ accumulate_general_new(const ln_array *a, int axis, const ln_dtype *requested,
         seterr(err, "axis out of bounds");
         return NULL;
     }
-    if (op != LN_REDUCE_SUM && op != LN_REDUCE_PROD) {
+    if (op != LN_REDUCE_SUM && op != LN_REDUCE_PROD && !ordered_extrema(op)) {
         seterr(err, "unsupported accumulate operation");
         return NULL;
     }
@@ -2612,14 +2649,15 @@ accumulate_general_new(const ln_array *a, int axis, const ln_dtype *requested,
         return NULL;
     }
 
-    if(!reduction_binary_loop(dt,op==LN_REDUCE_PROD)){seterr(err,"no accumulate inner loop for dtype");return NULL;}
+    ln_strided_binary_loop loop = ordered_reduction_loop(dt, op);
+    if (!loop) { seterr(err, "no accumulate inner loop for dtype"); return NULL; }
     ln_array *work = ln_array_new(a->nd, a->dimensions, dt, 0, 0, err);
     if (!work) return NULL;
     uint8_t no_reduce[LN_MAXDIMS] = {0};
     reduction_keeporder_strides(work, a, no_reduce, 0);
     /* The upstream READWRITE accumulation iterator casts an existing text
      * destination before writing. Reuse the private result for that cast. */
-    if (out && (out->descr->kind=='S' || out->descr->kind=='U') &&
+    if (!ordered_extrema(op) && out && (out->descr->kind=='S' || out->descr->kind=='U') &&
             copy_cast_same_shape_core(out,work,err)<0) {
         ln_array_free(work);
         return NULL;
@@ -2627,15 +2665,6 @@ accumulate_general_new(const ln_array *a, int axis, const ln_dtype *requested,
 
     ln_intp axis_len = a->dimensions[axis];
     if (axis_len == 0 || ln_array_size(work) == 0) return work;
-
-    ln_strided_binary_loop loop = (op == LN_REDUCE_PROD)
-        ? reduction_binary_loop(dt,1)
-        : reduction_binary_loop(dt,0);
-    if (!loop) {
-        ln_array_free(work);
-        seterr(err, "no accumulate inner loop for dtype");
-        return NULL;
-    }
 
     ln_intp outer_dims[LN_MAXDIMS] = {0};
     int outer_nd = 0;
@@ -2679,7 +2708,7 @@ accumulate_general_new(const ln_array *a, int axis, const ln_dtype *requested,
             char *prev = dst0 + (k - 1) * work->strides[axis];
             char *cur = dst0 + k * work->strides[axis];
             const char *vp = sp;
-            if (a->descr->type_num != dt->type_num || !(a->flags&LN_ARRAY_ALIGNED)) {
+            if (a->descr != dt || !(a->flags&LN_ARRAY_ALIGNED)) {
                 if (ln_cast_strided_numeric(sp, 0, a->descr,
                         (char *)curbuf, 0, dt, 1, err) < 0) {
                     ln_array_free(work);
@@ -2690,7 +2719,7 @@ accumulate_general_new(const ln_array *a, int axis, const ln_dtype *requested,
             char *args[3] = {prev, (char *)vp, cur};
             ln_intp one[1] = {1};
             ln_intp steps[3] = {0, 0, 0};
-            if(reduction_apply_loop(loop,args,one,steps,dt,err)<0){ln_array_free(work);return NULL;}
+            if(apply_ordered_loop(loop,args,one,steps,dt,op,err)<0){ln_array_free(work);return NULL;}
         }
         advance_index(outer_nd, outer_dims, ocoord);
     }
@@ -2738,7 +2767,7 @@ reduceat_general_new(const ln_array *a, const ln_intp *indices,
         seterr(err, "axis out of bounds");
         return NULL;
     }
-    if (op != LN_REDUCE_SUM && op != LN_REDUCE_PROD) {
+    if (op != LN_REDUCE_SUM && op != LN_REDUCE_PROD && !ordered_extrema(op)) {
         seterr(err, "unsupported reduceat operation");
         return NULL;
     }
@@ -2765,20 +2794,12 @@ reduceat_general_new(const ln_array *a, const ln_intp *indices,
     ln_intp out_dims[LN_MAXDIMS];
     memcpy(out_dims, a->dimensions, (size_t)a->nd * sizeof(ln_intp));
     out_dims[axis] = nindices;
-    if(!reduction_binary_loop(dt,op==LN_REDUCE_PROD)){seterr(err,"no reduceat inner loop for dtype");return NULL;}
+    ln_strided_binary_loop loop = ordered_reduction_loop(dt, op);
+    if (!loop) { seterr(err, "no reduceat inner loop for dtype"); return NULL; }
     ln_array *work = ln_array_new(a->nd, out_dims, dt, 0, 0, err);
     if (!work) return NULL;
     reduceat_keeporder_strides(work, a, axis);
     if (ln_array_size(work) == 0) return work;
-
-    ln_strided_binary_loop loop = (op == LN_REDUCE_PROD)
-        ? reduction_binary_loop(dt,1)
-        : reduction_binary_loop(dt,0);
-    if (!loop) {
-        ln_array_free(work);
-        seterr(err, "no reduceat inner loop for dtype");
-        return NULL;
-    }
 
     ln_intp outer_dims[LN_MAXDIMS] = {0};
     int outer_nd = 0;
@@ -2796,7 +2817,7 @@ reduceat_general_new(const ln_array *a, const ln_intp *indices,
     if (outer_nd == 0) outer_total = 1;
 
     char *cast_buffer = NULL;
-    if (a->descr->type_num != dt->type_num || !(a->flags&LN_ARRAY_ALIGNED)) {
+    if (a->descr != dt || !(a->flags&LN_ARRAY_ALIGNED)) {
         if (dt->elsize > SIZE_MAX / LN_UFUNC_BUFSIZE) {
             ln_array_free(work);
             seterr(err, "reduceat cast buffer is too large");
@@ -2836,11 +2857,11 @@ reduceat_general_new(const ln_array *a, const ln_intp *indices,
             if (count > 1) {
                 ln_intp remain = count - 1;
                 const char *sp = src_base + (start + 1) * a->strides[axis];
-                if (a->descr->type_num == dt->type_num && (a->flags&LN_ARRAY_ALIGNED)) {
+                if (a->descr == dt && (a->flags&LN_ARRAY_ALIGNED)) {
                     char *args[3] = {dst, (char *)sp, dst};
                     ln_intp dims[1] = {remain};
                     ln_intp steps[3] = {0, a->strides[axis], 0};
-                    if(reduction_apply_loop(loop,args,dims,steps,dt,err)<0){free(cast_buffer);ln_array_free(work);return NULL;}
+                    if(apply_ordered_loop(loop,args,dims,steps,dt,op,err)<0){free(cast_buffer);ln_array_free(work);return NULL;}
                 }
                 else {
                     while (remain > 0) {
@@ -2855,7 +2876,7 @@ reduceat_general_new(const ln_array *a, const ln_intp *indices,
                         char *args[3] = {dst, cast_buffer, dst};
                         ln_intp dims[1] = {chunk};
                         ln_intp steps[3] = {0, (ln_intp)dt->elsize, 0};
-                        if(reduction_apply_loop(loop,args,dims,steps,dt,err)<0){free(cast_buffer);ln_array_free(work);return NULL;}
+                        if(apply_ordered_loop(loop,args,dims,steps,dt,op,err)<0){free(cast_buffer);ln_array_free(work);return NULL;}
                         sp += chunk * a->strides[axis];
                         remain -= chunk;
                     }

@@ -1,0 +1,23 @@
+local lr = require("luaray")
+
+local min = lr.ufunc("minimum")
+local max = lr.ufunc("maximum")
+local values = lr.array({5, 3, 4, 9, 2}, "int16")
+assert(lr.array_equal(min:accumulate(values), {5, 3, 3, 3, 2}))
+assert(min:accumulate(values).dtype == "int16")
+assert(lr.array_equal(max:reduceat(values, {1, 3, 3}), {5, 4, 9}))
+local out = lr.empty({5}, "uint8")
+local signed = lr.array({2, -1, 5, -2, 3}, "int16")
+assert(min:accumulate(signed, {out = out}) == out)
+assert(lr.array_equal(out, {2, 255, 255, 254, 254}))
+assert(lr.array_equal(min:accumulate(signed, {dtype = "uint8"}), {2, 2, 2, 2, 2}))
+
+local nan = 0/0
+local special = lr.array({3.5, nan, 2.5})
+assert(lr.array_equal(lr.ufunc("fmin"):accumulate(special), {3.5, 3.5, 2.5}))
+assert(lr.isnan(min:accumulate(special)[3]))
+local dates = lr.array({"2025", "1980", "NaT", "1900"}, "datetime64[Y]")
+assert(max:accumulate(dates)[3].isnat)
+assert(tostring(lr.ufunc("fmax"):accumulate(dates)[4]) == "2025")
+assert(not pcall(min.accumulate, min, lr.array(5)))
+assert(not pcall(max.reduceat, max, values, {1, 6}))

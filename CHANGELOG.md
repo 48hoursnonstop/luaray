@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.226.0-dev
+
+Adds cumulative and segmented minima and maxima for numeric and temporal
+arrays, including the NaN-skipping `fmin` and `fmax` variants.
+
 ## 0.225.0-dev
 
 Adds `ufunc:at` with sequential updates at repeated indices, broadcasting

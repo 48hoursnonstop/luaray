@@ -92,7 +92,11 @@ typedef enum ln_binary_op {
 typedef enum ln_reduce_op {
     LN_REDUCE_SUM = 0,
     LN_REDUCE_PROD = 1,
-    LN_REDUCE_MEAN = 2
+    LN_REDUCE_MEAN = 2,
+    LN_REDUCE_MINIMUM,
+    LN_REDUCE_MAXIMUM,
+    LN_REDUCE_FMIN,
+    LN_REDUCE_FMAX
 } ln_reduce_op;
 
 typedef intptr_t ln_intp;

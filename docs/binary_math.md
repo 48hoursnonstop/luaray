@@ -167,9 +167,21 @@ assert(lr.array_equal(all_pairs, {{11, 21, 31}, {12, 22, 32}}))
 ```
 
 Binary ufuncs provide `outer`. `add`, `multiply`, `minimum`, and `maximum`
-provide `reduce`; its default axis is 1 and `axis = false` selects all axes.
-`add` and `multiply` also provide `accumulate` and `reduceat`. Axis and index
-arguments use the library's one-based conventions.
+provide `reduce`. Its default axis is 1 and `axis = false` selects all axes.
+`add`, `multiply`, `minimum`, `maximum`, `fmin`, and `fmax` provide
+`accumulate` and `reduceat`.
+
+```lua
+local lr = require("luaray")
+local values = lr.array({5, 3, 7, 2}, "int16")
+assert(lr.array_equal(lr.ufunc("minimum"):accumulate(values), {5, 3, 3, 2}))
+assert(lr.array_equal(lr.ufunc("maximum"):reduceat(values, {1, 3}), {5, 7}))
+```
+
+Cumulative extrema preserve the input dtype by default. The `fmin` and
+`fmax` variants use valid values when paired with NaN or NaT. Axis and
+index arguments use one-based positions. Negative positions count from
+the end.
 
 ### Inspect dtype resolution before computing
 

@@ -169,9 +169,20 @@ assert(lr.array_equal(pares, {{11, 21, 31}, {12, 22, 32}}))
 
 Las ufuncs binarias ofrecen `outer`. `add`, `multiply`, `minimum` y
 `maximum` ofrecen `reduce`. El eje por defecto es 1 y `axis = false`
-selecciona todos los ejes. `add` y `multiply` también ofrecen `accumulate`
-y `reduceat`. Los ejes y los índices siguen la convención de base uno
-de la biblioteca.
+selecciona todos los ejes. `add`, `multiply`, `minimum`, `maximum`,
+`fmin` y `fmax` ofrecen `accumulate` y `reduceat`.
+
+```lua
+local lr = require("luaray")
+local valores = lr.array({5, 3, 7, 2}, "int16")
+assert(lr.array_equal(lr.ufunc("minimum"):accumulate(valores), {5, 3, 3, 2}))
+assert(lr.array_equal(lr.ufunc("maximum"):reduceat(valores, {1, 3}), {5, 7}))
+```
+
+Los mínimos y máximos acumulados conservan por defecto el dtype de
+entrada. `fmin` y `fmax` eligen el valor válido al compararlo con NaN o NaT.
+Los ejes e índices usan posiciones de base uno. Las posiciones negativas
+cuentan desde el final.
 
 ### Consultar la resolución de dtypes antes de calcular
 

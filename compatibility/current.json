@@ -1,5 +1,5 @@
 {
-  "version": "0.235.0-dev",
+  "version": "0.238.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -8,8 +8,8 @@
   "status": "implemented_partial",
   "availability_inventory": {
     "scoped_names": 675,
-    "available_callables": 574,
-    "missing_bindings": 100,
+    "available_callables": 575,
+    "missing_bindings": 99,
     "not_applicable_to_lua": 1,
     "complete_apis_declared": 0,
     "scope": "Direct public callable names; not overall compatibility"
@@ -163,7 +163,7 @@
     "Zero-width S0/U0 string sum follows non-reorderable addition with no identity, explicit mask/seed requirements, descriptor/out resolution and initialized zero-stride results. Ordinary nonzero-width string sum remains rejected. General string seeds and variable StringDType remain unavailable.",
     "Numeric sum commits seeds before string conversion errors for disjoint non-scalar inputs/outputs. General overlapping string/numeric reduction failure writeback and output/mask overlap remain uncertified and retain staged execution.",
     "The source oracle isolates dtype/output combinations in fresh NumPy processes after reproducing history-dependent dispatch. These cache-history variations are not a Lua compatibility target; scalar adapters and ABI padding exclusions are explicit.",
-    "Integer invert/count/shifts/gcd/lcm use native ArrayMethods with shared broadcasting, masks, alias protection and same-kind output. Only out/where table keys are accepted; full ufunc methods and dtype/casting/order protocols remain unavailable.",
+    "Integer invert, count, shifts, gcd and lcm share typed numeric signatures, casting, allocation order, masks and alias-protected out writes. Exact DType coverage depends on the registered operation.",
     "Population count uses absolute signed magnitude and returns uint8. Default shifts distinguish exact array signatures from weak scalar/default-loop alias selection; uniform gcd/lcm promote aliases separately and reject an all-Boolean dtype. All host ABIs and operand combinations remain uncertified.",
     "Lua array ~, << and >> follow the NumPy integer operation semantics. Negative counts do not reverse direction; signed right shifts extend the sign, oversized shifts give zero/sign fill, and weak scalar bounds are checked before execution.",
     "Boolean-to-numeric casts normalize truth for noncanonical raw bytes; same-descriptor Boolean identity copies preserve bytes. Numeric promotion now mirrors the source upper triangle to keep equivalent alias choices symmetric.",
@@ -199,7 +199,8 @@
     "Polynomial division uses descending powers. Complex comparisons used eight machine epsilons of each real component dtype.",
     "vectorize preserves an explicitly selected fixed-width text dtype. NumPy 2.5.5 can discard that width in its otypes parser; the fixture has ten explicit width controls. The Array API namespace currently exposes CPU devices only.",
     "Exhaustive contraction planning supports up to seven operands. Paths use one-based operand positions and return numeric estimates. Planned kernels can differ from NumPy BLAS in rounding and keep-order layout.",
-    "Explicit ufunc dtype and signature selection currently supports native numeric DTypes. Floating-point warning state and some specialized kernels have separate interfaces."
+    "Explicit ufunc dtype and signature selection currently supports native numeric DTypes. Floating-point warning state and some specialized kernels have separate interfaces.",
+    "File mappings target regular POSIX files. The inferred data range must begin inside the file; one NumPy 2.5.5 empty-file control accepts an offset beyond EOF as an empty mapping."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -213,12 +214,12 @@
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "ufunc-call-controls": 379,
-    "ufunc-dtype": 410,
-    "ufunc-signature": 378
+    "integer-ufunc-options": 264,
+    "ufunc-signature-query": 330,
+    "memmap": 334
   },
-  "new_reference_checks": 14746,
-  "new_check_semantics": "ufunc call casting, memory order, numeric output dtype and explicit signatures",
+  "new_reference_checks": 12815,
+  "new_check_semantics": "typed integer ufunc options, signature queries and POSIX file-backed arrays",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -390,10 +391,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "e08162fc395cf0193dc75fc5372de2c5d7fc36550f43bc340395b8f1bd4e1488",
-      "files": 546
+      "sha256": "ab5a0405a81f30b375437ada0fb426be75a2843e642af0ab1b927d78a4b094a6",
+      "files": 551
     },
-    "version": "0.235.0-dev",
+    "version": "0.238.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -474,7 +475,9 @@
       "lua_iterator_writeback",
       "ln_float_format",
       "lua_float_format",
-      "lua_zip"
+      "lua_zip",
+      "ln_memmap",
+      "lua_memmap"
     ],
     "instrumented_harnesses": [
       "tests/runner.c",
@@ -593,6 +596,8 @@
         "ln_float_format.o",
         "lua_float_format.o",
         "lua_zip.o",
+        "ln_memmap.o",
+        "lua_memmap.o",
         "runner.o",
         "tests/test_matrix_core.o",
         "tests/test_comparison134_core.o",
@@ -776,12 +781,15 @@
       "matrix232-einsum-execution.lua",
       "matrix233-ufunc-call-controls.lua",
       "matrix234-ufunc-dtype.lua",
-      "matrix235-ufunc-signature.lua"
+      "matrix235-ufunc-signature.lua",
+      "matrix236-integer-ufunc-options.lua",
+      "matrix237-ufunc-signature-query.lua",
+      "matrix238-memmap.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.235.0-dev-sanitizers.log",
-    "reused_sanitized_object_count": 66
+    "log": "artifacts/matrix-0.238.0-dev-sanitizers.log",
+    "reused_sanitized_object_count": 67
   },
   "iterator_range196_differences": {
     "cases": 270,
@@ -800,6 +808,7 @@
       "native_int64_aliases": 9
     },
     "225_mixed_dtype_error_controls": 1,
-    "230_explicit_text_width_controls": 10
+    "230_explicit_text_width_controls": 10,
+    "238_past_end_inference_controls": 1
   }
 }

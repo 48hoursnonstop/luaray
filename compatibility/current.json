@@ -1,5 +1,5 @@
 {
-  "version": "0.238.0-dev",
+  "version": "0.241.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -200,7 +200,8 @@
     "vectorize preserves an explicitly selected fixed-width text dtype. NumPy 2.5.5 can discard that width in its otypes parser; the fixture has ten explicit width controls. The Array API namespace currently exposes CPU devices only.",
     "Exhaustive contraction planning supports up to seven operands. Paths use one-based operand positions and return numeric estimates. Planned kernels can differ from NumPy BLAS in rounding and keep-order layout.",
     "Explicit ufunc dtype and signature selection currently supports native numeric DTypes. Floating-point warning state and some specialized kernels have separate interfaces.",
-    "File mappings target regular POSIX files. The inferred data range must begin inside the file; one NumPy 2.5.5 empty-file control accepts an offset beyond EOF as an empty mapping."
+    "File mappings target regular POSIX files. The inferred data range must begin inside the file; one NumPy 2.5.5 empty-file control accepts an offset beyond EOF as an empty mapping.",
+    "Mapped NPY data uses complete existing payloads when loading. The malformed writable fixture records NumPy extending one truncated file; LuaRay checks that loading leaves the file bytes intact."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -214,12 +215,12 @@
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "integer-ufunc-options": 264,
-    "ufunc-signature-query": 330,
-    "memmap": 334
+    "memmap-handle": 192,
+    "npy-mmap": 148,
+    "open-memmap": 168
   },
-  "new_reference_checks": 12815,
-  "new_check_semantics": "typed integer ufunc options, signature queries and POSIX file-backed arrays",
+  "new_reference_checks": 16133,
+  "new_check_semantics": "borrowed file mappings and mapped NPY loads and creation",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -391,10 +392,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "ab5a0405a81f30b375437ada0fb426be75a2843e642af0ab1b927d78a4b094a6",
-      "files": 551
+      "sha256": "375a9b8804c9c50fb3dbfce77241a90077ed04410f27c70d4849a14eb294a0e9",
+      "files": 553
     },
-    "version": "0.238.0-dev",
+    "version": "0.241.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -784,12 +785,15 @@
       "matrix235-ufunc-signature.lua",
       "matrix236-integer-ufunc-options.lua",
       "matrix237-ufunc-signature-query.lua",
-      "matrix238-memmap.lua"
+      "matrix238-memmap.lua",
+      "matrix239-memmap-handle.lua",
+      "matrix240-npy-mmap.lua",
+      "matrix241-open-memmap.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.238.0-dev-sanitizers.log",
-    "reused_sanitized_object_count": 67
+    "log": "artifacts/matrix-0.241.0-dev-sanitizers.log",
+    "reused_sanitized_object_count": 110
   },
   "iterator_range196_differences": {
     "cases": 270,
@@ -809,6 +813,7 @@
     },
     "225_mixed_dtype_error_controls": 1,
     "230_explicit_text_width_controls": 10,
-    "238_past_end_inference_controls": 1
+    "238_past_end_inference_controls": 1,
+    "240_truncated_writable_controls": 1
   }
 }

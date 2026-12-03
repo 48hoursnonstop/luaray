@@ -125,7 +125,10 @@ assert(names:get(1, 2) == "ñ" and names:get(2, 2) == "é")
 ```
 
 `skip_header` cuenta líneas de entrada. `max_rows` cuenta filas
-aceptadas. `usecols` usa índices desde uno y resuelve los índices
+aceptadas. `skip_footer` descarta los últimos registros antes de
+convertirlos, sin contar líneas vacías o de comentarios. Elige entre
+un `skip_footer` positivo y `max_rows` en cada lectura.
+`usecols` usa índices desde uno y resuelve los índices
 negativos a partir de la primera fila de datos. `invalid_raise = false`
 omite filas con un número de columnas incompatible y emite avisos de Lua.
 El lector admite arrays homogéneos con espacios en blanco, separadores
@@ -139,6 +142,14 @@ local table_data = lr.genfromtxt({"001020", "003040"}, {
   delimiter = {3, 3}, dtype = "int32"
 })
 assert(lr.array_equal(table_data, {{1, 20}, {3, 40}}))
+```
+
+```lua
+local lr = require("luaray")
+local data = lr.genfromtxt({"x,y", "1,2", "3,4", "fin de la exportación", "# nota"}, {
+  delimiter = ",", skip_header = 1, skip_footer = 1
+})
+assert(lr.array_equal(data, {{1, 2}, {3, 4}}))
 ```
 
 ## Escribir una tabla con savetxt

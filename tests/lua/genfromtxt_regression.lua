@@ -69,3 +69,11 @@ local widths = lr.genfromtxt({"é字12Z", "猫😀34"}, {
 assert(lr.array_equal(widths, {{"é字", "12", "", "Z"}, {"猫😀", "34", "", ""}}))
 assert(not pcall(lr.genfromtxt, {"abc"}, {delimiter = -2}))
 assert(not pcall(lr.genfromtxt, {"abc"}, {delimiter = {2, -1}}))
+
+local footer = read({"head", "1,2", "3,4", "invalid footer", "", "# note"}, {
+  skip_header = 1, skip_footer = 1, loose = false
+})
+assert(lr.array_equal(footer, {{1, 2}, {3, 4}}))
+assert(read({"1,2"}, {skip_footer = math.maxinteger}).size == 0)
+assert(not pcall(read, {"1,2"}, {skip_footer = 1, max_rows = 1}))
+assert(not pcall(read, {"1,2", "", "# note", "3", "4,5"}, {skip_footer = 1}))

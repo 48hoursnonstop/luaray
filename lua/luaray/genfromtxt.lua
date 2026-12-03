@@ -2,7 +2,7 @@ local text_input = require("luaray.text_input")
 
 return function(lr)
   local missing_options = {
-    dtype=true, comments=true, delimiter=true, skip_header=true, max_rows=true,
+    dtype=true, comments=true, delimiter=true, skip_header=true, skip_footer=true, max_rows=true,
     usecols=true, ndmin=true, unpack=true, missing_values=true, filling_values=true,
     loose=true, invalid_raise=true, autostrip=true
   }
@@ -189,6 +189,10 @@ return function(lr)
     local selected = text_input.columns_option(input.usecols)
     if selected and #selected == 0 then selected = nil end
     local max_rows = text_input.nonnegative(input.max_rows, math.maxinteger, "max_rows")
+    local skip_footer = text_input.nonnegative(input.skip_footer, 0, "skip_footer")
+    if skip_footer > 0 and input.max_rows ~= nil then
+      error("skip_footer cannot be combined with max_rows", 3)
+    end
     local ndmin = text_input.nonnegative(input.ndmin, 0, "ndmin")
     if max_rows == 0 then error("max_rows must be at least one", 3) end
     if ndmin > 2 then error("ndmin must be at most two", 3) end
@@ -226,63 +230,90 @@ return function(lr)
     return {
       dtype=dtype, delimiter=delimiter, widths=widths, comments=comments and {comments} or {},
       selected=selected, ndmin=ndmin, skip=text_input.nonnegative(input.skip_header, 0, "skip_header"),
-      unpack=input.unpack, max=max_rows, strip_line=true, loose=input.loose ~= false,
+      unpack=input.unpack, max=max_rows, skip_footer=skip_footer, strip_line=true, loose=input.loose ~= false,
       invalid_raise=input.invalid_raise ~= false, missing=missing, common_missing=common_missing,
       autostrip=input.autostrip,
       fills=fills
     }
   end
 
+  local function text_rows(lines, config)
+    local line_number = 0
+    local function next_row()
+      while true do
+        local line = lines()
+        if line == nil then return end
+        if type(line) ~= "string" then error("genfromtxt requires text lines", 3) end
+        line_number = line_number + 1
+        local fields = line_number > config.skip and text_input.read_fields(line, config)
+        if fields then return fields, line_number end
+      end
+    end
+
+    local footer = config.skip_footer
+    if footer == 0 then return next_row end
+    local pending, cursor = {}, 1
+    return function()
+      while #pending < footer do
+        local fields, number = next_row()
+        if fields == nil then return end
+        pending[#pending + 1] = {fields, number}
+      end
+      local fields, number = next_row()
+      if fields == nil then return end
+      local oldest = pending[cursor]
+      pending[cursor] = {fields, number}
+      cursor = cursor % footer + 1
+      return oldest[1], oldest[2]
+    end
+  end
+
   local function load_missing(lines, config)
-    local rows, values, line_number = 0, {}, 0
+    local rows, values = 0, {}
     local projection, columns
     local parse, cast_fill = field_operations(config.dtype)
+    local next_row = text_rows(lines, config)
     while rows < config.max do
-      local line = lines()
-      if line == nil then break end
-      if type(line) ~= "string" then error("genfromtxt requires text lines", 3) end
-      line_number = line_number + 1
-      local fields = line_number > config.skip and text_input.read_fields(line, config)
-      if fields then
-        if columns == nil then
-          projection = {}
-          columns = config.selected and #config.selected or #fields
-          for i = 1, columns do
-            local index = config.selected and config.selected[i] or i
-            if index < 0 then index = #fields + index + 1 end
-            projection[i] = index
-          end
+      local fields, line_number = next_row()
+      if fields == nil then break end
+      if columns == nil then
+        projection = {}
+        columns = config.selected and #config.selected or #fields
+        for i = 1, columns do
+          local index = config.selected and config.selected[i] or i
+          if index < 0 then index = #fields + index + 1 end
+          projection[i] = index
         end
-        local valid = config.selected ~= nil or #fields == columns
-        for _, index in ipairs(projection) do
-          if fields[index] == nil then
-            valid = false
-            break
-          end
+      end
+      local valid = config.selected ~= nil or #fields == columns
+      for _, index in ipairs(projection) do
+        if fields[index] == nil then
+          valid = false
+          break
         end
-        if valid then
-          for i, index in ipairs(projection) do
-            local token = fields[index]
-            if config.autostrip then token = strip_field(token) end
-            local value = parse(token)
-            if value == nil then
-              local marker = strip_field(token)
-              if not config.loose and not (config.common_missing[marker] or
-                  (config.missing and marker == config.missing[i])) then
-                error("cannot convert field on input line " .. line_number, 3)
-              end
-              local fills = config.fills
-              if type(fills) == "table" then fills = fills[i] end
-              value = cast_fill(fills)
+      end
+      if valid then
+        for i, index in ipairs(projection) do
+          local token = fields[index]
+          if config.autostrip then token = strip_field(token) end
+          local value = parse(token)
+          if value == nil then
+            local marker = strip_field(token)
+            if not config.loose and not (config.common_missing[marker] or
+                (config.missing and marker == config.missing[i])) then
+              error("cannot convert field on input line " .. line_number, 3)
             end
-            values[#values + 1] = value
+            local fills = config.fills
+            if type(fills) == "table" then fills = fills[i] end
+            value = cast_fill(fills)
           end
-          rows = rows + 1
-        else
-          local message = "unexpected column count on input line " .. line_number
-          if config.invalid_raise then error(message, 3) end
-          warn(message)
+          values[#values + 1] = value
         end
+        rows = rows + 1
+      else
+        local message = "unexpected column count on input line " .. line_number
+        if config.invalid_raise then error(message, 3) end
+        warn(message)
       end
     end
     local dtype = config.dtype

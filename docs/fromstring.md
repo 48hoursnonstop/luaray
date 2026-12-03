@@ -120,6 +120,9 @@ assert(names:get(1, 2) == "ñ" and names:get(2, 2) == "é")
 ```
 
 `skip_header` counts input lines. `max_rows` counts accepted rows.
+`skip_footer` drops the final records before conversion, excluding
+blank and comment-only lines from the count. Choose either a positive
+`skip_footer` or `max_rows` for a read.
 `usecols` uses one-based indices and resolves negative indices from
 the first data row. `invalid_raise = false` skips rows with incompatible
 column counts and emits Lua warnings. The current reader handles
@@ -134,6 +137,14 @@ local table_data = lr.genfromtxt({"001020", "003040"}, {
   delimiter = {3, 3}, dtype = "int32"
 })
 assert(lr.array_equal(table_data, {{1, 20}, {3, 40}}))
+```
+
+```lua
+local lr = require("luaray")
+local data = lr.genfromtxt({"x,y", "1,2", "3,4", "end of export", "# note"}, {
+  delimiter = ",", skip_header = 1, skip_footer = 1
+})
+assert(lr.array_equal(data, {{1, 2}, {3, 4}}))
 ```
 
 ## Write a table with savetxt

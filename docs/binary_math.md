@@ -170,3 +170,27 @@ Binary ufuncs provide `outer`. `add`, `multiply`, `minimum`, and `maximum`
 provide `reduce`; its default axis is 1 and `axis = false` selects all axes.
 `add` and `multiply` also provide `accumulate` and `reduceat`. Axis and index
 arguments use the library's one-based conventions.
+
+### Inspect dtype resolution before computing
+
+`operation:resolve_dtypes(dtypes, options)` returns an ordered table of
+descriptors for the native loop's inputs and outputs. Supply dtype names or
+descriptors for typed inputs. A Lua integer, float, or complex value
+indicates a weak scalar kind. The resolution uses its kind independently
+of its magnitude.
+
+```lua
+local lr = require("luaray")
+local add = lr.ufunc("add")
+local promoted = add:resolve_dtypes({lr.types.int32, "float32"})
+assert(promoted[1] == lr.types.float64 and promoted[3] == lr.types.float64)
+local weak = add:resolve_dtypes({lr.types.float32, 0.0})
+assert(weak[1] == lr.types.float32 and weak[3] == lr.types.float32)
+```
+
+Output slots may be omitted or set to `false`. A dtype in an output slot
+checks whether the selected loop can cast to that dtype. The optional
+`casting` rule defaults to `"same_kind"`. Mixed weak and typed inputs are
+supported for binary ufuncs. The reported descriptors describe LuaRay's
+actual numerical loops, including its direct integer and boolean
+`signbit` loops.

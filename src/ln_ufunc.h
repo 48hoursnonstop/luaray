@@ -87,6 +87,11 @@ struct ln_ufunc {
 const ln_ufunc *ln_ufunc_by_name(const char *name);
 size_t ln_ufunc_registry_count(void);
 
+/* Resolve a registered loop and its descriptors without executing it.
+ * Numeric weak operands are interpreted by kind and their values are ignored. */
+int ln_ufunc_resolve_types(const ln_ufunc *ufunc, const ln_ufunc_operand *operands,
+                          ln_ufunc_resolution *resolution, ln_error *err);
+
 /* Execute a ufunc.  `outputs` has ufunc->nout entries; NULL entries are
  * allocated using the resolved output descriptor and replaced in-place.
  * Non-NULL outputs are borrowed and receive same_kind-cast writeback.

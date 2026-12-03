@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.224.0-dev
+
+Adds ufunc dtype resolution before execution, with strong descriptors,
+weak Lua scalar kinds, casting rules, and output dtype constraints.
+
 ## 0.223.0-dev
 
 Adds callable ufunc descriptors with native loop metadata and outer

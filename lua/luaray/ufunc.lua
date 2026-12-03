@@ -66,6 +66,10 @@ return function(lr)
     return lr[states[self].info.name .. "_reduceat"](lr.asanyarray(input), indices, ...)
   end
 
+  function methods:resolve_dtypes(dtypes, options)
+    return lr._ufunc_resolve_dtypes(states[self].info.name, dtypes, options)
+  end
+
   local metatable = {
     __name = "luaray.ufunc",
     __call = function(self, ...) return states[self].execute(...) end,

@@ -854,6 +854,71 @@ resolve_loop_descriptors(const ln_ufunc *u, const ln_ufunc_loop *method,
     return 0;
 }
 
+static int
+resolve_call(const ln_ufunc *u, const ln_array *const *inputs,
+             ln_ufunc_resolution *resolution, ln_error *err)
+{
+    const ln_ufunc_loop *method = NULL;
+    if (!u->resolve || u->resolve(u, inputs, &method, err) < 0)
+        return -1;
+    if (!method || !method->loop) {
+        ufunc_error(err, "ufunc resolver returned no numerical loop");
+        return -1;
+    }
+    return resolve_loop_descriptors(u, method, inputs, resolution, err);
+}
+
+int
+ln_ufunc_resolve_types(const ln_ufunc *u, const ln_ufunc_operand *operands,
+                      ln_ufunc_resolution *resolution, ln_error *err)
+{
+    if (!u || !operands || !resolution || u->nin < 1 || u->nout < 1
+            || u->nin + u->nout > LN_UFUNC_MAXARGS) {
+        ufunc_error(err, "invalid ufunc type query");
+        return -1;
+    }
+    const ln_array *inputs[LN_UFUNC_MAXARGS] = {0};
+    ln_array temporary[LN_UFUNC_MAXARGS] = {{0}};
+    ln_clongdouble storage[LN_UFUNC_MAXARGS] = {{0}};
+    int weak = -1, strong = -1;
+    for (int i = 0; i < u->nin; ++i) {
+        const ln_dtype *dtype;
+        switch (operands[i].kind) {
+        case LN_UFUNC_OPERAND_ARRAY:
+            if (!operands[i].array || !operands[i].array->descr) {
+                ufunc_error(err, "ufunc type query requires an input descriptor");
+                return -1;
+            }
+            inputs[i] = operands[i].array;
+            strong = i;
+            continue;
+        case LN_UFUNC_WEAK_BOOL: dtype = ln_dtype_by_num(LN_BOOL); break;
+        case LN_UFUNC_WEAK_INT: dtype = ln_dtype_by_name("intp"); break;
+        case LN_UFUNC_WEAK_FLOAT: dtype = ln_dtype_by_num(LN_DOUBLE); break;
+        case LN_UFUNC_WEAK_COMPLEX: dtype = ln_dtype_by_num(LN_CDOUBLE); break;
+        default:
+            ufunc_error(err, "ufunc type query requires a dtype or a numeric weak operand");
+            return -1;
+        }
+        weak = i;
+        temporary[i].descr = dtype;
+        temporary[i].data = (char *)&storage[i];
+        temporary[i].flags = LN_ARRAY_ALIGNED | LN_ARRAY_C_CONTIGUOUS | LN_ARRAY_F_CONTIGUOUS;
+        inputs[i] = &temporary[i];
+    }
+    if (weak >= 0 && strong >= 0) {
+        if (u->nin != 2) {
+            ufunc_error(err, "mixed weak and strong dtype queries require a binary ufunc");
+            return -1;
+        }
+        ln_ufunc_operand zero = {.kind = operands[weak].kind};
+        if (materialize_weak_operand(u, &zero, inputs[strong], &temporary[weak],
+                                    (unsigned char *)&storage[weak], err) < 0)
+            return -1;
+    }
+    return resolve_call(u, inputs, resolution, err);
+}
+
 int
 ln_ufunc_execute_operands(const ln_ufunc *u,const ln_ufunc_operand *operands,
                           ln_array **outputs,const ln_array *where,ln_error *err)
@@ -895,10 +960,9 @@ ln_ufunc_execute_operands(const ln_ufunc *u,const ln_ufunc_operand *operands,
                                    &temps[weak_i],storage[weak_i],err)<0)return -1;
         inputs[weak_i]=&temps[weak_i];
     }
-    const ln_ufunc_loop *method=NULL;
-    if(!u->resolve||u->resolve(u,inputs,&method,err)<0||!method||!method->loop){for(int j=0;j<LN_UFUNC_MAXARGS;++j)free(dynamic_storage[j]);return -1;}
     ln_ufunc_resolution resolution;
-    if(resolve_loop_descriptors(u,method,inputs,&resolution,err)<0){for(int j=0;j<LN_UFUNC_MAXARGS;++j)free(dynamic_storage[j]);return -1;}
+    if(resolve_call(u,inputs,&resolution,err)<0){for(int j=0;j<LN_UFUNC_MAXARGS;++j)free(dynamic_storage[j]);return -1;}
+    const ln_ufunc_loop *method=resolution.method;
     for(int j=0;j<u->nin;++j)if(ln_dtype_validate_transfer(inputs[j]->descr,resolution.descrs[j],err)<0){
         for(int k=0;k<LN_UFUNC_MAXARGS;++k)free(dynamic_storage[k]);return -1;
     }

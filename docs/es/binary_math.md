@@ -172,3 +172,27 @@ Las ufuncs binarias ofrecen `outer`. `add`, `multiply`, `minimum` y
 selecciona todos los ejes. `add` y `multiply` también ofrecen `accumulate`
 y `reduceat`. Los ejes y los índices siguen la convención de base uno
 de la biblioteca.
+
+### Consultar la resolución de dtypes antes de calcular
+
+`operacion:resolve_dtypes(dtypes, opciones)` devuelve una tabla ordenada
+con los descriptores de entrada y salida de la rutina nativa. Indica
+nombres o descriptores para las entradas tipadas. Un entero, flotante
+o complejo Lua indica un escalar débil. La resolución usa su tipo
+con independencia de su magnitud.
+
+```lua
+local lr = require("luaray")
+local sumar = lr.ufunc("add")
+local promovidos = sumar:resolve_dtypes({lr.types.int32, "float32"})
+assert(promovidos[1] == lr.types.float64 and promovidos[3] == lr.types.float64)
+local debil = sumar:resolve_dtypes({lr.types.float32, 0.0})
+assert(debil[1] == lr.types.float32 and debil[3] == lr.types.float32)
+```
+
+Las posiciones de salida se pueden omitir o indicar con `false`. Un
+dtype en una posición de salida comprueba si la rutina elegida puede
+convertirse a ese dtype. La regla `casting` vale `"same_kind"` por defecto.
+Las ufuncs binarias admiten entradas débiles y tipadas en la misma llamada.
+Los descriptores muestran las rutinas que ejecuta LuaRay, incluido
+`signbit` directo para enteros y booleanos.

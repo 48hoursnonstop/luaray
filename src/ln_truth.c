@@ -52,9 +52,9 @@ static int truth_scalar(const char *src,const ln_dtype *dt,int *valid) {
 static void advance_coords(int nd,const ln_intp *dims,ln_intp *pos) {
     for(int d=nd-1;d>=0;--d){if(++pos[d]<dims[d])return;pos[d]=0;}
 }
-ln_array *ln_truth_reduce(const ln_array *a,const uint8_t *axis_flags,
-    int keepdims,const ln_array *where,int kind,ln_array *out,ln_error *err) {
-    if(!a||!a->descr||kind<0||kind>2){truth_error(err,"invalid logical reduction");return NULL;}
+ln_array *ln_truth_reduce_seeded(const ln_array *a,const uint8_t *axis_flags,
+    int keepdims,const ln_array *where,int kind,int initial,ln_array *out,ln_error *err) {
+    if(!a||!a->descr||kind<LN_TRUTH_ANY||kind>LN_TRUTH_XOR){truth_error(err,"invalid logical reduction");return NULL;}
     /* Do not inspect a->data to validate a dtype: zero-length inputs may
      * have no elements, and parametric strings can be arbitrarily wide. */
     if(!strchr("biufcSUMm",a->descr->kind)) {
@@ -80,7 +80,7 @@ ln_array *ln_truth_reduce(const ln_array *a,const uint8_t *axis_flags,
         for(int d=0;d<ond;d++)if(out->dimensions[d]!=odims[d]){
             truth_error(err,"output has incorrect shape");return NULL;
         }
-        if(kind==2){truth_error(err,"count_nonzero does not accept out");return NULL;}
+        if(kind==LN_TRUTH_COUNT){truth_error(err,"count_nonzero does not accept out");return NULL;}
     }
     ln_intp ws[LN_MAXDIMS]={0};
     if(where){
@@ -90,10 +90,10 @@ ln_array *ln_truth_reduce(const ln_array *a,const uint8_t *axis_flags,
         if(ln_broadcast_strides(a->nd,a->dimensions,where->nd,
            where->dimensions,where->strides,"where",ws,err)<0)return NULL;
     }
-    const ln_dtype *dt=(kind==2?ln_dtype_by_name("int64"):ln_dtype_by_num(LN_BOOL));
+    const ln_dtype *dt=(kind==LN_TRUTH_COUNT?ln_dtype_by_name("int64"):ln_dtype_by_num(LN_BOOL));
     ln_array *res=ln_array_new(ond,odims,dt,0,1,err);
     if(!res)return NULL;
-    if(kind==1){for(ln_intp i=0;i<nout;i++)res->data[i]=1;}
+    if(initial && kind!=LN_TRUTH_COUNT){for(ln_intp i=0;i<nout;i++)res->data[i]=1;}
     ln_intp n=ln_array_size(a);
     if(n<0){ln_array_free(res);truth_error(err,"input too large");return NULL;}
     ln_intp pos[LN_MAXDIMS]={0};
@@ -109,8 +109,9 @@ ln_array *ln_truth_reduce(const ln_array *a,const uint8_t *axis_flags,
         if(!where||*(const uint8_t*)wp){
             int ok=0,b=truth_scalar(ip,a->descr,&ok);
             if(!ok){truth_error(err,"unsupported scalar dtype");ln_array_free(res);return NULL;}
-            if(kind==0){if(b)res->data[oi]=1;}
-            else if(kind==1){if(!b)res->data[oi]=0;}
+            if(kind==LN_TRUTH_ANY){if(b)res->data[oi]=1;}
+            else if(kind==LN_TRUTH_ALL){if(!b)res->data[oi]=0;}
+            else if(kind==LN_TRUTH_XOR){res->data[oi]^=(char)b;}
             else if(b){
                 int64_t c;memcpy(&c,res->data+(size_t)oi*8,8);
                 if(c==INT64_MAX){truth_error(err,"count_nonzero overflow");ln_array_free(res);return NULL;}
@@ -130,4 +131,11 @@ ln_array *ln_truth_reduce(const ln_array *a,const uint8_t *axis_flags,
         }
     }
     return res;
+}
+
+ln_array *ln_truth_reduce(const ln_array *a, const uint8_t *axis_flags,
+    int keepdims, const ln_array *where, int kind, ln_array *out, ln_error *err)
+{
+    return ln_truth_reduce_seeded(a, axis_flags, keepdims, where, kind,
+                                  kind == LN_TRUTH_ALL, out, err);
 }

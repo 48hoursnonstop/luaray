@@ -2569,9 +2569,11 @@ ln_reduce_into_ex(const ln_array *a, const uint8_t *axis_flags,
     return rc;
 }
 
-static const ln_binary_op extrema_op[] = {
+static const ln_binary_op ordered_ops[] = {
     [LN_REDUCE_MINIMUM] = LN_OP_MINIMUM, [LN_REDUCE_MAXIMUM] = LN_OP_MAXIMUM,
     [LN_REDUCE_FMIN] = LN_OP_FMIN, [LN_REDUCE_FMAX] = LN_OP_FMAX,
+    [LN_REDUCE_LOGICAL_AND] = LN_OP_LOGICAL_AND, [LN_REDUCE_LOGICAL_OR] = LN_OP_LOGICAL_OR,
+    [LN_REDUCE_LOGICAL_XOR] = LN_OP_LOGICAL_XOR,
 };
 
 static int
@@ -2580,12 +2582,19 @@ ordered_extrema(ln_reduce_op op)
     return op >= LN_REDUCE_MINIMUM && op <= LN_REDUCE_FMAX;
 }
 
+static int
+ordered_logical(ln_reduce_op op)
+{
+    return op >= LN_REDUCE_LOGICAL_AND && op <= LN_REDUCE_LOGICAL_XOR;
+}
+
 static ln_strided_binary_loop
 ordered_reduction_loop(const ln_dtype *dtype, ln_reduce_op op)
 {
+    if (ordered_logical(op)) return ln_get_binary_loop(ordered_ops[op], LN_BOOL);
     if (!ordered_extrema(op)) return reduction_binary_loop(dtype, op == LN_REDUCE_PROD);
     if (dtype->kind == 'm' || dtype->kind == 'M') return ln_datetime_minmax_loop;
-    return ln_get_binary_loop(extrema_op[op], dtype->type_num);
+    return ln_get_binary_loop(ordered_ops[op], dtype->type_num);
 }
 
 static int
@@ -2593,8 +2602,9 @@ apply_ordered_loop(ln_strided_binary_loop loop, char **args, const ln_intp *dime
                    const ln_intp *steps, const ln_dtype *dtype, ln_reduce_op op,
                    ln_error *err)
 {
-    if (!ordered_extrema(op)) return reduction_apply_loop(loop, args, dimensions, steps, dtype, err);
-    ln_binary_op binary = extrema_op[op];
+    if (!ordered_extrema(op) && !ordered_logical(op))
+        return reduction_apply_loop(loop, args, dimensions, steps, dtype, err);
+    ln_binary_op binary = ordered_ops[op];
     loop(args, dimensions, steps, &binary);
     return 0;
 }
@@ -2603,6 +2613,8 @@ static const ln_dtype *
 resolve_accumulate_dtype(const ln_array *a, const ln_dtype *requested,
                          const ln_dtype *out_dtype,ln_reduce_op op)
 {
+    if (ordered_logical(op))
+        return !requested || requested->type_num == LN_BOOL ? ln_dtype_by_num(LN_BOOL) : NULL;
     if (ordered_extrema(op)) {
         if (requested) return requested->kind == a->descr->kind && ln_datetime_metadata(requested)
                               ? a->descr : requested;
@@ -2637,7 +2649,7 @@ accumulate_general_new(const ln_array *a, int axis, const ln_dtype *requested,
         seterr(err, "axis out of bounds");
         return NULL;
     }
-    if (op != LN_REDUCE_SUM && op != LN_REDUCE_PROD && !ordered_extrema(op)) {
+    if (op != LN_REDUCE_SUM && op != LN_REDUCE_PROD && !ordered_extrema(op) && !ordered_logical(op)) {
         seterr(err, "unsupported accumulate operation");
         return NULL;
     }
@@ -2657,7 +2669,7 @@ accumulate_general_new(const ln_array *a, int axis, const ln_dtype *requested,
     reduction_keeporder_strides(work, a, no_reduce, 0);
     /* The upstream READWRITE accumulation iterator casts an existing text
      * destination before writing. Reuse the private result for that cast. */
-    if (!ordered_extrema(op) && out && (out->descr->kind=='S' || out->descr->kind=='U') &&
+    if (!ordered_extrema(op) && !ordered_logical(op) && out && (out->descr->kind=='S' || out->descr->kind=='U') &&
             copy_cast_same_shape_core(out,work,err)<0) {
         ln_array_free(work);
         return NULL;
@@ -2767,7 +2779,7 @@ reduceat_general_new(const ln_array *a, const ln_intp *indices,
         seterr(err, "axis out of bounds");
         return NULL;
     }
-    if (op != LN_REDUCE_SUM && op != LN_REDUCE_PROD && !ordered_extrema(op)) {
+    if (op != LN_REDUCE_SUM && op != LN_REDUCE_PROD && !ordered_extrema(op) && !ordered_logical(op)) {
         seterr(err, "unsupported reduceat operation");
         return NULL;
     }

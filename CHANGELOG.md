@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.227.0-dev
+
+Adds reductions, accumulation, and segmented reductions for logical ufuncs.
+Logical reductions support initial truth values, boolean masks, and supplied
+output arrays.
+
 ## 0.226.0-dev
 
 Adds cumulative and segmented minima and maxima for numeric and temporal

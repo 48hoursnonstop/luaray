@@ -183,6 +183,18 @@ Cumulative extrema preserve the input dtype by default. The `fmin` and
 index arguments use one-based positions. Negative positions count from
 the end.
 
+`logical_and`, `logical_or`, and `logical_xor` also provide all three
+folds. `logical_xor:reduce` returns true when an odd number of selected
+values are true. Use `initial` to include a starting truth value.
+
+```lua
+local lr = require("luaray")
+local xor = lr.ufunc("logical_xor")
+assert(not xor:reduce({true, false, true}))
+assert(xor:reduce({true, false, true}, {initial = true}))
+assert(lr.array_equal(xor:accumulate({1, 1, 0, 1}), {true, false, false, true}))
+```
+
 ### Inspect dtype resolution before computing
 
 `operation:resolve_dtypes(dtypes, options)` returns an ordered table of

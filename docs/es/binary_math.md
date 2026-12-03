@@ -184,6 +184,19 @@ entrada. `fmin` y `fmax` eligen el valor válido al compararlo con NaN o NaT.
 Los ejes e índices usan posiciones de base uno. Las posiciones negativas
 cuentan desde el final.
 
+`logical_and`, `logical_or` y `logical_xor` también ofrecen las tres
+operaciones. `logical_xor:reduce` devuelve verdadero cuando hay una
+cantidad impar de valores verdaderos seleccionados. Usa `initial` para
+incluir un valor lógico inicial.
+
+```lua
+local lr = require("luaray")
+local xor = lr.ufunc("logical_xor")
+assert(not xor:reduce({true, false, true}))
+assert(xor:reduce({true, false, true}, {initial = true}))
+assert(lr.array_equal(xor:accumulate({1, 1, 0, 1}), {true, false, false, true}))
+```
+
 ### Consultar la resolución de dtypes antes de calcular
 
 `operacion:resolve_dtypes(dtypes, opciones)` devuelve una tabla ordenada

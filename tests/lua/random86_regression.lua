@@ -1,5 +1,5 @@
 local np=require('luaray_core')
-assert(np._version=='0.226.0-dev')
+assert(np._version=='0.227.0-dev')
 local checks=0
 local function invalid(f)
  local a=np.random.default_rng(860086)

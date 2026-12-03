@@ -14,8 +14,9 @@ local identities = {
 }
 
 local reductions = {add = "sum", multiply = "prod", minimum = "min", maximum = "max"}
-local extrema = {minimum = true, maximum = true, fmin = true, fmax = true}
-local ordered = {add = true, multiply = true}
+local logical = {logical_and = true, logical_or = true, logical_xor = true}
+local ordered = {add = true, multiply = true, minimum = true, maximum = true,
+                 fmin = true, fmax = true, logical_and = true, logical_or = true, logical_xor = true}
 
 local function copy(source)
   local result = {}
@@ -52,6 +53,7 @@ return function(lr)
     elseif opts.axis == false then opts.axis = nil end
     local name = states[self].info.name
     local array = lr.asanyarray(input)
+    if logical[name] then return lr._ufunc_logical_reduce(name, array, next(opts) and opts or nil) end
     if opts.dtype ~= nil and (name == "minimum" or name == "maximum") then
       array = lr.astype(array, opts.dtype)
       opts.dtype = nil
@@ -60,17 +62,11 @@ return function(lr)
   end
 
   function methods:accumulate(input, ...)
-    local name = states[self].info.name
-    local array = lr.asanyarray(input)
-    if extrema[name] then return lr._extrema_accumulate(name, array, ...) end
-    return lr[name .. "_accumulate"](array, ...)
+    return lr._ufunc_accumulate(states[self].info.name, lr.asanyarray(input), ...)
   end
 
   function methods:reduceat(input, indices, ...)
-    local name = states[self].info.name
-    local array = lr.asanyarray(input)
-    if extrema[name] then return lr._extrema_reduceat(name, array, indices, ...) end
-    return lr[name .. "_reduceat"](array, indices, ...)
+    return lr._ufunc_reduceat(states[self].info.name, lr.asanyarray(input), indices, ...)
   end
 
   function methods:resolve_dtypes(dtypes, options)
@@ -91,10 +87,8 @@ return function(lr)
       if key == "types" then return copy(info.types) end
       if key == "identity" then return identities[info.name] end
       if key == "outer" and info.nin ~= 2 then return nil end
-      if key == "reduce" and not reductions[info.name] then return nil end
-      if (key == "accumulate" or key == "reduceat") and not (ordered[info.name] or extrema[info.name]) then
-        return nil
-      end
+      if key == "reduce" and not (reductions[info.name] or logical[info.name]) then return nil end
+      if (key == "accumulate" or key == "reduceat") and not ordered[info.name] then return nil end
       if key == "at" and (info.nout ~= 1 or info.nin < 1 or info.nin > 2) then return nil end
       return info[key] or methods[key]
     end,

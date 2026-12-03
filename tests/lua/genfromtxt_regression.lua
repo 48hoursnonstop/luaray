@@ -57,4 +57,15 @@ assert(lr.dtype(unicode.dtype).itemsize == 24)
 assert(unicode:get(1, 2) == "mañana" and unicode:get(2, 2) == "NA")
 local bytes = read({"é, ñ"}, {dtype = "S2", autostrip = true})
 assert(bytes:get(1) == "\233" and bytes:get(2) == "\241")
-assert(not pcall(read, {"é字"}, {dtype = "S1"}))
+assert(read({"é字"}, {dtype = "S1"}):item() == "?")
+assert(not pcall(read, {"é字"}, {dtype = "S1", loose = false}))
+assert(read({"字"}, {dtype = "S", filling_values = "missing"}):item() == "missing")
+
+local fixed = lr.genfromtxt({" 1 2 3 ", " 4 5 6 "}, {delimiter = 2})
+assert(lr.array_equal(fixed, {{1, 2, 3, 0/0}, {4, 5, 6, 0/0}}, {equal_nan = true}))
+local widths = lr.genfromtxt({"é字12Z", "猫😀34"}, {
+  dtype = "U", delimiter = {2, 2, 0, 1}
+})
+assert(lr.array_equal(widths, {{"é字", "12", "", "Z"}, {"猫😀", "34", "", ""}}))
+assert(not pcall(lr.genfromtxt, {"abc"}, {delimiter = -2}))
+assert(not pcall(lr.genfromtxt, {"abc"}, {delimiter = {2, -1}}))

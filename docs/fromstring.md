@@ -106,6 +106,8 @@ assert(data:get(1).imag == -2 and data:get(2).imag == 2)
 
 Use `"U"` or `"S"` to infer a string width, or specify a width
 such as `"U12"`. Byte strings encode UTF-8 input text as Latin-1.
+In loose mode, text outside Latin-1 uses the ASCII fill, which defaults
+to `"???"`.
 Set `autostrip = true` to trim the whitespace around each field.
 An empty string is a valid string field and stays empty.
 
@@ -121,7 +123,18 @@ assert(names:get(1, 2) == "ñ" and names:get(2, 2) == "é")
 `usecols` uses one-based indices and resolves negative indices from
 the first data row. `invalid_raise = false` skips rows with incompatible
 column counts and emits Lua warnings. The current reader handles
-homogeneous arrays with whitespace or literal string delimiters.
+homogeneous arrays with whitespace, literal delimiters or fixed widths.
+For fixed-width text, set `delimiter` to an integer width or a list of
+widths. Widths count Unicode characters. A width of zero in the list
+gives an empty field.
+
+```lua
+local lr = require("luaray")
+local table_data = lr.genfromtxt({"001020", "003040"}, {
+  delimiter = {3, 3}, dtype = "int32"
+})
+assert(lr.array_equal(table_data, {{1, 20}, {3, 40}}))
+```
 
 ## Write a table with savetxt
 

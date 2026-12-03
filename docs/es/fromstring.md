@@ -113,6 +113,8 @@ un ancho como `"U12"`. Las cadenas de bytes codifican el texto UTF-8
 de entrada como Latin-1. Activa `autostrip = true` para recortar el
 espacio en blanco de cada campo. Un campo de texto vacío conserva
 la cadena vacía.
+En modo permisivo, el texto fuera de Latin-1 usa el relleno ASCII,
+que por defecto vale `"???"`.
 
 ```lua
 local lr = require("luaray")
@@ -126,8 +128,18 @@ assert(names:get(1, 2) == "ñ" and names:get(2, 2) == "é")
 aceptadas. `usecols` usa índices desde uno y resuelve los índices
 negativos a partir de la primera fila de datos. `invalid_raise = false`
 omite filas con un número de columnas incompatible y emite avisos de Lua.
-El lector admite arrays homogéneos con separadores de espacio en blanco
-o separadores de texto literales.
+El lector admite arrays homogéneos con espacios en blanco, separadores
+literales o anchos fijos. Para un texto de ancho fijo, usa un entero o
+una lista de anchos en `delimiter`. Los anchos se cuentan en caracteres
+Unicode. Un cero en la lista produce un campo vacío.
+
+```lua
+local lr = require("luaray")
+local table_data = lr.genfromtxt({"001020", "003040"}, {
+  delimiter = {3, 3}, dtype = "int32"
+})
+assert(lr.array_equal(table_data, {{1, 20}, {3, 40}}))
+```
 
 ## Escribir una tabla con savetxt
 

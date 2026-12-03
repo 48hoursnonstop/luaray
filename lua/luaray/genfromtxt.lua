@@ -122,7 +122,14 @@ return function(lr)
       end
     end
     if dtype.kind == "S" then
-      return function(token) return text_input.byte_string(token, 0) end
+      return function(token)
+        return text_input.byte_string(token, 0, true)
+      end, function(fill)
+        if fill == nil then return "???" end
+        local value = tostring(fill)
+        if value:find("[\128-\255]") then error("byte string fill must be ASCII", 3) end
+        return value
+      end
     end
     if dtype.kind == "U" then
       return function(token) return token end
@@ -158,9 +165,20 @@ return function(lr)
     if not supported then
       error("genfromtxt requires a supported boolean, numeric or string dtype", 3)
     end
-    local delimiter = input.delimiter
+    local delimiter, widths = input.delimiter, nil
+    if type(delimiter) == "number" then
+      local width = text_input.nonnegative(delimiter, 0, "delimiter width")
+      if width > 0 then widths = width end
+      delimiter = nil
+    elseif type(delimiter) == "table" then
+      widths = {}
+      for i, width in ipairs(text_input.sequence(delimiter, "delimiter widths")) do
+        widths[i] = text_input.nonnegative(width, 0, "field width")
+      end
+      delimiter = nil
+    end
     if delimiter ~= nil and (type(delimiter) ~= "string" or delimiter:find("[\r\n]")) then
-      error("genfromtxt delimiter must be a string without newlines", 3)
+      error("delimiter must be a string without newlines or fixed field widths", 3)
     end
     if delimiter == "" then delimiter = nil end
     local comments = input.comments
@@ -206,7 +224,7 @@ return function(lr)
       check_fill(fills)
     end
     return {
-      dtype=dtype, delimiter=delimiter, comments=comments and {comments} or {},
+      dtype=dtype, delimiter=delimiter, widths=widths, comments=comments and {comments} or {},
       selected=selected, ndmin=ndmin, skip=text_input.nonnegative(input.skip_header, 0, "skip_header"),
       unpack=input.unpack, max=max_rows, strip_line=true, loose=input.loose ~= false,
       invalid_raise=input.invalid_raise ~= false, missing=missing, common_missing=common_missing,

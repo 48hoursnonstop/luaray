@@ -42,6 +42,28 @@ local function strip_line_end(line)
   return line, ""
 end
 
+local function width_fields(line, widths)
+  if line == "" then return nil end
+  local positions = {}
+  for position in utf8.codes(line) do positions[#positions + 1] = position end
+  positions[#positions + 1] = #line + 1
+  local fields = {}
+  if type(widths) == "number" then
+    for index = 1, #positions - 1, widths do
+      local last = index + math.min(widths, #positions - index)
+      fields[#fields + 1] = line:sub(positions[index], positions[last] - 1)
+    end
+  else
+    local index = 1
+    for i, width in ipairs(widths) do
+      local last = index + math.min(width, #positions - index)
+      fields[i] = line:sub(positions[index], positions[last] - 1)
+      index = last
+    end
+  end
+  if #fields > 0 then return fields end
+end
+
 local function read_fields(line, config)
   line = strip_line_end(line)
   local stop = #line + 1
@@ -51,6 +73,7 @@ local function read_fields(line, config)
   end
   line = line:sub(1, stop - 1)
   if line:find("[\r\n]") then error("unquoted newline inside an input line", 3) end
+  if config.widths then return width_fields(line, config.widths) end
   if config.strip_line then line = line:match("^ *(.-) *$") end
   if line == "" or (not config.delimiter and line:match("^%s*$")) then return nil end
   local fields = {}
@@ -83,11 +106,14 @@ local function check_decimal(token, minimum, maximum)
   return sign == "-" and "-"..digits or digits
 end
 
-local function byte_string(token, width)
+local function byte_string(token, width, allow_failure)
   local bytes = {}
   for _, codepoint in utf8.codes(token) do
     if width > 0 and #bytes == width then break end
-    if codepoint > 255 then error("byte string fields require Latin-1 characters", 3) end
+    if codepoint > 255 then
+      if allow_failure then return nil end
+      error("byte string fields require Latin-1 characters", 3)
+    end
     bytes[#bytes + 1] = string.char(codepoint)
   end
   return table.concat(bytes)

@@ -60,6 +60,21 @@ local child = seq:spawn(1)[1]
 assert(child.spawn_key[1] == 0)
 ```
 
+Pasa una SeedSequence a `lr.random.default_rng` o `rng:reseed` para
+usar su pool actual. Los generadores construidos a partir de una
+misma secuencia empiezan en la misma posición de muestreo y
+comparten su contador de hijos. Si pasas un generador a
+`default_rng`, recuperas ese mismo generador.
+
+```lua
+local seq = lr.random.SeedSequence(42)
+local rng = lr.random.default_rng(seq)
+assert(rng:raw_hex() == lr.random.default_rng(42):raw_hex())
+seq:spawn(1)
+assert(rng:spawn(1)[1]:raw_hex() == "77ad79cb131f4097")
+assert(seq.n_children_spawned == 2)
+```
+
 ## Muestrear enteros en un intervalo
 
 `integers(low, high, size, dtype, endpoint)` incluye `low` y excluye `high`

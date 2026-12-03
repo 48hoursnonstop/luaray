@@ -5340,12 +5340,14 @@ static lua_generator *push_generator(lua_State *L,int entropy,size_t key_size)
     const size_t overhead = sizeof(lua_generator) + _Alignof(lua_generator) - 1;
     if (key_size > (SIZE_MAX - overhead)/sizeof(uint32_t))
         luaL_error(L,"generator spawn key is too large");
-    void *data = lua_newuserdatauv(L,overhead + key_size*sizeof(uint32_t),1);
+    void *data = lua_newuserdatauv(L,overhead + key_size*sizeof(uint32_t),2);
     lua_generator *generator = aligned_generator(data);
     generator->spawned = 0;
     generator->key_size = key_size;
-    lua_pushvalue(L,entropy);
-    lua_setiuservalue(L,-2,1);
+    if (entropy) {
+        lua_pushvalue(L,entropy);
+        lua_setiuservalue(L,-2,1);
+    }
     luaL_setmetatable(L,GENERATOR_MT);
     return generator;
 }
@@ -5446,12 +5448,18 @@ static int lua_seed_pool(lua_State *L)
     return ln_lua_push_array(L,pool);
 }
 
-static int lua_seed_generate(lua_State *L)
+static const ln_array *check_seed_pool(lua_State *L,int index)
 {
-    const ln_array *pool=check_array(L,1)->a;
+    const ln_array *pool=check_array(L,index)->a;
     if (pool->nd!=1 || pool->dimensions[0]<4 || pool->descr!=ln_dtype_by_name("uint32") ||
         !(pool->flags&LN_ARRAY_C_CONTIGUOUS) || !(pool->flags&LN_ARRAY_ALIGNED))
-        return luaL_error(L,"invalid SeedSequence pool");
+        luaL_error(L,"invalid SeedSequence pool");
+    return pool;
+}
+
+static int lua_seed_generate(lua_State *L)
+{
+    const ln_array *pool=check_seed_pool(L,1);
     lua_Integer count=luaL_checkinteger(L,2);
     const ln_dtype *dtype=lua_type(L,3)<=LUA_TNIL ? pool->descr : ln_lua_check_dtype(L,3);
     if (dtype->kind!='u' || (dtype->elsize!=4 && dtype->elsize!=8))
@@ -5467,9 +5475,41 @@ static int lua_seed_generate(lua_State *L)
     return ln_lua_push_array(L,state);
 }
 
+static int is_seed_sequence(lua_State *L,int index)
+{
+    if (lua_type(L,index)!=LUA_TTABLE || !lua_getmetatable(L,index)) return 0;
+    lua_getfield(L,-1,"__name");
+    const char *name=lua_type(L,-1)==LUA_TSTRING ? lua_tostring(L,-1) : NULL;
+    int yes=name && strcmp(name,"luaray.random.SeedSequence")==0;
+    lua_pop(L,2);
+    return yes;
+}
+
+static void seed_generator_from_sequence(lua_State *L,lua_generator *generator,
+                                         int destination,int sequence)
+{
+    lua_getfield(L,sequence,"pool");
+    const ln_array *pool=check_seed_pool(L,-1);
+    ln_pcg64_seed_pool(&generator->rng,(const uint32_t *)pool->data,
+                       (size_t)pool->dimensions[0]);
+    lua_pop(L,1);
+    generator->spawned=0;
+    generator->key_size=0;
+    lua_pushnil(L);
+    lua_setiuservalue(L,destination,1);
+    lua_pushvalue(L,sequence);
+    lua_setiuservalue(L,destination,2);
+}
+
 static int lua_default_rng(lua_State *L)
 {
     if(lua_gettop(L)>1)return luaL_error(L,"default_rng accepts at most one seed");
+    if (luaL_testudata(L,1,GENERATOR_MT)) return 1;
+    if (is_seed_sequence(L,1)) {
+        lua_generator *generator=push_generator(L,0,0);
+        seed_generator_from_sequence(L,generator,lua_gettop(L),1);
+        return 1;
+    }
     lua_seed_entropy *entropy=push_seed_entropy(L,1);
     lua_generator *generator=push_generator(L,lua_gettop(L),0);
     ln_pcg64_seed_words(&generator->rng,entropy->words,entropy->size,NULL,0);
@@ -5480,12 +5520,37 @@ static int lua_generator_reseed(lua_State *L)
 {
     lua_generator *generator=check_generator_data(L,1);
     if(lua_gettop(L)>2)return luaL_error(L,"reseed accepts one seed");
+    if (is_seed_sequence(L,2)) {
+        seed_generator_from_sequence(L,generator,1,2);
+        return 0;
+    }
     lua_seed_entropy *entropy=push_seed_entropy(L,2);
     ln_pcg64_seed_words(&generator->rng,entropy->words,entropy->size,NULL,0);
     generator->spawned=0;
     generator->key_size=0;
     lua_setiuservalue(L,1,1);
+    lua_pushnil(L);
+    lua_setiuservalue(L,1,2);
     return 0;
+}
+
+static int spawn_with_sequence(lua_State *L,int sequence,lua_Integer count)
+{
+    lua_getfield(L,sequence,"spawn");
+    lua_pushvalue(L,sequence);
+    lua_pushinteger(L,count);
+    if (lua_pcall(L,2,1,0)!=LUA_OK) return lua_error(L);
+    luaL_checktype(L,-1,LUA_TTABLE);
+    int children=lua_absindex(L,-1);
+    for (lua_Integer i=1;i<=count;i++) {
+        lua_rawgeti(L,children,i);
+        int child_sequence=lua_absindex(L,-1);
+        lua_generator *child=push_generator(L,0,0);
+        seed_generator_from_sequence(L,child,lua_gettop(L),child_sequence);
+        lua_seti(L,children,i);
+        lua_pop(L,1);
+    }
+    return 1;
 }
 
 static int lua_generator_spawn(lua_State *L)
@@ -5496,6 +5561,9 @@ static int lua_generator_spawn(lua_State *L)
     lua_Integer count=luaL_checkinteger(L,2);
     if (count<0 || count>INT_MAX)
         return luaL_error(L,"generator spawn count is outside the supported range");
+    if (lua_getiuservalue(L,1,2)!=LUA_TNIL)
+        return spawn_with_sequence(L,lua_absindex(L,-1),count);
+    lua_pop(L,1);
     const uint64_t max_children = (uint64_t)UINT32_MAX + 1;
     if ((uint64_t)count > max_children - parent->spawned)
         return luaL_error(L,"generator spawn key exceeds uint32 range");

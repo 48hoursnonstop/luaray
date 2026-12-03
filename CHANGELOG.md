@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.250.0-dev
+
+- Seed PCG64 generators from SeedSequence objects and share the child
+  counter between generators using the same sequence. Reuse existing
+  generators passed to `default_rng`.
+
 ## 0.249.0-dev
 
 - Expose NumPy-compatible SeedSequence pools, uint32 and uint64

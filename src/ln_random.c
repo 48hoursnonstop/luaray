@@ -68,15 +68,17 @@ void ln_seed_sequence_generate(const uint32_t *pool,size_t pool_size,void *out,
 void ln_pcg64_seed_words(ln_pcg64 *rng,const uint32_t *entropy,size_t entropy_size,
                         const uint32_t *key,size_t key_size)
 {
-    rng->has_uint32=0;
-    rng->cached_uint32=0;
     uint32_t pool[4];
     ln_seed_sequence_pool(pool,4,entropy,entropy_size,key,key_size);
-    uint32_t words[8];
-    ln_seed_sequence_generate(pool,4,words,8,0);
+    ln_pcg64_seed_pool(rng,pool,4);
+}
+
+void ln_pcg64_seed_pool(ln_pcg64 *rng,const uint32_t *pool,size_t pool_size)
+{
+    rng->has_uint32=0;
+    rng->cached_uint32=0;
     uint64_t states[4];
-    for (int i=0;i<4;i++)
-        states[i]=(uint64_t)words[i*2] | ((uint64_t)words[i*2+1]<<32);
+    ln_seed_sequence_generate(pool,pool_size,states,4,1);
     const __uint128_t initstate=((__uint128_t)states[0]<<64)|states[1];
     const __uint128_t initseq=((__uint128_t)states[2]<<64)|states[3];
     const __uint128_t mult=((__uint128_t)UINT64_C(2549297995355413924)<<64)

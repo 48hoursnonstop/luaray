@@ -24,6 +24,7 @@ void ln_seed_sequence_pool(uint32_t *pool,size_t pool_size,const uint32_t *entro
                            size_t entropy_size,const uint32_t *key,size_t key_size);
 void ln_seed_sequence_generate(const uint32_t *pool,size_t pool_size,void *out,
                                size_t count,int wide);
+void ln_pcg64_seed_pool(ln_pcg64 *rng,const uint32_t *pool,size_t pool_size);
 uint64_t ln_pcg64_next64(ln_pcg64 *rng);
 double ln_pcg64_next_double(ln_pcg64 *rng);
 uint32_t ln_pcg64_next32(ln_pcg64 *rng);

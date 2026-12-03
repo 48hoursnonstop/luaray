@@ -19,6 +19,11 @@ void ln_pcg64_seed(ln_pcg64 *rng, uint64_t seed);
 /* Build a SeedSequence from normalized entropy and ordered spawn words. */
 void ln_pcg64_seed_words(ln_pcg64 *rng,const uint32_t *entropy,size_t entropy_size,
                         const uint32_t *key,size_t key_size);
+/* pool_size is at least four. Generation emits count words of 32 or 64 bits. */
+void ln_seed_sequence_pool(uint32_t *pool,size_t pool_size,const uint32_t *entropy,
+                           size_t entropy_size,const uint32_t *key,size_t key_size);
+void ln_seed_sequence_generate(const uint32_t *pool,size_t pool_size,void *out,
+                               size_t count,int wide);
 uint64_t ln_pcg64_next64(ln_pcg64 *rng);
 double ln_pcg64_next_double(ln_pcg64 *rng);
 uint32_t ln_pcg64_next32(ln_pcg64 *rng);

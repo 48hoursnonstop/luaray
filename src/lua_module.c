@@ -5350,16 +5350,21 @@ static lua_generator *push_generator(lua_State *L,int entropy,size_t key_size)
     return generator;
 }
 
+static void fill_os_entropy(lua_State *L,void *output,size_t size)
+{
+    FILE *file=fopen("/dev/urandom","rb");
+    if (!file) luaL_error(L,"cannot read operating-system randomness");
+    size_t got=fread(output,1,size,file);
+    int closed=fclose(file);
+    if (got!=size || closed!=0) luaL_error(L,"operating-system randomness unavailable");
+}
+
 static uint64_t lua_random_seed(lua_State *L,int idx)
 {
     int typ=lua_type(L,idx);
     if(typ==LUA_TNONE || typ==LUA_TNIL) {
         uint64_t seed;
-        FILE *f=fopen("/dev/urandom","rb");
-        if(!f)return (uint64_t)luaL_error(L,"cannot read operating-system randomness");
-        size_t got=fread(&seed,1,sizeof(seed),f);
-        int closed=fclose(f);
-        if(got!=sizeof(seed)||closed!=0)return (uint64_t)luaL_error(L,"operating-system randomness unavailable");
+        fill_os_entropy(L,&seed,sizeof(seed));
         return seed;
     }
     if(!lua_isinteger(L,idx)) {
@@ -5408,6 +5413,58 @@ static lua_seed_entropy *push_seed_entropy(lua_State *L,int index)
             entropy->words[entropy->size++]=(uint32_t)(value>>32);
     }
     return entropy;
+}
+
+static int lua_seed_system_words(lua_State *L)
+{
+    lua_Integer count=luaL_checkinteger(L,1);
+    if (count<4 || count>INT_MAX || (uint64_t)count>SIZE_MAX/sizeof(uint32_t))
+        return luaL_error(L,"invalid number of operating-system entropy words");
+    uint32_t *words=lua_newuserdatauv(L,(size_t)count*sizeof(*words),0);
+    fill_os_entropy(L,words,(size_t)count*sizeof(*words));
+    lua_createtable(L,count <= 1024 ? (int)count : 0,0);
+    for (lua_Integer i=0;i<count;i++){
+        lua_pushinteger(L,words[i]);
+        lua_seti(L,-2,i+1);
+    }
+    return 1;
+}
+
+static int lua_seed_pool(lua_State *L)
+{
+    lua_Integer count=luaL_checkinteger(L,3);
+    if (count<4 || count>INT_MAX || (uint64_t)count>INTPTR_MAX/sizeof(uint32_t))
+        return luaL_error(L,"seed pool size must be at least four and fit the platform");
+    lua_seed_entropy *entropy=push_seed_entropy(L,1);
+    lua_seed_entropy *key=push_seed_entropy(L,2);
+    ln_error err={0};
+    ln_intp dim=(ln_intp)count;
+    ln_array *pool=ln_array_new(1,&dim,ln_dtype_by_name("uint32"),0,0,&err);
+    if (!pool) return ln_lua_fail(L,&err);
+    ln_seed_sequence_pool((uint32_t *)pool->data,(size_t)count,entropy->words,entropy->size,
+                          key->words,key->size);
+    return ln_lua_push_array(L,pool);
+}
+
+static int lua_seed_generate(lua_State *L)
+{
+    const ln_array *pool=check_array(L,1)->a;
+    if (pool->nd!=1 || pool->dimensions[0]<4 || pool->descr!=ln_dtype_by_name("uint32") ||
+        !(pool->flags&LN_ARRAY_C_CONTIGUOUS) || !(pool->flags&LN_ARRAY_ALIGNED))
+        return luaL_error(L,"invalid SeedSequence pool");
+    lua_Integer count=luaL_checkinteger(L,2);
+    const ln_dtype *dtype=lua_type(L,3)<=LUA_TNIL ? pool->descr : ln_lua_check_dtype(L,3);
+    if (dtype->kind!='u' || (dtype->elsize!=4 && dtype->elsize!=8))
+        return luaL_error(L,"SeedSequence state requires uint32 or uint64");
+    if (count<0 || (uint64_t)count>INTPTR_MAX/dtype->elsize)
+        return luaL_error(L,"SeedSequence state size exceeds the platform range");
+    ln_error err={0};
+    ln_intp dim=(ln_intp)count;
+    ln_array *state=ln_array_new(1,&dim,dtype,0,0,&err);
+    if (!state) return ln_lua_fail(L,&err);
+    ln_seed_sequence_generate((const uint32_t *)pool->data,(size_t)pool->dimensions[0],
+                              state->data,(size_t)count,dtype->elsize==8);
+    return ln_lua_push_array(L,state);
 }
 
 static int lua_default_rng(lua_State *L)
@@ -8799,7 +8856,12 @@ int luaopen_luaray_core(lua_State*L){
     lua_pushinteger(L,LN_MAXDIMS);lua_setfield(L,-2,"_max_dimensions");
     lua_createtable(L,0,4);luaL_setfuncs(L,fft_funcs,0);lua_setfield(L,-2,"fft");
     lua_createtable(L,0,12);luaL_setfuncs(L,linalg_funcs,0);lua_setfield(L,-2,"linalg");
-    lua_createtable(L,0,2);lua_pushcfunction(L,lua_default_rng);lua_setfield(L,-2,"default_rng");lua_setfield(L,-2,"random");
+    lua_createtable(L,0,4);
+    lua_pushcfunction(L,lua_default_rng);lua_setfield(L,-2,"default_rng");
+    lua_pushcfunction(L,lua_seed_system_words);lua_setfield(L,-2,"_seed_system_words");
+    lua_pushcfunction(L,lua_seed_pool);lua_setfield(L,-2,"_seed_pool");
+    lua_pushcfunction(L,lua_seed_generate);lua_setfield(L,-2,"_seed_generate");
+    lua_setfield(L,-2,"random");
     const char*names[]={"bool","int8","uint8","int16","uint16","int32","uint32","int64","uint64","float16","float32","float64","longdouble","complex64","complex128","complex256","str","bytes",NULL};
     for(int i=0;names[i];i++){lua_pushstring(L,names[i]);lua_setfield(L,-2,names[i]);}
     push_index_token(L,LN_INDEX_NEWAXIS);lua_setfield(L,-2,"newaxis");

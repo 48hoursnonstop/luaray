@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.249.0-dev
+
+- Expose NumPy-compatible SeedSequence pools, uint32 and uint64
+  state generation, and hierarchical spawning with explicit keys.
+
 ## 0.248.0-dev
 
 - Accept lists of nonnegative seed integers in `default_rng` and

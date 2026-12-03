@@ -42,6 +42,24 @@ assert(children[2]:raw_hex() == "77ad79cb131f4097")
 assert(parent:raw_hex() == lr.random.default_rng(42):raw_hex())
 ```
 
+## Construir una SeedSequence
+
+`lr.random.SeedSequence(entropy, options)` expone el pool de entropía
+y genera palabras de estado reproducibles. Acepta un entero de semilla,
+una lista de enteros no negativos o entropía del sistema operativo
+si omites el argumento. Las opciones incluyen `pool_size`,
+`spawn_key` y `n_children_spawned`. `:generate_state(count, dtype)`
+devuelve palabras uint32 por defecto y también admite `"uint64"`.
+`:spawn(count)` amplía la clave y devuelve secuencias hijas.
+
+```lua
+local seq = lr.random.SeedSequence(42)
+assert(lr.array_equal(seq:generate_state(4),
+    {3444837047, 2669555309, 2046530742, 3581440988}))
+local child = seq:spawn(1)[1]
+assert(child.spawn_key[1] == 0)
+```
+
 ## Muestrear enteros en un intervalo
 
 `integers(low, high, size, dtype, endpoint)` incluye `low` y excluye `high`

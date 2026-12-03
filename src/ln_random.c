@@ -22,35 +22,58 @@ static uint32_t seed_mix(uint32_t left, uint32_t right)
     return value ^ (value >> 16);
 }
 
+void ln_seed_sequence_pool(uint32_t *pool,size_t pool_size,const uint32_t *entropy,
+                           size_t entropy_size,const uint32_t *key,size_t key_size)
+{
+    uint32_t hash = UINT32_C(0x43b0d7e5);
+    for (size_t i=0;i<pool_size;i++)
+        pool[i]=seed_hash(i<entropy_size ? entropy[i] : 0,&hash);
+    for (size_t source=0;source<pool_size;source++)
+        for (size_t target=0;target<pool_size;target++)
+            if (source!=target)
+                pool[target]=seed_mix(pool[target],seed_hash(pool[source],&hash));
+    /* The entropy is padded to at least pool_size words before the key. */
+    for (size_t i=pool_size;i<entropy_size;i++)
+        for (size_t target=0;target<pool_size;target++)
+            pool[target]=seed_mix(pool[target],seed_hash(entropy[i],&hash));
+    for (size_t i=0;i<key_size;i++)
+        for (size_t target=0;target<pool_size;target++)
+            pool[target]=seed_mix(pool[target],seed_hash(key[i],&hash));
+}
+
+static uint32_t seed_word(const uint32_t *pool,size_t pool_size,size_t *cursor,uint32_t *hash)
+{
+    uint32_t value=pool[*cursor]^*hash;
+    *hash*=UINT32_C(0x58f38ded);
+    value*=*hash;
+    if (++*cursor==pool_size) *cursor=0;
+    return value^(value>>16);
+}
+
+void ln_seed_sequence_generate(const uint32_t *pool,size_t pool_size,void *out,
+                               size_t count,int wide)
+{
+    uint32_t hash=UINT32_C(0x8b51f9dd);
+    size_t cursor=0;
+    for (size_t i=0;i<count;i++) {
+        uint32_t low=seed_word(pool,pool_size,&cursor,&hash);
+        if (wide) {
+            uint32_t high=seed_word(pool,pool_size,&cursor,&hash);
+            ((uint64_t *)out)[i]=(uint64_t)low | ((uint64_t)high<<32);
+        }
+        else ((uint32_t *)out)[i]=low;
+    }
+}
+
 void ln_pcg64_seed_words(ln_pcg64 *rng,const uint32_t *entropy,size_t entropy_size,
                         const uint32_t *key,size_t key_size)
 {
     rng->has_uint32=0;
     rng->cached_uint32=0;
     uint32_t pool[4];
-    uint32_t hash = UINT32_C(0x43b0d7e5);
-    for (int i=0;i<4;i++)
-        pool[i] = seed_hash((size_t)i<entropy_size?entropy[i]:0,&hash);
-    for (int source=0;source<4;source++)
-        for (int target=0;target<4;target++)
-            if (source!=target)
-                pool[target] = seed_mix(pool[target],seed_hash(pool[source],&hash));
-    /* NumPy pads entropy to at least four words before the spawn key.
-     * The tail of longer entropy sequences is mixed first. */
-    for (size_t i = 4; i < entropy_size; i++)
-        for (int target = 0; target < 4; target++)
-            pool[target] = seed_mix(pool[target],seed_hash(entropy[i],&hash));
-    for (size_t i = 0; i < key_size; i++)
-        for (int target = 0; target < 4; target++)
-            pool[target] = seed_mix(pool[target],seed_hash(key[i],&hash));
-    hash = UINT32_C(0x8b51f9dd);
+    ln_seed_sequence_pool(pool,4,entropy,entropy_size,key,key_size);
     uint32_t words[8];
-    for (int i=0;i<8;i++) {
-        uint32_t value=pool[i%4]^hash;
-        hash*=UINT32_C(0x58f38ded);
-        value*=hash;
-        words[i]=value^(value>>16);
-    }
+    ln_seed_sequence_generate(pool,4,words,8,0);
     uint64_t states[4];
     for (int i=0;i<4;i++)
         states[i]=(uint64_t)words[i*2] | ((uint64_t)words[i*2+1]<<32);

@@ -39,5 +39,6 @@ require("luaray.axis_callbacks")(lr)
 require("luaray.axis_reduction")(lr)
 require("luaray.infinity")(lr)
 require("luaray.vectorize")(lr)
+require("luaray.seed_sequence")(lr)
 require("luaray.floating_errors")(lr)
 return lr

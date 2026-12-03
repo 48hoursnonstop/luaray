@@ -1,5 +1,5 @@
 {
-  "version": "0.232.0-dev",
+  "version": "0.235.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -8,8 +8,8 @@
   "status": "implemented_partial",
   "availability_inventory": {
     "scoped_names": 675,
-    "available_callables": 505,
-    "missing_bindings": 169,
+    "available_callables": 574,
+    "missing_bindings": 100,
     "not_applicable_to_lua": 1,
     "complete_apis_declared": 0,
     "scope": "Direct public callable names; not overall compatibility"
@@ -31,7 +31,7 @@
     "Historical LuaRay np.astype/ndarray:astype numeric-to-generic-datetime rejection remains as an explicit partial compatibility contract; creation uses a separate source-derived raw-array cast path",
     "Non-Unicode empty-constructor data remains uninitialized; Unicode allocations now honor NEEDS_INIT and zero their code points.",
     "Unary operations return typed zero-dimensional arrays for Lua scalars; this is a Lua return-type adaptation",
-    "Only out/where unary options are supported; complete dtype/casting/order/subok/device, ufunc object methods, warning and floating status protocols remain incomplete",
+    "Generic native elementwise ufuncs support explicit numeric dtype, signature, casting and order. Individual kernels have narrower interfaces. Subclasses, devices, NumPy warnings and floating status controls remain partial.",
     "Integer reciprocal-zero explicitly follows audited x86 NumPy loops; other ABI and nondefault rounding-mode behavior need separate verification",
     "General complex square/reciprocal tolerance is relative6e-7 for complex64 and2e-15 for wider complex types; thirty-eight FMA layout/writeback cases compare exactly; all observed new numerical errors were zero",
     "Coercion uses the existing constructor; ordinary string-to-numeric table construction and all nested typed-array combinations remain incomplete",
@@ -198,7 +198,8 @@
     "Ufunc at commits successful steps before an arithmetic failure. The mixed-dtype power error control captures the observed NumPy writeback divergence.",
     "Polynomial division uses descending powers. Complex comparisons used eight machine epsilons of each real component dtype.",
     "vectorize preserves an explicitly selected fixed-width text dtype. NumPy 2.5.5 can discard that width in its otypes parser; the fixture has ten explicit width controls. The Array API namespace currently exposes CPU devices only.",
-    "Exhaustive contraction planning supports up to seven operands. Paths use one-based operand positions and return numeric estimates. Planned kernels can differ from NumPy BLAS in rounding and keep-order layout."
+    "Exhaustive contraction planning supports up to seven operands. Paths use one-based operand positions and return numeric estimates. Planned kernels can differ from NumPy BLAS in rounding and keep-order layout.",
+    "Explicit ufunc dtype and signature selection currently supports native numeric DTypes. Floating-point warning state and some specialized kernels have separate interfaces."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -212,11 +213,12 @@
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "einsum-path": 708,
-    "einsum-execution": 236
+    "ufunc-call-controls": 379,
+    "ufunc-dtype": 410,
+    "ufunc-signature": 378
   },
-  "new_reference_checks": 16365,
-  "new_check_semantics": "greedy and exhaustive Einstein contraction planning and executed native paths",
+  "new_reference_checks": 14746,
+  "new_check_semantics": "ufunc call casting, memory order, numeric output dtype and explicit signatures",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -388,10 +390,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "f1de86e6ffac8a65723883d440ff404e97c6550ce0da3ac2ff0f1733e45c3c66",
-      "files": 543
+      "sha256": "e08162fc395cf0193dc75fc5372de2c5d7fc36550f43bc340395b8f1bd4e1488",
+      "files": 546
     },
-    "version": "0.232.0-dev",
+    "version": "0.235.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -771,12 +773,15 @@
       "matrix229-namespace-info.lua",
       "matrix230-vectorize.lua",
       "matrix231-einsum-path.lua",
-      "matrix232-einsum-execution.lua"
+      "matrix232-einsum-execution.lua",
+      "matrix233-ufunc-call-controls.lua",
+      "matrix234-ufunc-dtype.lua",
+      "matrix235-ufunc-signature.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.232.0-dev-sanitizers.log",
-    "reused_sanitized_object_count": 108
+    "log": "artifacts/matrix-0.235.0-dev-sanitizers.log",
+    "reused_sanitized_object_count": 66
   },
   "iterator_range196_differences": {
     "cases": 270,

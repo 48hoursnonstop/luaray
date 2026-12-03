@@ -5382,7 +5382,7 @@ static uint64_t lua_random_seed(lua_State *L,int idx)
     return (uint64_t)seed;
 }
 
-static lua_seed_entropy *push_seed_entropy(lua_State *L,int index)
+static lua_seed_entropy *push_seed_entropy(lua_State *L,int index,int remember)
 {
     int list = lua_type(L,index)==LUA_TTABLE;
     size_t count = list ? lua_rawlen(L,index) : 1;
@@ -5399,8 +5399,10 @@ static lua_seed_entropy *push_seed_entropy(lua_State *L,int index)
         }
     }
     lua_seed_entropy *entropy = lua_newuserdatauv(L,
-        sizeof(*entropy) + 2*count*sizeof(uint32_t),0);
+        sizeof(*entropy) + 2*count*sizeof(uint32_t),remember);
     luaL_setmetatable(L,SEED_ENTROPY_MT);
+    int userdata=lua_absindex(L,-1);
+    if (remember && list) lua_createtable(L,count <= 1024 ? (int)count : 0,0);
     entropy->size=0;
     for (size_t i=0;i<count;i++) {
         uint64_t value=scalar;
@@ -5409,11 +5411,23 @@ static lua_seed_entropy *push_seed_entropy(lua_State *L,int index)
             if (!lua_isinteger(L,-1))
                 luaL_error(L,"generator seed needs nonnegative integer entries");
             value=lua_random_seed(L,-1);
-            lua_pop(L,1);
+            if (remember) lua_seti(L,-2,(lua_Integer)i+1);
+            else lua_pop(L,1);
         }
         entropy->words[entropy->size++]=(uint32_t)value;
         if (value>UINT32_MAX)
             entropy->words[entropy->size++]=(uint32_t)(value>>32);
+    }
+    if (remember) {
+        if (!list) {
+            if (scalar <= (uint64_t)LLONG_MAX) lua_pushinteger(L,(lua_Integer)scalar);
+            else {
+                lua_createtable(L,2,0);
+                lua_pushinteger(L,(uint32_t)scalar);lua_seti(L,-2,1);
+                lua_pushinteger(L,(uint32_t)(scalar>>32));lua_seti(L,-2,2);
+            }
+        }
+        lua_setiuservalue(L,userdata,1);
     }
     return entropy;
 }
@@ -5438,8 +5452,8 @@ static int lua_seed_pool(lua_State *L)
     lua_Integer count=luaL_checkinteger(L,3);
     if (count<4 || count>INT_MAX || (uint64_t)count>INTPTR_MAX/sizeof(uint32_t))
         return luaL_error(L,"seed pool size must be at least four and fit the platform");
-    lua_seed_entropy *entropy=push_seed_entropy(L,1);
-    lua_seed_entropy *key=push_seed_entropy(L,2);
+    lua_seed_entropy *entropy=push_seed_entropy(L,1,0);
+    lua_seed_entropy *key=push_seed_entropy(L,2,0);
     ln_error err={0};
     ln_intp dim=(ln_intp)count;
     ln_array *pool=ln_array_new(1,&dim,ln_dtype_by_name("uint32"),0,0,&err);
@@ -5486,6 +5500,17 @@ static int is_seed_sequence(lua_State *L,int index)
     return yes;
 }
 
+static void attach_seed_sequence(lua_State *L,lua_generator *generator,
+                                 int destination,int sequence)
+{
+    generator->spawned=0;
+    generator->key_size=0;
+    lua_pushnil(L);
+    lua_setiuservalue(L,destination,1);
+    lua_pushvalue(L,sequence);
+    lua_setiuservalue(L,destination,2);
+}
+
 static void seed_generator_from_sequence(lua_State *L,lua_generator *generator,
                                          int destination,int sequence)
 {
@@ -5494,12 +5519,31 @@ static void seed_generator_from_sequence(lua_State *L,lua_generator *generator,
     ln_pcg64_seed_pool(&generator->rng,(const uint32_t *)pool->data,
                        (size_t)pool->dimensions[0]);
     lua_pop(L,1);
-    generator->spawned=0;
-    generator->key_size=0;
-    lua_pushnil(L);
-    lua_setiuservalue(L,destination,1);
-    lua_pushvalue(L,sequence);
-    lua_setiuservalue(L,destination,2);
+    attach_seed_sequence(L,generator,destination,sequence);
+}
+
+static int lua_generator_seed_identity(lua_State *L)
+{
+    const lua_generator *generator=check_generator_data(L,1);
+    if (lua_getiuservalue(L,1,2)!=LUA_TNIL) return 1;
+    lua_pop(L,1);
+    lua_getiuservalue(L,1,1);
+    lua_getiuservalue(L,-1,1);
+    lua_createtable(L,0,0);
+    for (size_t i=0;i<generator->key_size;i++) {
+        lua_pushinteger(L,generator->key[i]);
+        lua_seti(L,-2,(lua_Integer)i+1);
+    }
+    lua_pushinteger(L,(lua_Integer)generator->spawned);
+    return 3;
+}
+
+static int lua_generator_attach_seed(lua_State *L)
+{
+    lua_generator *generator=check_generator_data(L,1);
+    if (!is_seed_sequence(L,2)) return luaL_error(L,"expected a SeedSequence");
+    attach_seed_sequence(L,generator,1,2);
+    return 0;
 }
 
 static int lua_default_rng(lua_State *L)
@@ -5511,7 +5555,7 @@ static int lua_default_rng(lua_State *L)
         seed_generator_from_sequence(L,generator,lua_gettop(L),1);
         return 1;
     }
-    lua_seed_entropy *entropy=push_seed_entropy(L,1);
+    lua_seed_entropy *entropy=push_seed_entropy(L,1,1);
     lua_generator *generator=push_generator(L,lua_gettop(L),0);
     ln_pcg64_seed_words(&generator->rng,entropy->words,entropy->size,NULL,0);
     return 1;
@@ -5525,7 +5569,7 @@ static int lua_generator_reseed(lua_State *L)
         seed_generator_from_sequence(L,generator,1,2);
         return 0;
     }
-    lua_seed_entropy *entropy=push_seed_entropy(L,2);
+    lua_seed_entropy *entropy=push_seed_entropy(L,2,1);
     ln_pcg64_seed_words(&generator->rng,entropy->words,entropy->size,NULL,0);
     generator->spawned=0;
     generator->key_size=0;
@@ -8114,7 +8158,9 @@ static const luaL_Reg generator_funcs[]={
     {"raw_hex",lua_generator_raw_hex},{"spawn",lua_generator_spawn},{"_random_raw",lua_generator_random_raw},
     {"_pcg64_state",lua_generator_pcg64_state},
     {"_pcg64_set_state",lua_generator_pcg64_set_state},
-    {"_pcg64_advance",lua_generator_pcg64_advance},{"_pcg64_jump",lua_generator_pcg64_jump},{"bytes",lua_generator_bytes},{"advance",lua_generator_advance},
+    {"_pcg64_advance",lua_generator_pcg64_advance},{"_pcg64_jump",lua_generator_pcg64_jump},
+    {"_seed_identity",lua_generator_seed_identity},
+    {"_attach_seed",lua_generator_attach_seed},{"bytes",lua_generator_bytes},{"advance",lua_generator_advance},
     {"reseed",lua_generator_reseed},{NULL,NULL}
 };
 

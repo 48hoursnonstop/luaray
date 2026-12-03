@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.254.0-dev
+
+- Expose the SeedSequence associated with a PCG64 stream. Preserve the
+  original entropy and child position when exposing an existing stream.
+
 ## 0.253.0-dev
 
 - Add `PCG64:jumped()` to produce a new stream advanced by the standard

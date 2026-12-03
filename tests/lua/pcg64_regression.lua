@@ -63,3 +63,27 @@ local twice = original:jumped(2)
 assert(twice.state.state.state == later:jumped().state.state.state)
 assert(not pcall(original.jumped,original,"invalid"))
 assert(original.state.state.state == at)
+
+local seed = lr.random.SeedSequence(42)
+local associated = lr.random.PCG64(seed)
+assert(associated.seed_seq == seed)
+assert(lr.random.default_rng(seed).bit_generator.seed_seq == seed)
+
+local tree = lr.random.PCG64({1,3,5})
+tree:spawn(2)
+local healthy = tree.state.state.state
+local identity = tree.seed_seq
+assert(tree.seed_seq == identity and tree.state.state.state == healthy)
+assert(identity.n_children_spawned == 2)
+assert(identity.entropy[1] == 1)
+local later = tree:spawn(1)[1]
+assert(later.seed_seq.spawn_key[1] == 2 and identity.n_children_spawned == 3)
+local next_seed = identity:spawn(1)[1]
+assert(next_seed.spawn_key[1] == 3)
+lr.random.Generator(tree):reseed(17)
+assert(tree.seed_seq.entropy == 17 and tree.seed_seq.n_children_spawned == 0)
+assert(identity.n_children_spawned == 4)
+
+local system = lr.random.PCG64()
+local replay = lr.random.PCG64(system.seed_seq)
+assert(system:raw_hex() == replay:raw_hex())

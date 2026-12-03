@@ -123,6 +123,18 @@ El método acepta los mismos formatos enteros y hexadecimales que
 `:advance()`. Conserva la posición de muestreo y la palabra
 almacenada del generador original.
 
+Usa `bits.seed_seq` para consultar la SeedSequence asociada. Su
+contador refleja los hijos creados desde cualquiera de los dos
+objetos. Leer la propiedad conserva el estado numérico y la palabra
+almacenada del generador de bits.
+
+```lua
+local bits = lr.random.PCG64(42)
+local seq = bits.seed_seq
+bits:spawn(2)
+assert(seq.entropy == 42 and seq.n_children_spawned == 2)
+```
+
 ## Muestrear enteros en un intervalo
 
 `integers(low, high, size, dtype, endpoint)` incluye `low` y excluye `high`

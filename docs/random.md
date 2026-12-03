@@ -117,6 +117,18 @@ the PCG64 jump distance. The default is one jump. The method accepts
 the same integer and hexadecimal formats as `:advance()`. It leaves
 the source’s draw position and cached word intact.
 
+Use `bits.seed_seq` to inspect the SeedSequence associated with the
+stream. Its counter reflects children spawned through either object.
+Reading the property leaves the bit generator’s numerical state
+and cached word intact.
+
+```lua
+local bits = lr.random.PCG64(42)
+local seq = bits.seed_seq
+bits:spawn(2)
+assert(seq.entropy == 42 and seq.n_children_spawned == 2)
+```
+
 ## Sample bounded integers
 
 `integers(low, high, size, dtype, endpoint)` includes `low` and excludes

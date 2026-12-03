@@ -6,11 +6,22 @@ return function(lr)
 
   local generators = setmetatable({}, {__mode = "k"})
   local methods = {}
+  local function seed_sequence(generator)
+    local entropy, key, spawned = generator:_seed_identity()
+    if key == nil then return entropy end
+    local sequence = random.SeedSequence(entropy, {
+      spawn_key = key, n_children_spawned = spawned
+    })
+    generator:_attach_seed(sequence)
+    return sequence
+  end
+
   local metatable = {
     __name = "luaray.random.PCG64",
     __metatable = false,
     __index = function(self, key)
       if key == "state" then return generators[self]:_pcg64_state() end
+      if key == "seed_seq" then return seed_sequence(generators[self]) end
       return methods[key]
     end,
     __newindex = function(self, key, value)

@@ -62,6 +62,24 @@ assert(lr.load(file)[2] == 42)
 assert(file:close())
 ```
 
+## Create a mapped NPY file
+
+`lr.open_memmap(path, options)` opens an existing NPY file or creates one
+with `mode = "w+"`. Creation requires `shape` and accepts `dtype`, `order`
+and `version`. It writes the header to the given path and extends the file
+for the array’s data. Call `:flush()` to synchronize changes.
+
+```lua
+local path = os.tmpname()
+local cleanup <close> = setmetatable({path}, {
+  __close = function(file) os.remove(file[1]) end
+})
+local mapped = lr.open_memmap(path, {mode = "w+", shape = {2, 3}, dtype = "float32"})
+mapped[2][3] = 12.5
+mapped:flush()
+assert(lr.open_memmap(path, {mode = "r"})[2][3] == 12.5)
+```
+
 ## Store multiple arrays in an NPZ file
 
 `lr.savez(file, arrays)` writes a ZIP archive with one NPY member per array.

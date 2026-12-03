@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.241.0-dev
+
+- Add `open_memmap` to create and reopen mapped NPY arrays. Write the NPY
+  header directly and extend the file without allocating an owned payload.
+
 ## 0.240.0-dev
 
 - Load NPY contents as native mappings with `mmap_mode`. Preserve shape,

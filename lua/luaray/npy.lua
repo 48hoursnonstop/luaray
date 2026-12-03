@@ -98,12 +98,9 @@ return function(lr)
     return options[name]
   end
 
-  local function make_header(array,version)
-    local f=array.flags.f_contiguous and not array.flags.c_contiguous
-    local shape=array.shape
+  local function header_bytes(dtype,shape,f,version)
     local shape_text=table.concat(shape,', ')
     if #shape==1 then shape_text=shape_text..',' end
-    local dtype=lr.dtype(array.dtype)
     local text=("{'descr': '%s', 'fortran_order': %s, 'shape': (%s), }")
         :format(dtype.str,f and 'True' or 'False',shape_text)
     if #shape>0 then
@@ -114,15 +111,24 @@ return function(lr)
     local padding=64-((prefix_size+#text+1)%64)
     local payload=text..(' '):rep(padding)..'\n'
     if version==1 and #payload>65535 then error('NPY header exceeds format 1.0',3) end
-    return magic..string.char(version,0)..string.pack(length_format,#payload)..payload,f
+    return magic..string.char(version,0)..string.pack(length_format,#payload)..payload
+  end
+
+  local function make_header(array,version)
+    local f=array.flags.f_contiguous and not array.flags.c_contiguous
+    return header_bytes(lr.dtype(array.dtype),array.shape,f,version),f
+  end
+
+  local function header_version(version)
+    if version==nil then return 1 end
+    if math.type(version)~='integer' or not length_formats[version] then
+      error('NPY version must be 1, 2 or 3',3)
+    end
+    return version
   end
 
   function lr.save(file,input,options)
-    local version=option(options,'version')
-    if version==nil then version=1 end
-    if math.type(version)~='integer' or not length_formats[version] then
-      error('NPY version must be 1, 2 or 3',2)
-    end
+    local version=header_version(option(options,'version'))
     local array=lr.asanyarray(input)
     local header,fortran=make_header(array,version)
     local handle,owned=open_file(file,'wb','.npy')
@@ -144,13 +150,16 @@ return function(lr)
     return lr.reshape(array,shape)
   end
 
-  local function load_limit(options)
-    local limit=option(options,'max_header_size','mmap_mode')
+  local function header_size_limit(limit)
     if limit==nil then limit=header_limit end
     if math.type(limit)~='integer' or limit<0 then
       error('NPY header limit must be a nonnegative Lua integer',2)
     end
     return limit
+  end
+
+  local function load_limit(options)
+    return header_size_limit(option(options,'max_header_size','mmap_mode'))
   end
 
   local function describe(read, limit)
@@ -221,6 +230,66 @@ return function(lr)
     assert(handle:seek("set",finish))
     assert(handle:flush())
     return mapped
+  end
+
+  local function mapping_shape(value,dtype)
+    if math.type(value)=="integer" then value={value} end
+    if type(value)~="table" or #value>64 then
+      error("a native NPY shape is required to create a mapping",3)
+    end
+    local size=#value
+    for key in pairs(value) do
+      if math.type(key)~="integer" or key<1 or key>size then
+        error("NPY shape must be a contiguous dimension list",3)
+      end
+    end
+    local shape={}
+    local max=lr.dtype("intp").itemsize==4 and 0x7fffffff or math.maxinteger
+    local span=dtype.itemsize
+    if span==0 or span>max then error("NPY mapping requires a nonzero native dtype item size",3) end
+    for i=1,size do
+      local extent=rawget(value,i)
+      if math.type(extent)~="integer" or extent<0 then
+        error("NPY shape dimensions must be nonnegative integers",3)
+      end
+      local stride_extent=math.max(1,extent)
+      if span>max//stride_extent then error("NPY mapped shape exceeds native range",3) end
+      span=span*stride_extent
+      shape[i]=extent
+    end
+    return shape,span,max
+  end
+
+  function lr.open_memmap(filename,options)
+    if type(filename)~="string" then error("open_memmap requires an NPY path",2) end
+    if options==nil then options={} end
+    if type(options)~="table" then error("expected an NPY mapping options table",2) end
+    for key in pairs(options) do
+      if key~="mode" and key~="dtype" and key~="shape" and key~="order" and
+         key~="version" and key~="max_header_size" then
+        error("unknown NPY mapping option",2)
+      end
+    end
+    local mode=options.mode
+    if mode==nil then mode="r+" end
+    if mode~="w+" then
+      if mode~="r" and mode~="r+" and mode~="c" then error("invalid NPY mapping mode",2) end
+      local limit=header_size_limit(options.max_header_size)
+      local file <close> = open_file(filename,mode=="r+" and "r+b" or "rb")
+      return read_mapping(file,limit,nil,mode,filename)
+    end
+    local dtype=lr.dtype(options.dtype)
+    local shape,span,max=mapping_shape(options.shape,dtype)
+    local order=options.order
+    if order==nil then order="C" end
+    if type(order)=="string" then order=order:upper() end
+    if order~="C" and order~="F" then error("NPY mapping order must be C or F",2) end
+    local header=header_bytes(dtype,shape,order=="F",header_version(options.version))
+    if span>max-#header then error("NPY mapped file exceeds native range",2) end
+    local file <close> = open_file(filename,"w+b")
+    assert(file:write(header))
+    return map_payload(file,{mode="r+",dtype=dtype,shape=shape,order=order,offset=#header},
+        filename,true)
   end
 
   local function from_bytes(contents, limit)

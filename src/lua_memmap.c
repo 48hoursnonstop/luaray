@@ -22,10 +22,11 @@ static const char *checked_text(lua_State *L, int index)
 static int memmap(lua_State *L, int payload)
 {
     int top = lua_gettop(L);
-    if (top > (payload ? 3 : 2))
+    if (top > (payload ? 4 : 2))
         return luaL_error(L,"memmap accepts a file and an options table");
     const char *path = !payload && lua_type(L,1) == LUA_TSTRING ? checked_text(L,1) : NULL;
     const char *label = payload && lua_type(L,3) == LUA_TSTRING ? checked_text(L,3) : NULL;
+    int extend = !payload || lua_toboolean(L,4);
     FILE *file = path ? NULL : ln_lua_test_file(L,1);
     if (!path && !file) return luaL_error(L,"memmap requires an open file handle or a path");
     const ln_dtype *dtype = ln_dtype_by_num(LN_UBYTE);
@@ -70,7 +71,7 @@ static int memmap(lua_State *L, int payload)
     if (file) {
         if (fflush(file) == EOF)
             return luaL_error(L,"synchronize stream before mapping: %s",strerror(errno));
-        array = ln_memmap_from_fd(fileno(file),label,dtype,mode,offset,ndim,dims,fortran,!payload,&err);
+        array = ln_memmap_from_fd(fileno(file),label,dtype,mode,offset,ndim,dims,fortran,extend,&err);
     }
     else array = ln_memmap_open(path,dtype,mode,offset,ndim,dims,fortran,&err);
     if (!array) return ln_lua_fail(L, &err);

@@ -15,6 +15,16 @@ local replay = lr.random.default_rng(42)
 assert(lr.array_equal(samples, replay:random({2, 3})))
 ```
 
+Use a nonnegative Lua integer or a list of nonnegative Lua integers
+as the seed. LuaRay splits each integer into low and high 32-bit words
+as needed, then mixes the full sequence. The generator retains a
+snapshot of the entropy for its child streams.
+
+```lua
+local mixed = lr.random.default_rng({0, 5, 4294967297, 7, 2})
+assert(mixed:raw_hex() == "ec9d7381db6e94d4")
+```
+
 ## Spawn child streams
 
 `rng:spawn(count)` returns a Lua list of independent PCG64 generators.

@@ -16,9 +16,9 @@ typedef struct ln_pcg64 {
 
 /* NumPy-compatible SeedSequence(pool_size=4) + PCG64 for a scalar uint64 seed. */
 void ln_pcg64_seed(ln_pcg64 *rng, uint64_t seed);
-/* Same seed entropy with a child SeedSequence's ordered spawn key. */
-void ln_pcg64_seed_spawn(ln_pcg64 *rng, uint64_t seed,
-                         const uint32_t *key, size_t key_size);
+/* Build a SeedSequence from normalized entropy and ordered spawn words. */
+void ln_pcg64_seed_words(ln_pcg64 *rng,const uint32_t *entropy,size_t entropy_size,
+                        const uint32_t *key,size_t key_size);
 uint64_t ln_pcg64_next64(ln_pcg64 *rng);
 double ln_pcg64_next_double(ln_pcg64 *rng);
 uint32_t ln_pcg64_next32(ln_pcg64 *rng);

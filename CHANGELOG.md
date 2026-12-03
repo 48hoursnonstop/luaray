@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.248.0-dev
+
+- Accept lists of nonnegative seed integers in `default_rng` and
+  `Generator:reseed`. Normalize their words using NumPy’s SeedSequence
+  rules and retain the entropy for nested spawning.
+
 ## 0.247.0-dev
 
 - Spawn independent PCG64 generators with NumPy-compatible SeedSequence

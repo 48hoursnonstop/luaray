@@ -22,23 +22,24 @@ static uint32_t seed_mix(uint32_t left, uint32_t right)
     return value ^ (value >> 16);
 }
 
-void ln_pcg64_seed_spawn(ln_pcg64 *rng, uint64_t seed,
-                         const uint32_t *key, size_t key_size)
+void ln_pcg64_seed_words(ln_pcg64 *rng,const uint32_t *entropy,size_t entropy_size,
+                        const uint32_t *key,size_t key_size)
 {
     rng->has_uint32=0;
     rng->cached_uint32=0;
-    uint32_t pool[4], entropy[2] = {(uint32_t)seed, (uint32_t)(seed >> 32)};
-    const int entropy_size = seed > UINT32_MAX ? 2 : 1;
+    uint32_t pool[4];
     uint32_t hash = UINT32_C(0x43b0d7e5);
     for (int i=0;i<4;i++)
-        pool[i] = seed_hash(i<entropy_size?entropy[i]:0,&hash);
+        pool[i] = seed_hash((size_t)i<entropy_size?entropy[i]:0,&hash);
     for (int source=0;source<4;source++)
         for (int target=0;target<4;target++)
             if (source!=target)
                 pool[target] = seed_mix(pool[target],seed_hash(pool[source],&hash));
-    /* NumPy SeedSequence pads scalar entropy to the four-word pool
-     * before appending spawn-key words, then mixes each remaining word
-     * into every pool entry in order. */
+    /* NumPy pads entropy to at least four words before the spawn key.
+     * The tail of longer entropy sequences is mixed first. */
+    for (size_t i = 4; i < entropy_size; i++)
+        for (int target = 0; target < 4; target++)
+            pool[target] = seed_mix(pool[target],seed_hash(entropy[i],&hash));
     for (size_t i = 0; i < key_size; i++)
         for (int target = 0; target < 4; target++)
             pool[target] = seed_mix(pool[target],seed_hash(key[i],&hash));
@@ -65,7 +66,8 @@ void ln_pcg64_seed_spawn(ln_pcg64 *rng, uint64_t seed,
 
 void ln_pcg64_seed(ln_pcg64 *rng, uint64_t seed)
 {
-    ln_pcg64_seed_spawn(rng,seed,NULL,0);
+    const uint32_t entropy[2] = {(uint32_t)seed,(uint32_t)(seed >> 32)};
+    ln_pcg64_seed_words(rng,entropy,seed>UINT32_MAX ? 2 : 1,NULL,0);
 }
 
 uint64_t ln_pcg64_next64(ln_pcg64 *rng)

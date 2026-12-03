@@ -80,6 +80,7 @@ static int np_clip(lua_State *L);
 
 #define ARRAY_MT "luaray.ndarray"
 #define GENERATOR_MT "luaray.random.Generator"
+#define SEED_ENTROPY_MT "luaray.random.entropy"
 #define INDEX_MT "luaray.index"
 #define COMPLEX_MT "luaray.complex"
 #define DATETIME_MT "luaray.datetime64"
@@ -5305,15 +5306,28 @@ static int np_datetime_as_string(lua_State *L){
  * position. Only spawn advances the child counter. */
 typedef struct lua_generator {
     ln_pcg64 rng;
-    uint64_t seed;
     uint64_t spawned;
     size_t key_size;
     uint32_t key[];
 } lua_generator;
 
+typedef struct lua_seed_entropy {
+    size_t size;
+    uint32_t words[];
+} lua_seed_entropy;
+
+/* User values can offset the Lua userdata beyond its initial alignment.
+ * The PCG64 state requires the native alignment of unsigned __int128. */
+static lua_generator *aligned_generator(void *data)
+{
+    size_t alignment = _Alignof(lua_generator);
+    size_t remainder = (uintptr_t)data % alignment;
+    return (lua_generator *)((char *)data + (remainder ? alignment-remainder : 0));
+}
+
 static lua_generator *check_generator_data(lua_State *L,int idx)
 {
-    return (lua_generator *)luaL_checkudata(L,idx,GENERATOR_MT);
+    return aligned_generator(luaL_checkudata(L,idx,GENERATOR_MT));
 }
 
 static ln_pcg64 *check_generator(lua_State *L,int idx)
@@ -5321,15 +5335,17 @@ static ln_pcg64 *check_generator(lua_State *L,int idx)
     return &check_generator_data(L,idx)->rng;
 }
 
-static lua_generator *push_generator(lua_State *L,uint64_t seed,size_t key_size)
+static lua_generator *push_generator(lua_State *L,int entropy,size_t key_size)
 {
-    if (key_size > (SIZE_MAX - sizeof(lua_generator))/sizeof(uint32_t))
+    const size_t overhead = sizeof(lua_generator) + _Alignof(lua_generator) - 1;
+    if (key_size > (SIZE_MAX - overhead)/sizeof(uint32_t))
         luaL_error(L,"generator spawn key is too large");
-    size_t bytes = sizeof(lua_generator) + key_size*sizeof(uint32_t);
-    lua_generator *generator = lua_newuserdatauv(L,bytes,0);
-    generator->seed = seed;
+    void *data = lua_newuserdatauv(L,overhead + key_size*sizeof(uint32_t),1);
+    lua_generator *generator = aligned_generator(data);
     generator->spawned = 0;
     generator->key_size = key_size;
+    lua_pushvalue(L,entropy);
+    lua_setiuservalue(L,-2,1);
     luaL_setmetatable(L,GENERATOR_MT);
     return generator;
 }
@@ -5358,12 +5374,48 @@ static uint64_t lua_random_seed(lua_State *L,int idx)
     return (uint64_t)seed;
 }
 
+static lua_seed_entropy *push_seed_entropy(lua_State *L,int index)
+{
+    int list = lua_type(L,index)==LUA_TTABLE;
+    size_t count = list ? lua_rawlen(L,index) : 1;
+    uint64_t scalar = list ? 0 : lua_random_seed(L,index);
+    if (count > (SIZE_MAX-sizeof(lua_seed_entropy))/(2*sizeof(uint32_t)))
+        luaL_error(L,"generator seed sequence is too large");
+    if (list) {
+        lua_pushnil(L);
+        while (lua_next(L,index)) {
+            lua_Integer k = lua_isinteger(L,-2) ? lua_tointegerx(L,-2,NULL) : 0;
+            if (k<1 || (uint64_t)k>count)
+                luaL_error(L,"generator seed must be a contiguous integer list");
+            lua_pop(L,1);
+        }
+    }
+    lua_seed_entropy *entropy = lua_newuserdatauv(L,
+        sizeof(*entropy) + 2*count*sizeof(uint32_t),0);
+    luaL_setmetatable(L,SEED_ENTROPY_MT);
+    entropy->size=0;
+    for (size_t i=0;i<count;i++) {
+        uint64_t value=scalar;
+        if (list) {
+            lua_rawgeti(L,index,(lua_Integer)i+1);
+            if (!lua_isinteger(L,-1))
+                luaL_error(L,"generator seed needs nonnegative integer entries");
+            value=lua_random_seed(L,-1);
+            lua_pop(L,1);
+        }
+        entropy->words[entropy->size++]=(uint32_t)value;
+        if (value>UINT32_MAX)
+            entropy->words[entropy->size++]=(uint32_t)(value>>32);
+    }
+    return entropy;
+}
+
 static int lua_default_rng(lua_State *L)
 {
     if(lua_gettop(L)>1)return luaL_error(L,"default_rng accepts at most one seed");
-    uint64_t seed=lua_random_seed(L,1);
-    lua_generator *generator=push_generator(L,seed,0);
-    ln_pcg64_seed(&generator->rng,seed);
+    lua_seed_entropy *entropy=push_seed_entropy(L,1);
+    lua_generator *generator=push_generator(L,lua_gettop(L),0);
+    ln_pcg64_seed_words(&generator->rng,entropy->words,entropy->size,NULL,0);
     return 1;
 }
 
@@ -5371,11 +5423,11 @@ static int lua_generator_reseed(lua_State *L)
 {
     lua_generator *generator=check_generator_data(L,1);
     if(lua_gettop(L)>2)return luaL_error(L,"reseed accepts one seed");
-    uint64_t seed=lua_random_seed(L,2);
-    generator->seed=seed;
+    lua_seed_entropy *entropy=push_seed_entropy(L,2);
+    ln_pcg64_seed_words(&generator->rng,entropy->words,entropy->size,NULL,0);
     generator->spawned=0;
     generator->key_size=0;
-    ln_pcg64_seed(&generator->rng,seed);
+    lua_setiuservalue(L,1,1);
     return 0;
 }
 
@@ -5390,12 +5442,15 @@ static int lua_generator_spawn(lua_State *L)
     const uint64_t max_children = (uint64_t)UINT32_MAX + 1;
     if ((uint64_t)count > max_children - parent->spawned)
         return luaL_error(L,"generator spawn key exceeds uint32 range");
+    lua_getiuservalue(L,1,1);
+    const lua_seed_entropy *entropy=luaL_checkudata(L,-1,SEED_ENTROPY_MT);
+    int entropy_index=lua_absindex(L,-1);
     lua_createtable(L,count <= 1024 ? (int)count : 0,0);
     for (lua_Integer i=0;i<count;i++) {
-        lua_generator *child=push_generator(L,parent->seed,parent->key_size+1);
+        lua_generator *child=push_generator(L,entropy_index,parent->key_size+1);
         memcpy(child->key,parent->key,parent->key_size*sizeof(*child->key));
         child->key[parent->key_size]=(uint32_t)(parent->spawned+(uint64_t)i);
-        ln_pcg64_seed_spawn(&child->rng,child->seed,child->key,child->key_size);
+        ln_pcg64_seed_words(&child->rng,entropy->words,entropy->size,child->key,child->key_size);
         lua_seti(L,-2,i+1);
     }
     parent->spawned+=(uint64_t)count;
@@ -8694,6 +8749,8 @@ static int ln_lua_configure_fp_operators(lua_State *L)
 static const luaL_Reg module_funcs[]={{"resize",ln_lua_resize_copy},{"packbits",ln_lua_packbits},{"unpackbits",ln_lua_unpackbits},{"bincount",ln_lua_bincount},{"ravel_multi_index",ln_lua_ravel_multi_index},{"unravel_index",ln_lua_unravel_index},{"ndarray",ln_lua_ndarray},{"dtype",ln_lua_dtype_constructor},{"datetime_data",ln_lua_datetime_data},{"isscalar",ln_lua_isscalar},{"_ufunc_info",ln_lua_ufunc_info},{"_ufunc_resolve_dtypes",ln_lua_ufunc_resolve_dtypes},{"_ufunc_at",ln_lua_ufunc_at},{"_ufunc_accumulate",ufunc_accumulate},{"_ufunc_reduceat",ufunc_reduceat},{"_ufunc_logical_reduce",ufunc_logical_reduce},{"format_float_positional",ln_lua_format_float_positional},{"format_float_scientific",ln_lua_format_float_scientific},{"_zip_crc32",ln_lua_zip_crc32},{"_zip_deflate",ln_lua_zip_deflate},{"_zip_inflate",ln_lua_zip_inflate},{"shape",ln_lua_shape_query},{"ndim",ln_lua_ndim_query},{"size",ln_lua_size_query},{"isfortran",ln_lua_isfortran},{"isdtype",ln_lua_isdtype},{"common_type",ln_lua_common_type},{"finfo",ln_lua_finfo},{"iinfo",ln_lua_iinfo},{"fromiter",ln_lua_fromiter},{"_isin_table",ln_lua_isin_table},{"_einsum",ln_lua_einsum},{"_busday_count",ln_lua_busday_count},{"_busday_offset",ln_lua_busday_offset},{"_iterator",ln_lua_iterator},{"_nested_attach",ln_lua_nested_attach},{"fromstring",ln_lua_fromstring},{"fromfile",ln_lua_fromfile},{"memmap",ln_lua_memmap},{"_memmap_payload",ln_lua_memmap_payload},{"_capture_fp_status",ln_lua_capture_fp_status},{"_configure_fp_operators",ln_lua_configure_fp_operators},{"frombuffer",ln_lua_frombuffer},{"tensordot",ln_lua_tensordot},{"kron",ln_lua_kron},{"fill_diagonal",ln_lua_fill_diagonal},{"tril_indices",ln_lua_tril_indices},{"triu_indices",ln_lua_triu_indices},{"tril_indices_from",ln_lua_tril_indices_from},{"triu_indices_from",ln_lua_triu_indices_from},{"diag_indices",ln_lua_diag_indices},{"diag_indices_from",ln_lua_diag_indices_from},{"eye",ln_lua_eye},{"identity",ln_lua_identity},{"vander",ln_lua_vander},{"tri",ln_lua_tri},{"tril",ln_lua_tril},{"triu",ln_lua_triu},{"trace",ln_lua_trace},{"diagonal",ln_lua_diagonal},{"diag",ln_lua_diag},{"diagflat",ln_lua_diagflat},{"complex",complex_ctor},{"datetime64",np_datetime64},{"timedelta64",np_timedelta64},{"datetime_as_string",np_datetime_as_string},{"array",np_array},{"append",np_append},{"delete",np_delete},{"insert",np_insert},{"concatenate",np_concatenate},{"stack",np_stack},{"hstack",np_hstack},{"vstack",np_vstack},{"row_stack",np_vstack},{"dstack",np_dstack},{"column_stack",np_column_stack},{"split",np_split},{"array_split",np_array_split},{"hsplit",np_hsplit},{"vsplit",np_vsplit},{"dsplit",np_dsplit},{"astype",np_astype},{"shares_memory",np_shares_memory},{"may_share_memory",np_may_share_memory},{"copyto",np_copyto},{"putmask",np_putmask},{"put",np_put},{"take",np_take},{"choose",np_choose},{"nonzero",np_nonzero},{"flatnonzero",np_flatnonzero},{"compress",np_compress},{"extract",np_extract},{"where",np_where},{"select",np_select},{"take_along_axis",np_take_along_axis},{"put_along_axis",np_put_along_axis},{"place",np_place},{"can_cast",np_can_cast},{"promote_types",np_promote_types},{"result_type",np_result_type},{"min_scalar_type",np_min_scalar_type},{"issubdtype",np_issubdtype},{"zeros",np_zeros},{"ones",np_ones},{"empty",np_empty},{"arange",ln_lua_arange},{"linspace",np_linspace},{"logspace",np_logspace},{"geomspace",np_geomspace},{"mean",np_mean},{"average",np_average},{"var",np_var},{"std",np_std},{"cumsum",np_cumsum},{"cumprod",np_cumprod},{"nancumsum",np_nancumsum},{"nancumprod",np_nancumprod},{"nansum",np_nansum},{"nanprod",np_nanprod},{"nanmean",np_nanmean},{"nanvar",np_nanvar},{"nanstd",np_nanstd},{"min",np_amin},{"amin",np_amin},{"max",np_amax},{"amax",np_amax},{"argmin",np_argmin},{"argmax",np_argmax},{"nanmin",np_nanmin},{"nanmax",np_nanmax},{"nanargmin",np_nanargmin},{"nanargmax",np_nanargmax},{"ptp",np_ptp},{"median",np_median},{"quantile",np_quantile},{"percentile",np_percentile},{"nanmedian",np_nanmedian},{"nanquantile",np_nanquantile},{"nanpercentile",np_nanpercentile},{"sum",np_sum},{"prod",np_prod},{"any",np_any},{"all",np_all},{"count_nonzero",np_count_nonzero},{"add",np_add},{"subtract",np_subtract},{"multiply",np_multiply},{"true_divide",np_true_divide},{"divide",np_true_divide},{"equal",np_equal},{"not_equal",np_not_equal},{"less",np_less},{"less_equal",np_less_equal},{"greater",np_greater},{"greater_equal",np_greater_equal},{"logical_and",np_logical_and},{"logical_or",np_logical_or},{"logical_xor",np_logical_xor},{"maximum",np_maximum},{"minimum",np_minimum},{"floor_divide",np_floor_divide},{"remainder",np_remainder},{"mod",np_remainder},{"power",np_power},{"fmod",np_fmod},{"float_power",np_float_power},{"bitwise_and",np_bitwise_and},{"bitwise_or",np_bitwise_or},{"bitwise_xor",np_bitwise_xor},{"invert",np_invert},{"bitwise_not",np_invert},{"bitwise_invert",np_invert},{"bitwise_count",np_bitwise_count},{"left_shift",np_left_shift},{"bitwise_left_shift",np_left_shift},{"right_shift",np_right_shift},{"bitwise_right_shift",np_right_shift},{"gcd",np_gcd},{"lcm",np_lcm},{"fmax",np_fmax},{"fmin",np_fmin},{"copysign",np_copysign},{"negative",np_negative},{"absolute",np_absolute},{"abs",np_absolute},{"positive",np_positive},{"sign",np_sign},{"logical_not",np_logical_not},{"isnan",np_isnan},{"isinf",np_isinf},{"isfinite",np_isfinite},{"isnat",np_isnat},{"signbit",np_signbit},{"sqrt",np_sqrt},{"exp",np_exp},{"log",np_log},{"sin",np_sin},{"floor",np_floor},{"ceil",np_ceil},{"trunc",np_trunc},{"rint",np_rint},{"fabs",np_fabs},{"conjugate",np_conjugate},{"square",np_square},{"reciprocal",np_reciprocal},{"degrees",np_degrees},{"radians",np_radians},{"conj",np_conj},{"rad2deg",np_rad2deg},{"deg2rad",np_deg2rad},{"cos",np_cos},{"tan",np_tan},{"sinh",np_sinh},{"cosh",np_cosh},{"tanh",np_tanh},{"exp2",np_exp2},{"log2",np_log2},{"log10",np_log10},{"expm1",np_expm1},{"log1p",np_log1p},{"cbrt",np_cbrt},{"arcsin",np_arcsin},{"asin",np_arcsin},{"arccos",np_arccos},{"acos",np_arccos},{"arctan",np_arctan},{"atan",np_arctan},{"arcsinh",np_arcsinh},{"asinh",np_arcsinh},{"arccosh",np_arccosh},{"acosh",np_arccosh},{"arctanh",np_arctanh},{"atanh",np_arctanh},{"arctan2",np_arctan2},{"atan2",np_arctan2},{"hypot",np_hypot},{"nextafter",np_nextafter},{"heaviside",np_heaviside},{"logaddexp",np_logaddexp},{"logaddexp2",np_logaddexp2},{"spacing",np_spacing},{"frexp",np_frexp},{"modf",np_modf},{"divmod",np_divmod},{"ldexp",np_ldexp},{"matmul",np_matmul},{"dot",np_dot},{"correlate",np_correlate},{"convolve",np_convolve},{"matvec",np_matvec},{"vecmat",np_vecmat},{"vecdot",np_vecdot},{"vdot",np_vdot},{"inner",np_inner},{"outer",np_outer},{"sort",np_sort},{"argsort",np_argsort},{"lexsort",np_lexsort},{"partition",np_partition},{"argpartition",np_argpartition},{"searchsorted",np_searchsorted},{"add_accumulate",np_add_accumulate},{"multiply_accumulate",np_multiply_accumulate},{"add_reduceat",np_add_reduceat},{"multiply_reduceat",np_multiply_reduceat},{"isreal",ln_lua_isreal},{"iscomplex",ln_lua_iscomplex},{"isrealobj",ln_lua_isrealobj},{"iscomplexobj",ln_lua_iscomplexobj},{"real_if_close",ln_lua_real_if_close},{"cross",ln_lua_cross},{"meshgrid",ln_lua_meshgrid},{"clip",np_clip},{"round",ln_lua_round},{"around",ln_lua_round},{"real",ln_lua_real},{"imag",ln_lua_imag},{"ravel",ln_lua_layout_ravel},{"reshape",np_reshape},{"transpose",np_transpose},{"swapaxes",np_swapaxes},{"moveaxis",np_moveaxis},{"expand_dims",np_expand_dims},{"squeeze",np_squeeze},{"flip",np_flip},{"flipud",np_flipud},{"fliplr",np_fliplr},{"rot90",np_rot90},{"atleast_1d",np_atleast_1d},{"atleast_2d",np_atleast_2d},{"atleast_3d",np_atleast_3d},{"broadcast_to",np_broadcast_to},{"broadcast_arrays",np_broadcast_arrays},{"broadcast_shapes",np_broadcast_shapes},{"tile",np_tile},{"roll",np_roll},{"rollaxis",np_rollaxis},{"repeat",np_repeat_elements},{"repeat_elements",np_repeat_elements},{"slice",np_slice},{"s",np_slice},{NULL,NULL}};
 
 int luaopen_luaray_core(lua_State*L){
+    luaL_newmetatable(L,SEED_ENTROPY_MT);
+    lua_pop(L,1);
     if(luaL_newmetatable(L,GENERATOR_MT)){
         lua_createtable(L,0,6);luaL_setfuncs(L,generator_funcs,0);lua_setfield(L,-2,"__index");
     }

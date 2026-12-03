@@ -16,6 +16,16 @@ local replay = lr.random.default_rng(42)
 assert(lr.array_equal(samples, replay:random({2, 3})))
 ```
 
+Usa un entero Lua no negativo o una lista de esos enteros como semilla.
+LuaRay separa cada entero en palabras de 32 bits cuando hace falta
+y mezcla toda la secuencia. El generador conserva una copia de la
+entropía para sus hijos.
+
+```lua
+local mixed = lr.random.default_rng({0, 5, 4294967297, 7, 2})
+assert(mixed:raw_hex() == "ec9d7381db6e94d4")
+```
+
 ## Crear generadores hijos
 
 `rng:spawn(count)` devuelve una lista Lua de generadores PCG64

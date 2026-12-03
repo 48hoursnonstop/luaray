@@ -1,6 +1,10 @@
 # Validation
 
-## Current source · 0.254.0-dev
+## Current source · 0.256.0-dev
+
+This checkpoint covers PCG64DXSM and floating-point text with missing fields. The new NumPy 2.5.5 fixtures passed 302 cases and 19,051 checks. All maintained suites and 759 Lua documentation blocks passed. ASan and UBSan passed 166 cumulative fixtures with 117 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
+
+## LuaRay 0.254.0-dev
 
 This checkpoint covers raw PCG64 streams, exact state snapshots, jumps and seed identity. The new NumPy 2.5.5 fixtures passed 448 cases and 18,472 checks. All maintained suites and 755 Lua documentation blocks passed. ASan and UBSan passed 164 cumulative fixtures with 117 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
 

@@ -75,3 +75,9 @@ mapped:flush()
 local persisted = lr.memmap(path, {mode = "r", dtype = "int16"})
 assert(persisted[3] == 42 and not persisted.flags.writeable)
 ```
+
+También puedes mapear un archivo abierto con `lr.memmap(handle, options)`.
+El mapeo vacía el búfer de escritura, conserva la posición del archivo y
+sigue siendo válido después de cerrarlo. `.filename` devuelve `nil` con
+un descriptor Lua. Con un archivo ya abierto, el modo `"w+"` conserva los
+bytes existentes y lo amplía si hace falta, igual que `"r+"`.

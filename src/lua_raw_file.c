@@ -9,6 +9,14 @@ struct file_handle {
     lua_CFunction close;
 };
 
+FILE *ln_lua_test_file(lua_State *L, int index)
+{
+    struct file_handle *handle = luaL_testudata(L,index,"FILE*");
+    if (!handle || lua_rawlen(L,index) < sizeof(*handle) || !handle->file || !handle->close)
+        return NULL;
+    return handle->file;
+}
+
 static FILE *open_file(lua_State *L,int index,const char *mode,int *owned)
 {
     *owned=0;
@@ -21,10 +29,9 @@ static FILE *open_file(lua_State *L,int index,const char *mode,int *owned)
         *owned=1;
         return file;
     }
-    struct file_handle *handle=luaL_testudata(L,index,"FILE*");
-    if(!handle||lua_rawlen(L,index)<sizeof *handle||!handle->file||!handle->close)
-        luaL_error(L,"expected an open file handle or a path");
-    return handle->file;
+    FILE *file = ln_lua_test_file(L,index);
+    if (!file) luaL_error(L,"expected an open file handle or a path");
+    return file;
 }
 
 int ln_lua_fromfile(lua_State *L)

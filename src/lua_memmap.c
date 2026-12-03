@@ -1,7 +1,10 @@
+#define _POSIX_C_SOURCE 200809L
 #include "lua_memmap.h"
+#include "lua_raw_file.h"
 #include "ln_memmap.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <string.h>
 
 static const char *const mode_names[] = {"r", "r+", "w+", "c"};
@@ -19,8 +22,10 @@ static const char *checked_text(lua_State *L, int index)
 int ln_lua_memmap(lua_State *L)
 {
     int top = lua_gettop(L);
-    if (top > 2) return luaL_error(L, "memmap accepts a path and an options table");
-    const char *path = checked_text(L, 1);
+    if (top > 2) return luaL_error(L, "memmap accepts a file and an options table");
+    const char *path = lua_type(L,1) == LUA_TSTRING ? checked_text(L,1) : NULL;
+    FILE *file = path ? NULL : ln_lua_test_file(L,1);
+    if (!path && !file) return luaL_error(L,"memmap requires an open file handle or a path");
     const ln_dtype *dtype = ln_dtype_by_num(LN_UBYTE);
     ln_mapping_mode mode = LN_MAP_SHARED;
     ln_intp offset = 0, dims[LN_MAXDIMS];
@@ -59,7 +64,13 @@ int ln_lua_memmap(lua_State *L)
         }
     }
     ln_error err = {0};
-    ln_array *array = ln_memmap_open(path, dtype, mode, offset, ndim, dims, fortran, &err);
+    ln_array *array;
+    if (file) {
+        if (fflush(file) == EOF)
+            return luaL_error(L,"synchronize stream before mapping: %s",strerror(errno));
+        array = ln_memmap_from_fd(fileno(file),dtype,mode,offset,ndim,dims,fortran,&err);
+    }
+    else array = ln_memmap_open(path,dtype,mode,offset,ndim,dims,fortran,&err);
     if (!array) return ln_lua_fail(L, &err);
     return ln_lua_push_array(L, array);
 }

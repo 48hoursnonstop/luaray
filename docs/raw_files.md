@@ -73,3 +73,9 @@ mapped:flush()
 local persisted = lr.memmap(path, {mode = "r", dtype = "int16"})
 assert(persisted[3] == 42 and not persisted.flags.writeable)
 ```
+
+You can also map an open file with `lr.memmap(handle, options)`. Mapping
+flushes pending writes, preserves the stream position and stays valid after
+you close the handle. `.filename` is `nil` for Lua file handles. With an
+already-open file, mode `"w+"` preserves its contents and extends it as
+needed, like `"r+"`.

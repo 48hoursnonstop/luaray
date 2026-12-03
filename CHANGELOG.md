@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.239.0-dev
+
+- Map open Lua file handles while keeping the stream position and ownership.
+  Synchronize pending stdio writes before mapping and keep views valid when
+  callers close the original handle.
+
 ## 0.238.0-dev
 
 - Map raw numeric or fixed-width array data from regular files with POSIX

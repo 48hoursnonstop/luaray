@@ -57,12 +57,12 @@ static int representable_offset(ln_intp value)
     return converted >= 0 && (uintmax_t)converted == (uintmax_t)value;
 }
 
-ln_array *ln_memmap_open(const char *path, const ln_dtype *dtype,
-                        ln_mapping_mode mode, ln_intp offset,
-                        int ndim, const ln_intp *shape, int fortran,
-                        ln_error *err)
+static ln_array *map_file(const char *path, int fd, const ln_dtype *dtype,
+                          ln_mapping_mode mode, ln_intp offset,
+                          int ndim, const ln_intp *shape, int fortran,
+                          ln_error *err)
 {
-    if (!path || !dtype || !dtype->elsize || dtype->elsize > (size_t)INTPTR_MAX ||
+    if ((!path && fd < 0) || !dtype || !dtype->elsize || dtype->elsize > (size_t)INTPTR_MAX ||
         ndim < -1 || ndim > LN_MAXDIMS || (ndim > 0 && !shape) ||
         offset < 0 || mode < LN_MAP_READ || mode > LN_MAP_PRIVATE)
         return invalid(err, "invalid memory mapping options");
@@ -92,7 +92,7 @@ ln_array *ln_memmap_open(const char *path, const ln_dtype *dtype,
         return invalid(err, "invalid platform page size");
     ln_intp page = (ln_intp)page_size;
     int shared_write = mode == LN_MAP_SHARED || mode == LN_MAP_CREATE;
-    size_t path_length = strlen(path);
+    size_t path_length = path ? strlen(path) : 0;
     if (path_length >= SIZE_MAX - sizeof(file_mapping))
         return invalid(err, "memory mapping path is too long");
     file_mapping *mapping = malloc(sizeof(*mapping) + path_length + 1);
@@ -101,16 +101,18 @@ ln_array *ln_memmap_open(const char *path, const ln_dtype *dtype,
         system_error(err, "allocate memory mapping metadata", ENOMEM);
         return NULL;
     }
-    memcpy(mapping->path, path, path_length + 1);
-    mapping->info = (ln_memmap_info){mapping->path,offset,mode};
+    if (path) memcpy(mapping->path, path, path_length + 1);
+    mapping->info = (ln_memmap_info){path ? mapping->path : NULL,offset,mode};
 
-    int flags = O_CLOEXEC | (shared_write ? O_RDWR : O_RDONLY);
-    if (mode == LN_MAP_CREATE) flags |= O_CREAT;
-    int fd = open(path, flags, 0666);
-    if (fd < 0) {
-        system_error(err, "open mapped file", errno);
-        free(mapping);
-        return NULL;
+    if (path) {
+        int flags = O_CLOEXEC | (shared_write ? O_RDWR : O_RDONLY);
+        if (mode == LN_MAP_CREATE) flags |= O_CREAT;
+        fd = open(path, flags, 0666);
+        if (fd < 0) {
+            system_error(err, "open mapped file", errno);
+            free(mapping);
+            return NULL;
+        }
     }
 
     struct stat st;
@@ -123,7 +125,7 @@ ln_array *ln_memmap_open(const char *path, const ln_dtype *dtype,
         goto fail_file;
     }
     ln_intp file_size = (ln_intp)st.st_size;
-    if (mode == LN_MAP_CREATE) {
+    if (path && mode == LN_MAP_CREATE) {
         if (ftruncate(fd, 0) < 0) {
             system_error(err, "truncate mapped file", errno);
             goto fail_file;
@@ -170,7 +172,7 @@ ln_array *ln_memmap_open(const char *path, const ln_dtype *dtype,
         system_error(err, "map file", errno);
         goto fail_file;
     }
-    close(fd);
+    if (path) close(fd);
 
     ln_array *storage = ln_array_from_buffer(address, mapping->length, dtype,
         bytes / itemsize, offset - start, writeable, release_mapping, mapping, err);
@@ -186,9 +188,25 @@ ln_array *ln_memmap_open(const char *path, const ln_dtype *dtype,
     return array;
 
 fail_file:
-    close(fd);
+    if (path) close(fd);
     free(mapping);
     return NULL;
+}
+
+ln_array *ln_memmap_open(const char *path, const ln_dtype *dtype,
+                        ln_mapping_mode mode, ln_intp offset,
+                        int ndim, const ln_intp *shape, int fortran,
+                        ln_error *err)
+{
+    return map_file(path,-1,dtype,mode,offset,ndim,shape,fortran,err);
+}
+
+ln_array *ln_memmap_from_fd(int fd, const ln_dtype *dtype,
+                           ln_mapping_mode mode, ln_intp offset,
+                           int ndim, const ln_intp *shape, int fortran,
+                           ln_error *err)
+{
+    return map_file(NULL,fd,dtype,mode,offset,ndim,shape,fortran,err);
 }
 
 int ln_memmap_flush(const ln_array *array, ln_error *err)

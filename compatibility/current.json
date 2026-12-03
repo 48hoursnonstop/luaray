@@ -1,5 +1,5 @@
 {
-  "version": "0.226.0-dev",
+  "version": "0.228.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -195,7 +195,8 @@
     "ZIP64 verification used small archives with forced large fields and an actual 65,536-member archive. Each member is materialized in memory.",
     "Concrete dtype aliases are callable descriptors under lr.types. Scalar inputs yield rank-zero arrays and preserve the native dtype; base_repr reads floating arrays through their Lua number values.",
     "Native integer signbit loops and equivalent int64 aliases are reported separately from NumPy dtype resolution. The query supports casting and output constraints.",
-    "Ufunc at commits successful steps before an arithmetic failure. The mixed-dtype power error control captures the observed NumPy writeback divergence."
+    "Ufunc at commits successful steps before an arithmetic failure. The mixed-dtype power error control captures the observed NumPy writeback divergence.",
+    "Polynomial division uses descending powers. Complex comparisons used eight machine epsilons of each real component dtype."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -209,11 +210,11 @@
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "ufunc-at": 421,
-    "extrema-folds": 842
+    "logical-folds": 1071,
+    "polydiv": 269
   },
-  "new_reference_checks": 23244,
-  "new_check_semantics": "ordered indexed ufunc updates and numeric and temporal extrema folds",
+  "new_reference_checks": 25923,
+  "new_check_semantics": "logical ufunc reductions, accumulation, and polynomial quotient and remainder",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -385,10 +386,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "88ccc7eb25bc891aa7a807ebc735a4cdee8b73af8fe23cdd05872298edae94fe",
-      "files": 534
+      "sha256": "08e5d660b6fe0cf235ceaef2733c9c0131aefc034335d42e930d8864d4ce863b",
+      "files": 536
     },
-    "version": "0.226.0-dev",
+    "version": "0.228.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -762,11 +763,13 @@
       "matrix223-ufunc-objects.lua",
       "matrix224-resolve-dtypes.lua",
       "matrix225-ufunc-at.lua",
-      "matrix226-extrema-folds.lua"
+      "matrix226-extrema-folds.lua",
+      "matrix227-logical-folds.lua",
+      "matrix228-polydiv.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.226.0-dev-sanitizers.log",
+    "log": "artifacts/matrix-0.228.0-dev-sanitizers.log",
     "reused_sanitized_object_count": 4
   },
   "iterator_range196_differences": {

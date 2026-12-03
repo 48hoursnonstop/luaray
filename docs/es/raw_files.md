@@ -43,3 +43,35 @@ numérico en memoria, consulta [Leer texto numérico](fromstring.md).
 ## Validación
 
 Aprobaron **2 826 casos / 34 186 comprobaciones** con NumPy 2.5.5. La batería compara bytes, dtype y forma, conteos, offsets con signo, posición final del archivo y escritura en orden C desde arrays transpuestos, invertidos y de solo lectura. La lectura binaria usa descriptores nativos con itemsize distinto de cero. Los formatos de texto tienen un alcance de compatibilidad separado.
+
+## Mapear datos de un archivo
+
+`lr.memmap(path, options)` crea un ndarray cuyos elementos se leen de un
+archivo regular. El dtype predeterminado es `uint8`, `offset` se mide en
+bytes desde el principio y `order` acepta `"C"` o `"F"`. Si omites
+`shape`, los bytes restantes deben formar un vector de elementos completos.
+
+| Modo | Comportamiento |
+| --- | --- |
+| `"r"` | Lectura de un archivo existente. |
+| `"r+"` | Escritura compartida en un archivo existente. Puede extenderse con una forma explícita. |
+| `"w+"` | Crea o trunca el archivo y exige `shape`. |
+| `"c"` | Escritura privada por copia, sin modificar el archivo. |
+
+Las vistas conservan el mapeo y pueden llamar a `:flush()` para sincronizar
+las escrituras compartidas. También exponen `.filename`, `.mode` y el
+`.offset` inicial del mapeo. El tamaño del archivo debe permanecer estable
+mientras sus bytes estén mapeados. Esta interfaz usa archivos regulares
+de POSIX. [mmap](https://man7.org/linux/man-pages/man2/mmap.2.html) · [msync](https://man7.org/linux/man-pages/man2/msync.2.html)
+
+```lua
+local path = os.tmpname()
+local cleanup <close> = setmetatable({path}, {
+  __close = function(file) os.remove(file[1]) end
+})
+local mapped = lr.memmap(path, {mode = "w+", shape = {2, 2}, dtype = "int16"})
+mapped[2][1] = 42
+mapped:flush()
+local persisted = lr.memmap(path, {mode = "r", dtype = "int16"})
+assert(persisted[3] == 42 and not persisted.flags.writeable)
+```

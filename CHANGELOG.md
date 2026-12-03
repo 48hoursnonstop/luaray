@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.238.0-dev
+
+- Map raw numeric or fixed-width array data from regular files with POSIX
+  mmap. Share mappings through ndarray views, synchronize writable shared
+  pages, and support readonly and private copy-on-write modes.
+
 ## 0.237.0-dev
 
 - Resolve complete and partial numeric ufunc signatures without computing

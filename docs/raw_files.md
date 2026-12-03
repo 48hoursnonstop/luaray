@@ -42,3 +42,34 @@ see [Reading numeric text](fromstring.md).
 ## Validation
 
 **2,826 cases / 34,186 checks** passed with NumPy 2.5.5. The suite compares binary bytes, dtype and shape, counts, signed offsets, final stream position, and C-order writes from transposed, reversed and read-only arrays. Binary I/O accepts native descriptors with nonzero itemsize. Text streams and additional file formats have separate compatibility scopes.
+
+## Map data from a file
+
+`lr.memmap(path, options)` creates an ndarray whose elements are backed by a
+regular file. The default dtype is `uint8`. The `offset` counts bytes from
+the start of the file, and `order` accepts `"C"` or `"F"`. Omit `shape`
+to infer a vector from the complete elements in the remaining bytes.
+
+| Mode | Behavior |
+| --- | --- |
+| `"r"` | Read an existing file. |
+| `"r+"` | Share writes with an existing file and extend it when an explicit shape requires it. |
+| `"w+"` | Create or truncate the file. A shape is required. |
+| `"c"` | Write to a private copy-on-write mapping without changing the file. |
+
+Views keep the mapping alive and can call `:flush()` to synchronize shared
+writes. They expose `.filename`, `.mode` and the mapping’s original
+`.offset`. Keep the mapped file’s size stable while its bytes are mapped.
+This interface uses regular files on POSIX. [mmap](https://man7.org/linux/man-pages/man2/mmap.2.html) · [msync](https://man7.org/linux/man-pages/man2/msync.2.html)
+
+```lua
+local path = os.tmpname()
+local cleanup <close> = setmetatable({path}, {
+  __close = function(file) os.remove(file[1]) end
+})
+local mapped = lr.memmap(path, {mode = "w+", shape = {2, 2}, dtype = "int16"})
+mapped[2][1] = 42
+mapped:flush()
+local persisted = lr.memmap(path, {mode = "r", dtype = "int16"})
+assert(persisted[3] == 42 and not persisted.flags.writeable)
+```

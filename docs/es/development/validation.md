@@ -1,6 +1,10 @@
 # Verificación
 
-## Código actual · 0.230.0-dev
+## Código actual · 0.232.0-dev
+
+Esta versión reúne planificación voraz y exhaustiva de contracciones de Einstein y ejecución de rutas nativas. Las nuevas referencias de NumPy 2.5.5 aprobaron 944 casos y 16,365 comprobaciones. Pasaron las suites mantenidas y 721 bloques Lua de documentación. ASan y UBSan aprobaron 142 referencias acumuladas con 112 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.230.0-dev
 
 Esta versión reúne consulta de capacidades de Array API en CPU y funciones Lua con broadcasting. Las nuevas referencias de NumPy 2.5.5 aprobaron 304 casos y 4,301 comprobaciones. Pasaron las suites mantenidas y 717 bloques Lua de documentación. ASan y UBSan aprobaron 140 referencias acumuladas con 112 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
 

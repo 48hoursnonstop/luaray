@@ -1,5 +1,5 @@
 {
-  "version": "0.230.0-dev",
+  "version": "0.232.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -197,7 +197,8 @@
     "Native integer signbit loops and equivalent int64 aliases are reported separately from NumPy dtype resolution. The query supports casting and output constraints.",
     "Ufunc at commits successful steps before an arithmetic failure. The mixed-dtype power error control captures the observed NumPy writeback divergence.",
     "Polynomial division uses descending powers. Complex comparisons used eight machine epsilons of each real component dtype.",
-    "vectorize preserves an explicitly selected fixed-width text dtype. NumPy 2.5.5 can discard that width in its otypes parser; the fixture has ten explicit width controls. The Array API namespace currently exposes CPU devices only."
+    "vectorize preserves an explicitly selected fixed-width text dtype. NumPy 2.5.5 can discard that width in its otypes parser; the fixture has ten explicit width controls. The Array API namespace currently exposes CPU devices only.",
+    "Exhaustive contraction planning supports up to seven operands. Paths use one-based operand positions and return numeric estimates. Planned kernels can differ from NumPy BLAS in rounding and keep-order layout."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -211,11 +212,11 @@
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "namespace-info": 136,
-    "vectorize": 168
+    "einsum-path": 708,
+    "einsum-execution": 236
   },
-  "new_reference_checks": 4301,
-  "new_check_semantics": "CPU Array API discovery and broadcast Lua callbacks",
+  "new_reference_checks": 16365,
+  "new_check_semantics": "greedy and exhaustive Einstein contraction planning and executed native paths",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -387,10 +388,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "3caa68fda7f7a8c976b9eb6711c7edfdcdbeebf253b94c17660eea9fa34c5c7b",
-      "files": 540
+      "sha256": "f1de86e6ffac8a65723883d440ff404e97c6550ce0da3ac2ff0f1733e45c3c66",
+      "files": 543
     },
-    "version": "0.230.0-dev",
+    "version": "0.232.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -768,12 +769,14 @@
       "matrix227-logical-folds.lua",
       "matrix228-polydiv.lua",
       "matrix229-namespace-info.lua",
-      "matrix230-vectorize.lua"
+      "matrix230-vectorize.lua",
+      "matrix231-einsum-path.lua",
+      "matrix232-einsum-execution.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.230.0-dev-sanitizers.log",
-    "reused_sanitized_object_count": 111
+    "log": "artifacts/matrix-0.232.0-dev-sanitizers.log",
+    "reused_sanitized_object_count": 108
   },
   "iterator_range196_differences": {
     "cases": 270,

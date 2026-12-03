@@ -1761,9 +1761,13 @@ static int integer_function_named(lua_State *L,const char *name,int nin)
     if(lua_type(L,index)==LUA_TTABLE){
         lua_pushnil(L);
         while(lua_next(L,index)){
-            const char *key=lua_type(L,-2)==LUA_TSTRING?lua_tostring(L,-2):NULL;
-            if(!key||(strcmp(key,"out")!=0&&strcmp(key,"where")!=0))
-                return luaL_error(L,"integer ufunc options support only out and where");
+            size_t length;
+            const char *key=lua_type(L,-2)==LUA_TSTRING?lua_tolstring(L,-2,&length):NULL;
+            if (!key || strlen(key) != length ||
+                (strcmp(key,"out") && strcmp(key,"where") && strcmp(key,"dtype") &&
+                 strcmp(key,"casting") && strcmp(key,"order") &&
+                 strcmp(key,"signature") && strcmp(key,"sig")))
+                return luaL_error(L,"unknown integer ufunc option");
             lua_pop(L,1);
         }
     }

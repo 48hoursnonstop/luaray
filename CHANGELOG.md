@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.236.0-dev
+
+- Apply the shared ufunc signature, dtype, casting and layout controls to
+  invert, bitwise_count, shifts, gcd and lcm.
+
 ## 0.235.0-dev
 
 - Select numeric elementwise ufunc signatures with compact dtype codes

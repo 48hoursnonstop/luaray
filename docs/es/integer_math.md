@@ -49,9 +49,9 @@ esos tipos. Los desplazamientos Boolean calculan en int8.
 
 ## Broadcasting y salida con máscara
 
-La tabla opcional admite `out` y `where`. Otras claves se rechazan; estas
-funciones aún no implementan todos los controles dtype/casting/order de NumPy.
-Usa una salida inicializada si necesitas valores definidos fuera de la máscara.
+La tabla de opciones admite `out`, `where`, `dtype`, `signature`,
+`casting` y `order`. Usa una firma entera registrada y una salida
+inicializada si necesitas valores definidos fuera de la máscara.
 
 ```lua
 local grid = lr.left_shift(lr.array({{1}, {2}}, "int16"),
@@ -135,7 +135,10 @@ assert(lr.bitwise_left_shift == lr.left_shift)
 assert(lr.bitwise_right_shift == lr.right_shift)
 local scalar = lr.bitwise_count(7)
 assert(scalar.ndim == 0 and scalar:item() == 3)
-assert(not pcall(lr.invert, values, {dtype = "int16"}))
+local widened = lr.left_shift(lr.array({1, 2}, "uint8"),
+                             lr.array({8, 9}, "uint8"), {dtype = "uint16"})
+assert(widened.dtype == "uint16" and lr.array_equal(widened, {256, 1024}))
+assert(not pcall(lr.invert, values, {dtype = "float32"}))
 ```
 
 Las referencias aprobaron **144 844 casos /3 318 010 comprobaciones**: 143 680 casos de operaciones y 1 164 de conversiones Boolean/promoción. Se comprueban bytes, dtype.char/num, forma, strides, flags, máscaras, salidas solapadas, límites y estados después de errores. Se normalizaron 2 120 escalares NumPy al contrato Lua de arrays tipados de dimensión cero; no se afirma equivalencia con objetos escalares Python. Las regresiones permanentes añaden 6 242 comprobaciones Lua, una prueba nativa y una prueba C++ de cabeceras/enlace. Ambos corpus se regeneraron exactamente. El endian numérico no nativo y la conversión histórica a datetime genérico siguen fuera de alcance.

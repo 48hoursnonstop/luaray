@@ -48,9 +48,9 @@ arrays of those types. Boolean shifts use an int8 calculation dtype.
 
 ## Broadcasting and masked output
 
-The optional table supports `out` and `where`. Unknown keys are rejected; full
-NumPy ufunc dtype/casting/order controls are not implemented by these functions.
-Use an initialized output with a mask when you need defined values everywhere.
+The options table accepts `out`, `where`, `dtype`, `signature`,
+`casting` and `order`. Use a registered integer loop signature
+and an initialized output when you need defined values outside the mask.
 
 ```lua
 local grid = lr.left_shift(lr.array({{1}, {2}}, "int16"),
@@ -132,7 +132,10 @@ assert(lr.bitwise_left_shift == lr.left_shift)
 assert(lr.bitwise_right_shift == lr.right_shift)
 local scalar = lr.bitwise_count(7)
 assert(scalar.ndim == 0 and scalar:item() == 3)
-assert(not pcall(lr.invert, values, {dtype = "int16"}))
+local widened = lr.left_shift(lr.array({1, 2}, "uint8"),
+                             lr.array({8, 9}, "uint8"), {dtype = "uint16"})
+assert(widened.dtype == "uint16" and lr.array_equal(widened, {256, 1024}))
+assert(not pcall(lr.invert, values, {dtype = "float32"}))
 ```
 
 References passed **144,844 cases /3,318,010 checks**: 143,680 operation cases and 1,164 Boolean transfer/promotion cases. They check bytes, dtype.char/num, shape, strides, flags, masks, overlapping outputs, boundaries and post-error states. Another 2,120 NumPy scalars were normalized to the typed Lua rank-zero array contract; Python scalar-object parity is not claimed. Permanent regressions add 6,242 Lua checks, a native harness and C++ header/link execution. Both corpora regenerated exactly. Non-native numeric endian and the historical generic-datetime cast contract remain outside this scope.

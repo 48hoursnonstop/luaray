@@ -41,6 +41,34 @@ return function(lr)
     return lr.convolve(normalized(a),normalized(b))
   end
 
+  function lr.polydiv(dividend,divisor)
+    local u=lr.add(required_vector(lr.atleast_1d(dividend)),0.0)
+    local v=lr.add(required_vector(lr.atleast_1d(divisor)),0.0)
+    if u.size==0 or v.size==0 then error('polynomial division requires coefficients',2) end
+    local dtype=lr.result_type(u,v)
+    local steps=u.size-v.size+1
+    local quotient=lr.zeros({math.max(steps,1)},dtype)
+    local remainder=lr.astype(u,dtype)
+    local scale=lr.true_divide(1.0,v:get(lr.s(1,2)))
+
+    for k=1,steps do
+      local term=lr.multiply(scale,remainder:get(lr.s(k,k+1)))
+      lr.copyto(quotient:get(lr.s(k,k+1)),term,'unsafe')
+      local window=remainder:get(lr.s(k,k+v.size))
+      lr.subtract(window,lr.multiply(term,v),{out=window})
+    end
+
+    local start=1
+    local tolerance=lr.array({1e-8},'float64')
+    while start<remainder.size do
+      local magnitude=lr.absolute(remainder:get(lr.s(start,start+1)))
+      if not lr.less_equal(magnitude,tolerance)[1] then break end
+      start=start+1
+    end
+    if start>1 then remainder=remainder:get(lr.s(start,nil)) end
+    return quotient,remainder
+  end
+
   function lr.polyder(input,amount)
     local n=order(amount)
     local p=required_vector(input)

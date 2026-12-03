@@ -16,6 +16,16 @@ assert(lr.array_equal(p, {1, 0, -1}))
 assert(lr.array_equal(lr.polyadd(p, {3}), {1, 0, 2}))
 ```
 
+`lr.polydiv(dividend, divisor)` returns quotient and remainder coefficient
+arrays. Each input can be a scalar or a one-dimensional array.
+
+```lua
+local lr = require("luaray")
+local quotient, remainder = lr.polydiv({3, 5, 2}, {2, 1})
+assert(lr.array_equal(quotient, {1.5, 1.75}))
+assert(lr.array_equal(remainder, {0.25}))
+```
+
 `lr.polyder(coefficients, order)` differentiates the polynomial.
 `lr.polyint(coefficients, order, constants)` integrates it. The
 default order is one. The integration constants default to zero and

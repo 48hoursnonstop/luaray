@@ -16,6 +16,17 @@ assert(lr.array_equal(p, {1, 0, -1}))
 assert(lr.array_equal(lr.polyadd(p, {3}), {1, 0, 2}))
 ```
 
+`lr.polydiv(dividendo, divisor)` devuelve los arrays con los coeficientes
+del cociente y el residuo. Cada entrada puede ser un escalar o un array
+unidimensional.
+
+```lua
+local lr = require("luaray")
+local cociente, residuo = lr.polydiv({3, 5, 2}, {2, 1})
+assert(lr.array_equal(cociente, {1.5, 1.75}))
+assert(lr.array_equal(residuo, {0.25}))
+```
+
 `lr.polyder(coefficients, order)` deriva el polinomio.
 `lr.polyint(coefficients, order, constants)` lo integra. El orden
 predeterminado es uno. Las constantes de integración son cero por

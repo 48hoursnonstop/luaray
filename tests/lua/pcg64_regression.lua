@@ -53,3 +53,13 @@ assert(not pcall(function() source.state = invalid end))
 assert(source.state.state.state == previous)
 assert(not pcall(source.advance, source, "0x100000000000000000000000000000000"))
 assert(not pcall(source.advance, source, "0x\0"))
+
+local original = lr.random.PCG64(42)
+local at = original.state.state.state
+local later = original:jumped()
+assert(later ~= original and original.state.state.state == at)
+assert(later:jumped(-1).state.state.state == at)
+local twice = original:jumped(2)
+assert(twice.state.state.state == later:jumped().state.state.state)
+assert(not pcall(original.jumped,original,"invalid"))
+assert(original.state.state.state == at)

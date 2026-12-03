@@ -5756,6 +5756,16 @@ static int lua_generator_pcg64_advance(lua_State *L)
     return 0;
 }
 
+static int lua_generator_pcg64_jump(lua_State *L)
+{
+    ln_pcg64 *rng=check_generator(L,1);
+    const __uint128_t stride=((__uint128_t)UINT64_C(0x9e3779b97f4a7c15)<<64)
+                             | UINT64_C(0xf39cc0605cedc835);
+    __uint128_t jumps=lua_type(L,2)<=LUA_TNIL ? 1 : pcg64_integer(L,2,1);
+    ln_pcg64_advance128(rng,jumps*stride);
+    return 0;
+}
+
 static int lua_set_bit_generator_factory(lua_State *L)
 {
     luaL_checktype(L,1,LUA_TFUNCTION);
@@ -8104,7 +8114,7 @@ static const luaL_Reg generator_funcs[]={
     {"raw_hex",lua_generator_raw_hex},{"spawn",lua_generator_spawn},{"_random_raw",lua_generator_random_raw},
     {"_pcg64_state",lua_generator_pcg64_state},
     {"_pcg64_set_state",lua_generator_pcg64_set_state},
-    {"_pcg64_advance",lua_generator_pcg64_advance},{"bytes",lua_generator_bytes},{"advance",lua_generator_advance},
+    {"_pcg64_advance",lua_generator_pcg64_advance},{"_pcg64_jump",lua_generator_pcg64_jump},{"bytes",lua_generator_bytes},{"advance",lua_generator_advance},
     {"reseed",lua_generator_reseed},{NULL,NULL}
 };
 

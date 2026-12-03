@@ -112,6 +112,11 @@ bits:advance(-1)
 assert(bits:raw_hex() == word)
 ```
 
+Use `bits:jumped(jumps)` to make a new bit generator advanced by
+the PCG64 jump distance. The default is one jump. The method accepts
+the same integer and hexadecimal formats as `:advance()`. It leaves
+the source’s draw position and cached word intact.
+
 ## Sample bounded integers
 
 `integers(low, high, size, dtype, endpoint)` includes `low` and excludes

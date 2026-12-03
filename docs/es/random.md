@@ -117,6 +117,12 @@ bits:advance(-1)
 assert(bits:raw_hex() == word)
 ```
 
+Usa `bits:jumped(jumps)` para crear un generador de bits avanzado por
+la distancia de salto de PCG64. El valor predeterminado es un salto.
+El método acepta los mismos formatos enteros y hexadecimales que
+`:advance()`. Conserva la posición de muestreo y la palabra
+almacenada del generador original.
+
 ## Muestrear enteros en un intervalo
 
 `integers(low, high, size, dtype, endpoint)` incluye `low` y excluye `high`

@@ -57,6 +57,14 @@ return function(lr)
     return self
   end
 
+  function methods:jumped(jumps)
+    local generator = default_rng()
+    local jumped = generator.bit_generator
+    jumped.state = self.state
+    generator:_pcg64_jump(jumps)
+    return jumped
+  end
+
   function methods:spawn(count)
     local children = generators[self]:spawn(count)
     for i, child in ipairs(children) do children[i] = child.bit_generator end

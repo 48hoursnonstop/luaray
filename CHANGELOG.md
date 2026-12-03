@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.253.0-dev
+
+- Add `PCG64:jumped()` to produce a new stream advanced by the standard
+  PCG64 jump distance. Support signed and 128-bit hexadecimal jump counts.
+
 ## 0.252.0-dev
 
 - Read and restore the exact PCG64 state, including its cached uint32.

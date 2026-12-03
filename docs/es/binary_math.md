@@ -146,3 +146,29 @@ assert(lr.base_repr(maximo:get(1, lr.ellipsis), 16) == "FFFFFFFFFFFFFFFF")
 ```
 
 Usa un array entero de dimensión cero para conservar todo el rango de `uint64`.
+
+## Usar una operación como ufunc
+
+`lr.ufunc("add")` devuelve un descriptor invocable para una operación
+nativa. Consulta `nin` y `nout` para saber cuántas entradas y salidas tiene,
+`identity` para su identidad de reducción cuando existe, y `types` para
+obtener una copia de las firmas de sus rutinas nativas.
+
+```lua
+local lr = require("luaray")
+local sumar = lr.ufunc("add")
+assert(sumar.nin == 2 and sumar.nout == 1 and sumar.identity == 0)
+assert(lr.array_equal(sumar({1, 2}, {3, 4}), {4, 6}))
+
+local a = lr.array({{1, 2}, {3, 4}})
+assert(lr.array_equal(sumar:reduce(a), {4, 6}))
+assert(sumar:reduce(a, {axis = false}) == 10)
+local pares = sumar:outer({1, 2}, {10, 20, 30})
+assert(lr.array_equal(pares, {{11, 21, 31}, {12, 22, 32}}))
+```
+
+Las ufuncs binarias ofrecen `outer`. `add`, `multiply`, `minimum` y
+`maximum` ofrecen `reduce`. El eje por defecto es 1 y `axis = false`
+selecciona todos los ejes. `add` y `multiply` también ofrecen `accumulate`
+y `reduceat`. Los ejes y los índices siguen la convención de base uno
+de la biblioteca.

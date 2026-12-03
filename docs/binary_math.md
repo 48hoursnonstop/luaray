@@ -145,3 +145,28 @@ assert(lr.base_repr(max:get(1, lr.ellipsis), 16) == "FFFFFFFFFFFFFFFF")
 ```
 
 Use a zero-dimensional integer array to preserve the full `uint64` range.
+
+## Use an operation as a ufunc
+
+`lr.ufunc("add")` returns a callable descriptor for a native operation.
+Use its `nin` and `nout` fields for its arity, `identity` for its reduction
+identity when defined, and `types` for a copy of the available native loop
+signatures.
+
+```lua
+local lr = require("luaray")
+local add = lr.ufunc("add")
+assert(add.nin == 2 and add.nout == 1 and add.identity == 0)
+assert(lr.array_equal(add({1, 2}, {3, 4}), {4, 6}))
+
+local a = lr.array({{1, 2}, {3, 4}})
+assert(lr.array_equal(add:reduce(a), {4, 6}))
+assert(add:reduce(a, {axis = false}) == 10)
+local all_pairs = add:outer({1, 2}, {10, 20, 30})
+assert(lr.array_equal(all_pairs, {{11, 21, 31}, {12, 22, 32}}))
+```
+
+Binary ufuncs provide `outer`. `add`, `multiply`, `minimum`, and `maximum`
+provide `reduce`; its default axis is 1 and `axis = false` selects all axes.
+`add` and `multiply` also provide `accumulate` and `reduceat`. Axis and index
+arguments use the library's one-based conventions.

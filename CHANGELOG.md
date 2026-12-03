@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.223.0-dev
+
+Adds callable ufunc descriptors with native loop metadata and outer
+products. Common reductions, accumulation, and segmented reductions
+reuse the typed native array engine.
+
 ## 0.222.0-dev
 
 Makes dtype descriptors callable and exposes named numeric and string

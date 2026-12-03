@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.230.0-dev
+
+- Add vectorized Lua callbacks with array broadcasting, explicit output dtypes,
+  multiple returns and positional exclusions.
+
 ## 0.229.0-dev
 
 Adds CPU device inspection, ndarray device identity, and Array API

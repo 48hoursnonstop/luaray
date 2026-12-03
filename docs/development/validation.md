@@ -1,6 +1,10 @@
 # Validation
 
-## Current source · 0.224.0-dev
+## Current source · 0.226.0-dev
+
+This checkpoint covers ordered indexed ufunc updates and numeric and temporal extrema folds. The new NumPy 2.5.5 fixtures passed 1,263 cases and 23,244 checks. All maintained suites and 709 Lua documentation blocks passed. ASan and UBSan passed 136 cumulative fixtures with 112 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
+
+## LuaRay 0.224.0-dev
 
 This checkpoint covers ufunc descriptors, outer products, typed reductions, and metadata-only dtype resolution. The new NumPy 2.5.5 fixtures passed 981 cases and 10,942 checks. All maintained suites and 705 Lua documentation blocks passed. ASan and UBSan passed 134 cumulative fixtures with 112 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
 

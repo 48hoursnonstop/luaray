@@ -1,5 +1,5 @@
 {
-  "version": "0.217.0-dev",
+  "version": "0.219.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -190,7 +190,8 @@
     "Numeric loadtxt uses one-based column selection and canonical empty strides. Its scope covers native numeric dtypes and literal delimiters.",
     "Loadtxt uses one-based columns, UTF-8 input, Latin-1 byte-string output, and rejects temporal overflow.",
     "Savetxt outputs plain text. Explicit float precision and padding options are bounded at 4096.",
-    "Array printing implements the current NumPy layout, without historical legacy modes or complete Python Unicode character classification."
+    "Array printing implements the current NumPy layout, without historical legacy modes or complete Python Unicode character classification.",
+    "NPZ load supports fixed-width NPY members and stored or Deflate methods. ZIP64 central directory support arrives in 0.220."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -204,11 +205,11 @@
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "arrayprint": 1002,
-    "array-display": 824
+    "npz-stored": 36,
+    "npz-deflate": 29
   },
-  "new_reference_checks": 2114,
-  "new_check_semantics": "array display, scoped print options, native float and complex alignment, and array representations",
+  "new_reference_checks": 1923,
+  "new_check_semantics": "stored and Deflate-compressed NPZ archives, member checksums, and lazy array access",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -381,10 +382,10 @@
   "sanitizers": {
     "reused_sanitized_objects": [],
     "source_fingerprint": {
-      "sha256": "9a982dc8d4f57f2ac5ad53bdb777bea69bfc30aefb63dac6a38f00028871cd7f",
-      "files": 520
+      "sha256": "86caaf1290b27181161a5c27f21fa152e9f7fa6780466ed9f529dc85aeac2388",
+      "files": 526
     },
-    "version": "0.217.0-dev",
+    "version": "0.219.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -464,7 +465,8 @@
       "lua_iterator",
       "lua_iterator_writeback",
       "ln_float_format",
-      "lua_float_format"
+      "lua_float_format",
+      "lua_zip"
     ],
     "instrumented_harnesses": [
       "tests/runner.c",
@@ -582,6 +584,7 @@
         "lua_iterator_writeback.o",
         "ln_float_format.o",
         "lua_float_format.o",
+        "lua_zip.o",
         "runner.o",
         "tests/test_matrix_core.o",
         "tests/test_comparison134_core.o",
@@ -747,11 +750,13 @@
       "matrix214-savetxt.lua",
       "matrix215-float-format.lua",
       "matrix216-arrayprint.lua",
-      "matrix217-array-display.lua"
+      "matrix217-array-display.lua",
+      "matrix218-npz-stored.lua",
+      "matrix219-npz-deflate.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.217.0-dev-sanitizers.log"
+    "log": "artifacts/matrix-0.219.0-dev-sanitizers.log"
   },
   "iterator_range196_differences": {
     "cases": 270,

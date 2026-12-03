@@ -1,6 +1,10 @@
 # Verificación
 
-## Código actual · 0.217.0-dev
+## Código actual · 0.219.0-dev
+
+Esta versión reúne archivos NPZ almacenados y comprimidos con Deflate, sumas de comprobación y acceso diferido a los arrays. Las nuevas referencias de NumPy 2.5.5 aprobaron 65 casos y 1,923 comprobaciones. Pasaron las suites mantenidas y 695 bloques Lua de documentación. ASan y UBSan aprobaron 129 referencias acumuladas con 112 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+## LuaRay 0.217.0-dev
 
 Esta versión reúne visualización de arrays, opciones de impresión temporales, alineación de números reales y complejos y representaciones de arrays. Las nuevas referencias de NumPy 2.5.5 aprobaron 1,826 casos y 2,114 comprobaciones. Pasaron las suites mantenidas y 691 bloques Lua de documentación. ASan y UBSan aprobaron 127 referencias acumuladas con 111 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
 

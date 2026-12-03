@@ -748,6 +748,48 @@ ln_ufunc_registry_count(void)
 }
 
 static int
+pack_weak_operand(const ln_ufunc_operand *operand,const ln_dtype *dt,
+                  ln_array *tmp,unsigned char *storage,ln_error *err)
+{
+    memset(tmp,0,sizeof(*tmp));
+    memset(storage,0,sizeof(ln_clongdouble));
+    tmp->data=(char *)storage;tmp->nd=0;tmp->descr=dt;
+    tmp->flags=LN_ARRAY_WRITEABLE|LN_ARRAY_ALIGNED|LN_ARRAY_C_CONTIGUOUS|LN_ARRAY_F_CONTIGUOUS;
+    if(operand->kind==LN_UFUNC_WEAK_COMPLEX&&dt->type_num==LN_BOOL){
+        int truth=operand->real!=0.0L||operand->imag!=0.0L;
+        return ln_array_pack_number(tmp,NULL,(double)truth,truth,1,err);
+    }
+    if(operand->kind==LN_UFUNC_WEAK_COMPLEX)
+        return ln_array_pack_complex(tmp,NULL,operand->real,operand->imag,err);
+    if(operand->kind==LN_UFUNC_WEAK_BOOL)
+        return ln_array_pack_number(tmp,NULL,(double)operand->boolean,(int64_t)operand->boolean,1,err);
+    if(operand->kind==LN_UFUNC_WEAK_INT)
+        return ln_array_pack_number(tmp,NULL,(double)operand->integer,operand->integer,1,err);
+    return ln_array_pack_number(tmp,NULL,operand->floating,0,0,err);
+}
+
+static const ln_dtype *
+requested_weak_input(const ln_ufunc_operand *operand,const ln_dtype *requested)
+{
+    char kind = requested->kind;
+    switch (operand->kind) {
+    case LN_UFUNC_WEAK_BOOL:
+        return ln_dtype_by_num(LN_BOOL);
+    case LN_UFUNC_WEAK_INT:
+        if (strchr("iufc",kind)) return requested;
+        return ln_dtype_by_name("intp");
+    case LN_UFUNC_WEAK_FLOAT:
+        if (kind == 'f' || kind == 'c') return requested;
+        return ln_dtype_by_num(LN_DOUBLE);
+    case LN_UFUNC_WEAK_COMPLEX:
+        if (kind == 'c') return requested;
+        return ln_dtype_by_num(LN_CDOUBLE);
+    default:
+        return NULL;
+    }
+}
+
+static int
 materialize_weak_operand(const ln_ufunc *u,const ln_ufunc_operand *operand,
                          const ln_array *strong,ln_array *tmp,unsigned char *storage,
                          ln_error *err)
@@ -806,21 +848,7 @@ materialize_weak_operand(const ln_ufunc *u,const ln_ufunc_operand *operand,
                                   dt->type_num==LN_ULONGLONG?ln_dtype_by_num(LN_ULONG):NULL;
         if(canonical&&canonical->elsize==dt->elsize)dt=canonical;
     }
-    memset(tmp,0,sizeof(*tmp));
-    memset(storage,0,sizeof(ln_clongdouble));
-    tmp->data=(char *)storage;tmp->nd=0;tmp->descr=dt;
-    tmp->flags=LN_ARRAY_WRITEABLE|LN_ARRAY_ALIGNED|LN_ARRAY_C_CONTIGUOUS|LN_ARRAY_F_CONTIGUOUS;
-    if(operand->kind==LN_UFUNC_WEAK_COMPLEX&&dt->type_num==LN_BOOL){
-        int truth=operand->real!=0.0L||operand->imag!=0.0L;
-        return ln_array_pack_number(tmp,NULL,(double)truth,truth,1,err);
-    }
-    if(operand->kind==LN_UFUNC_WEAK_COMPLEX)
-        return ln_array_pack_complex(tmp,NULL,operand->real,operand->imag,err);
-    if(operand->kind==LN_UFUNC_WEAK_BOOL)
-        return ln_array_pack_number(tmp,NULL,(double)operand->boolean,(int64_t)operand->boolean,1,err);
-    if(operand->kind==LN_UFUNC_WEAK_INT)
-        return ln_array_pack_number(tmp,NULL,(double)operand->integer,operand->integer,1,err);
-    return ln_array_pack_number(tmp,NULL,operand->floating,0,0,err);
+    return pack_weak_operand(operand,dt,tmp,storage,err);
 }
 
 static int
@@ -874,6 +902,53 @@ resolve_call(const ln_ufunc *u, const ln_array *const *inputs,
         return -1;
     }
     return resolve_loop_descriptors(u, method, inputs, resolution, err);
+}
+
+static int
+output_classes_match(const ln_ufunc *u,const ln_ufunc_loop *method,
+                     const ln_dtype_class *requested)
+{
+    for (int j = 0; j < u->nout; j++)
+        if (method->classes[u->nin+j] != requested) return 0;
+    return 1;
+}
+
+static int
+resolve_requested_dtype(const ln_ufunc *u,const ln_array *const *inputs,
+                        const ln_ufunc_call_config *config,
+                        ln_ufunc_resolution *resolution,ln_error *err)
+{
+    ln_error ignored = {0};
+    const ln_dtype_class *cls = config->dtype->cls;
+    if (resolve_call(u,inputs,resolution,&ignored) == 0 &&
+        output_classes_match(u,resolution->method,cls)) return 0;
+
+    const ln_ufunc_loop *best = NULL;
+    /* Keep the most direct input match among the requested output loops.
+     * A narrower exponent in a mixed signature must not displace an
+     * exact integer exponent solely because its registry entry is first. */
+    int score = -1;
+    for (size_t i = 0; i < u->nloops; i++) {
+        const ln_ufunc_loop *method = &u->loops[i];
+        if (!output_classes_match(u,method,cls)) continue;
+        ln_ufunc_resolution candidate;
+        if (resolve_loop_descriptors(u,method,inputs,&candidate,&ignored) < 0) continue;
+        int matches = 0, j;
+        for (j = 0; j < u->nin; j++) {
+            const ln_dtype *from = inputs[j]->descr, *to = candidate.descrs[j];
+            if (!ln_dtype_can_cast(from,to,config->casting)) break;
+            if (from->cls == to->cls) matches++;
+        }
+        if (j == u->nin && matches > score) {
+            score = matches;
+            best = method;
+            *resolution = candidate;
+        }
+    }
+    if (best) return 0;
+    ufunc_error(err,"no ufunc loop matches the requested dtype and casting rule");
+    if (err) err->kind = LN_ERROR_TYPE;
+    return -1;
 }
 
 int
@@ -1018,7 +1093,8 @@ ln_ufunc_execute_operands_configured(const ln_ufunc *u,const ln_ufunc_operand *o
     }
     const ln_array *inputs[LN_UFUNC_MAXARGS]={0};
     ln_array temps[LN_UFUNC_MAXARGS];
-    unsigned char storage[LN_UFUNC_MAXARGS][sizeof(ln_clongdouble)];
+    ln_clongdouble storage[LN_UFUNC_MAXARGS];
+    const ln_dtype *requested = config ? config->dtype : NULL;
     char *dynamic_storage[LN_UFUNC_MAXARGS]={0};
     int weak_count=0,strong_count=0;
     for(int i=0;i<u->nin;++i){
@@ -1027,7 +1103,19 @@ ln_ufunc_execute_operands_configured(const ln_ufunc *u,const ln_ufunc_operand *o
             inputs[i]=operands[i].array;strong_count++;
         }else weak_count++;
     }
-    if(weak_count){
+    if (weak_count && requested && (requested->kind != 'b' || strong_count == 0)) {
+        for (int i = 0; i < u->nin; i++) if (!inputs[i]) {
+            const ln_dtype *hint = requested_weak_input(&operands[i],requested);
+            if (!hint) {
+                ufunc_error(err,"requested numeric dtype requires numeric scalar operands");
+                return -1;
+            }
+            if (pack_weak_operand(&operands[i],hint,&temps[i],(unsigned char *)&storage[i],err) < 0)
+                return -1;
+            inputs[i] = &temps[i];
+        }
+    }
+    else if(weak_count){
         if(u->nin!=2||strong_count!=1||weak_count!=1){
             ufunc_error(err,"weak scalar execution currently requires one ndarray and one scalar");return -1;
         }
@@ -1047,13 +1135,15 @@ ln_ufunc_execute_operands_configured(const ln_ufunc *u,const ln_ufunc_operand *o
             memset(&temps[weak_i],0,sizeof(temps[weak_i]));temps[weak_i].data=dynamic_storage[weak_i];temps[weak_i].nd=0;temps[weak_i].descr=dt;temps[weak_i].flags=LN_ARRAY_WRITEABLE|LN_ARRAY_ALIGNED|LN_ARRAY_C_CONTIGUOUS|LN_ARRAY_F_CONTIGUOUS;
             if(ln_string_pack_utf8(dt,dynamic_storage[weak_i],operands[weak_i].string,operands[weak_i].string_len,err)<0){free(dynamic_storage[weak_i]);return -1;}
         }else if(materialize_weak_operand(u,&operands[weak_i],inputs[strong_i],
-                                   &temps[weak_i],storage[weak_i],err)<0)return -1;
+                                   &temps[weak_i],(unsigned char *)&storage[weak_i],err)<0)return -1;
         inputs[weak_i]=&temps[weak_i];
     }
     ln_ufunc_resolution resolution;
-    if(resolve_call(u,inputs,&resolution,err)<0){for(int j=0;j<LN_UFUNC_MAXARGS;++j)free(dynamic_storage[j]);return -1;}
+    int resolved = requested ? resolve_requested_dtype(u,inputs,config,&resolution,err)
+                             : resolve_call(u,inputs,&resolution,err);
+    if(resolved<0){for(int j=0;j<LN_UFUNC_MAXARGS;++j)free(dynamic_storage[j]);return -1;}
     const ln_ufunc_loop *method=resolution.method;
-    if (config && config->explicit_casting) {
+    if (config && (config->explicit_casting || requested)) {
         for (int j = 0; j < u->nin; j++) {
             const ln_dtype *source = inputs[j]->descr;
             if (operands[j].kind == LN_UFUNC_WEAK_BOOL) source = ln_dtype_by_num(LN_BOOL);

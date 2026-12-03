@@ -118,6 +118,7 @@ int ln_ufunc_execute_operands(const ln_ufunc *ufunc,
         ln_error *err);
 
 typedef struct ln_ufunc_call_config {
+    const ln_dtype *dtype;
     char order;
     ln_casting casting;
     int explicit_casting;

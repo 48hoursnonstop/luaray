@@ -171,6 +171,21 @@ assert(rawequal(lr.add(a, a, {out = out, casting = "unsafe"}), out))
 assert(lr.array_equal(out, {{3, 5}, {7, 9}}))
 ```
 
+## Elegir el tipo del cálculo
+
+Pasa `dtype` para elegir el tipo numérico que produce el bucle nativo.
+El dtype de `out` controla cómo se guarda el resultado. Puedes combinarlos
+con `casting` y `where`. En operaciones con dos salidas, `dtype` fija el
+tipo de ambas. Por ejemplo, `modf` admite esta opción, mientras que
+`frexp` exige una salida real y un exponente entero.
+
+```lua
+local bytes = lr.array({200, 255}, "uint8")
+local widened = lr.add(bytes, 300, {dtype = lr.types.float32})
+assert(widened.dtype == "float32")
+assert(lr.array_equal(widened, {500, 555}))
+```
+
 ## Usar una operación como ufunc
 
 `lr.ufunc("add")` devuelve un descriptor invocable para una operación

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.234.0-dev
+
+- Select native numeric elementwise loops with the `dtype` call option.
+  Apply masking, casting, output layout and output writeback to the loop
+  chosen for that calculation.
+
 ## 0.233.0-dev
 
 - Apply explicit input and output casting rules for native elementwise

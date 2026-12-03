@@ -1,0 +1,22 @@
+local lr = require("luaray")
+local byte = lr.array({200, 255}, "uint8")
+local wide = lr.ufunc("add")(byte, 300, {dtype = lr.types.float32})
+assert(wide.dtype == "float32")
+assert(lr.array_equal(wide, {500, 555}))
+assert(not pcall(lr.add, byte, 300, {dtype = "uint8"}))
+assert(lr.add(300, 400, {dtype = "float32", casting = "no"}):item() == 700)
+
+local precise = lr.array({1.75, 2.25}, "float64")
+assert(not pcall(lr.add, precise, 2.5, {dtype = "int16"}))
+local truncated = lr.add(precise, 2.5, {dtype = "int16", casting = "unsafe"})
+assert(truncated.dtype == "int16" and lr.array_equal(truncated, {3,4}))
+local out = lr.full({2}, 99, "float64")
+assert(rawequal(lr.add(byte, byte, {dtype = "uint8", casting = "safe",
+                                  out = out, where = lr.array({true, false})}), out))
+assert(lr.array_equal(out, {144,99}))
+
+local fraction, whole = lr.modf(precise, {dtype = "float32"})
+assert(fraction.dtype == "float32" and whole.dtype == "float32")
+assert(lr.array_equal(fraction, {0.75,0.25}) and lr.array_equal(whole, {1,2}))
+assert(not pcall(lr.frexp, precise, {dtype = "float32"}))
+assert(not pcall(lr.add, byte, byte, {dtype = "datetime64[D]"}))

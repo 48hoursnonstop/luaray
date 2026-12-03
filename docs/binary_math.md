@@ -168,6 +168,21 @@ assert(rawequal(lr.add(a, a, {out = out, casting = "unsafe"}), out))
 assert(lr.array_equal(out, {{3, 5}, {7, 9}}))
 ```
 
+## Choose the calculation dtype
+
+Pass `dtype` to select the native loop’s numeric result dtype. The dtype
+of `out` controls how the result is stored. Combine these controls with
+`casting` and `where`. For two-output operations, `dtype` specifies the
+type of both outputs. For example, `modf` supports this option, while
+`frexp` requires a floating result and an integer exponent.
+
+```lua
+local bytes = lr.array({200, 255}, "uint8")
+local widened = lr.add(bytes, 300, {dtype = lr.types.float32})
+assert(widened.dtype == "float32")
+assert(lr.array_equal(widened, {500, 555}))
+```
+
 ## Use an operation as a ufunc
 
 `lr.ufunc("add")` returns a callable descriptor for a native operation.

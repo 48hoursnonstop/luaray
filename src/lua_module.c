@@ -1531,6 +1531,13 @@ parse_where_value(lua_State *L, int idx, ufunc_call_options *opts)
 static void
 parse_ufunc_config(lua_State *L, int table, ln_ufunc_call_config *config)
 {
+    lua_getfield(L,table,"dtype");
+    if (lua_type(L,-1) != LUA_TNIL) {
+        config->dtype = ln_lua_check_dtype(L,-1);
+        if (!strchr("biufc",config->dtype->kind))
+            luaL_error(L,"ufunc dtype must select a native numeric dtype");
+    }
+    lua_pop(L,1);
     lua_getfield(L,table,"casting");
     if (lua_type(L,-1) != LUA_TNIL) {
         size_t length;
@@ -1606,7 +1613,9 @@ binary_function_named(lua_State *L, const char *name)
                    parse_binary_ufunc_operand(L,2,&operands[1])};
     int both_scalars=parsed[0]&&parsed[1]&&
         operands[0].kind!=LN_UFUNC_OPERAND_ARRAY&&operands[1].kind!=LN_UFUNC_OPERAND_ARRAY;
-    for(int i=0;i<2;++i)if(!parsed[i]||both_scalars){
+    int keep_weak = opts.config.dtype && operands[0].kind != LN_UFUNC_WEAK_STRING
+                     && operands[1].kind != LN_UFUNC_WEAK_STRING;
+    for(int i=0;i<2;++i)if(!parsed[i]||(both_scalars&&!keep_weak)){
         operands[i].array=broadcast_arg(L,i+1);
         operands[i].kind=LN_UFUNC_OPERAND_ARRAY;
     }

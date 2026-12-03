@@ -46,3 +46,28 @@ Usa `reset()` para volver al inicio.
 Aprobaron **583 casos / 14 350 comprobaciones** con NumPy 2.5.5. Las pruebas cubren vistas de broadcasting perezosas, iteración indexada desde uno, recorrido C con strides, conversión de escalares tipados, reinicio y fin del iterador.
 
 Usa [nditer](nditer.md) para obtener vistas escribibles o recorrer el orden físico de la memoria.
+
+## Aplicar una función Lua con broadcasting
+
+`lr.vectorize(callback, opciones)` devuelve una función que aplica
+broadcasting a sus entradas y llama al callback una vez por posición.
+Cada resultado escalar se convierte en un array con la forma resultante
+del broadcasting. Si el callback devuelve varios valores Lua, la
+función produce varios arrays.
+
+```lua
+local lr = require("luaray")
+local comparar = lr.vectorize(function(x, y)
+  return x + y, x > y
+end, {otypes = {"float64", "bool"}})
+local suma, mayor = comparar({1, 2}, {{0}, {4}})
+assert(lr.array_equal(suma, {{1, 2}, {5, 6}}))
+assert(lr.array_equal(mayor, {{true, true}, {false, false}}))
+```
+
+`otypes` acepta un dtype o una lista con los dtypes de salida. Al omitirlo,
+el primer resultado del callback determina cada dtype. Indica `otypes`
+cuando el broadcasting produzca un array vacío. Los anchos explícitos de
+texto se conservan. El callback recibe los mismos escalares que al indexar
+un array de LuaRay. Usa `excluded = {2}` para pasar el segundo argumento
+directamente al callback.

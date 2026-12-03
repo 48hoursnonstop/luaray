@@ -145,16 +145,6 @@ return function(lr)
     return callbacks
   end
 
-  local function byte_string(token, width)
-    local bytes = {}
-    for _, codepoint in utf8.codes(token) do
-      if width > 0 and #bytes == width then break end
-      if codepoint > 255 then error("byte string fields require Latin-1 characters", 3) end
-      bytes[#bytes + 1] = string.char(codepoint)
-    end
-    return table.concat(bytes)
-  end
-
   local function load(lines, config)
     local dtype = config.dtype
     local text = dtype.kind == "S" or dtype.kind == "U"
@@ -235,7 +225,7 @@ return function(lr)
               replacements[#values + 1] = token
               token = "0"
             elseif dtype.kind == "S" and type(token) == "string" then
-              token = byte_string(token, dtype.itemsize)
+              token = text_input.byte_string(token, dtype.itemsize)
             elseif not text and not datetime then
               token = token:match("^%s*(.-)%s*$")
               if token == "" or token:find("%s") then

@@ -4,11 +4,31 @@ return function(lr)
   local missing_options = {
     dtype=true, comments=true, delimiter=true, skip_header=true, max_rows=true,
     usecols=true, ndmin=true, unpack=true, missing_values=true, filling_values=true,
-    loose=true, invalid_raise=true
+    loose=true, invalid_raise=true, autostrip=true
   }
 
-  local function text_float(token)
-    token = token:match("^%s*(.-)%s*$"):lower()
+  local function strip_field(token)
+    if not token:find("[\128-\255]") then
+      return token:match("^[%s\28-\31]*(.-)[%s\28-\31]*$")
+    end
+    local first, last
+    for position, char in utf8.codes(token) do
+      local whitespace = char == 0x20 or (char >= 9 and char <= 13) or
+          (char >= 0x1c and char <= 0x1f) or char == 0x85 or char == 0xa0 or char == 0x1680 or
+          (char >= 0x2000 and char <= 0x200a) or char == 0x2028 or char == 0x2029 or
+          char == 0x202f or char == 0x205f or char == 0x3000
+      if not whitespace then
+        first = first or position
+        last = position
+      end
+    end
+    if first == nil then return "" end
+    return token:sub(first, (utf8.offset(token, 2, last) or #token + 1) - 1)
+  end
+
+  local function text_float(token, untrimmed)
+    if not untrimmed then token = strip_field(token) end
+    token = token:lower()
     local literal = token:gsub("^[+-]", "")
     local negative = token:sub(1, 1) == "-"
     if literal == "nan" then
@@ -25,11 +45,12 @@ return function(lr)
   end
 
   local function text_complex(token)
-    token = token:match("^%s*(.-)%s*$"):lower()
-    token = token:match("^%(%s*(.-)%s*%)$") or token
-    if token:find("%s") then return nil end
+    token = strip_field(token):lower()
+    if token:sub(1, 1) == "(" and token:sub(-1) == ")" then
+      token = strip_field(token:sub(2, -2))
+    end
     if token:sub(-1) ~= "j" then
-      local real = text_float(token)
+      local real = text_float(token, true)
       if real ~= nil then return lr.complex(real, 0) end
       return nil
     end
@@ -41,7 +62,7 @@ return function(lr)
     end
     local real, imaginary = 0, parts
     if separator then
-      real = text_float(parts:sub(1, separator - 1))
+      real = text_float(parts:sub(1, separator - 1), true)
       imaginary = parts:sub(separator)
     end
     if imaginary == "+" or imaginary == "" then
@@ -49,14 +70,14 @@ return function(lr)
     elseif imaginary == "-" then
       imaginary = -1
     else
-      imaginary = text_float(imaginary)
+      imaginary = text_float(imaginary, true)
     end
     if real ~= nil and imaginary ~= nil then return lr.complex(real, imaginary) end
   end
 
   local function text_integer(token, wide)
     if wide then
-      token = token:match("^%s*(.-)%s*$"):gsub("(%d)_(%f[%d])", "%1")
+      token = strip_field(token):gsub("(%d)_(%f[%d])", "%1")
       return token:match("^[+-]?%d+$")
     end
     local number = text_float(token)
@@ -100,6 +121,12 @@ return function(lr)
         return fill
       end
     end
+    if dtype.kind == "S" then
+      return function(token) return text_input.byte_string(token, 0) end
+    end
+    if dtype.kind == "U" then
+      return function(token) return token end
+    end
     local min = dtype.kind == "i" and text_input.signed_min[dtype.itemsize] or nil
     local max = (dtype.kind == "i" and text_input.signed_max or text_input.unsigned_max)[dtype.itemsize]
     return function(token)
@@ -125,10 +152,11 @@ return function(lr)
       if not missing_options[key] then error("unsupported genfromtxt option " .. tostring(key), 3) end
     end
     local dtype = lr.dtype(input.dtype)
-    local supported = dtype.kind == "c" and dtype.itemsize <= 16 or
+    local strings = dtype.kind == "S" or dtype.kind == "U"
+    local supported = strings or dtype.kind == "c" and dtype.itemsize <= 16 or
         dtype.kind:match("^[biuf]$") and dtype.itemsize <= 8
     if not supported then
-      error("genfromtxt requires a supported boolean or numeric dtype", 3)
+      error("genfromtxt requires a supported boolean, numeric or string dtype", 3)
     end
     local delimiter = input.delimiter
     if delimiter ~= nil and (type(delimiter) ~= "string" or delimiter:find("[\r\n]")) then
@@ -146,7 +174,7 @@ return function(lr)
     local ndmin = text_input.nonnegative(input.ndmin, 0, "ndmin")
     if max_rows == 0 then error("max_rows must be at least one", 3) end
     if ndmin > 2 then error("ndmin must be at most two", 3) end
-    for _, name in ipairs({"unpack", "loose", "invalid_raise"}) do
+    for _, name in ipairs({"unpack", "loose", "invalid_raise", "autostrip"}) do
       if input[name] ~= nil and type(input[name]) ~= "boolean" then
         error(name .. " must be boolean", 3)
       end
@@ -164,6 +192,7 @@ return function(lr)
     local fills = input.filling_values
     local function check_fill(value)
       if type(value) == "number" then return end
+      if strings and type(value) == "string" then return end
       if dtype.kind == "b" and type(value) == "boolean" then return end
       if dtype.kind == "c" then
         if type(value) == "string" or (lr.isscalar(value) and lr.iscomplexobj(value)) then return end
@@ -181,6 +210,7 @@ return function(lr)
       selected=selected, ndmin=ndmin, skip=text_input.nonnegative(input.skip_header, 0, "skip_header"),
       unpack=input.unpack, max=max_rows, strip_line=true, loose=input.loose ~= false,
       invalid_raise=input.invalid_raise ~= false, missing=missing, common_missing=common_missing,
+      autostrip=input.autostrip,
       fills=fills
     }
   end
@@ -215,9 +245,10 @@ return function(lr)
         if valid then
           for i, index in ipairs(projection) do
             local token = fields[index]
+            if config.autostrip then token = strip_field(token) end
             local value = parse(token)
             if value == nil then
-              local marker = token:match("^%s*(.-)%s*$")
+              local marker = strip_field(token)
               if not config.loose and not (config.common_missing[marker] or
                   (config.missing and marker == config.missing[i])) then
                 error("cannot convert field on input line " .. line_number, 3)
@@ -236,12 +267,16 @@ return function(lr)
         end
       end
     end
-    local kind = config.dtype.kind
+    local dtype = config.dtype
+    local kind = dtype.kind
     local result
     if #values > 0 and (kind == "i" or kind == "u") then
-      result = lr.fromstring(table.concat(values, " "), {dtype=config.dtype, sep=" "})
+      result = lr.fromstring(table.concat(values, " "), {dtype=dtype, sep=" "})
     else
-      result = lr.array(values, config.dtype)
+      if #values == 0 and (kind == "S" or kind == "U") and dtype.itemsize == 0 then
+        dtype = lr.dtype(kind .. "1")
+      end
+      result = lr.array(values, dtype)
     end
     if rows == 0 then
       if config.ndmin == 2 then result = result:reshape({0, 1}) end

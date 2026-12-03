@@ -83,6 +83,16 @@ local function check_decimal(token, minimum, maximum)
   return sign == "-" and "-"..digits or digits
 end
 
+local function byte_string(token, width)
+  local bytes = {}
+  for _, codepoint in utf8.codes(token) do
+    if width > 0 and #bytes == width then break end
+    if codepoint > 255 then error("byte string fields require Latin-1 characters", 3) end
+    bytes[#bytes + 1] = string.char(codepoint)
+  end
+  return table.concat(bytes)
+end
+
 local function text_file_lines(file)
   local read = file:lines("L")
   local pending, start
@@ -128,5 +138,6 @@ return {
   strip_line_end = strip_line_end,
   read_fields = read_fields,
   check_decimal = check_decimal,
+  byte_string = byte_string,
   read_text = read_text,
 }

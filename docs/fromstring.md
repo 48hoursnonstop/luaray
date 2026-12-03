@@ -61,7 +61,7 @@ assert(lr.isnat(dates):get(2))
 
 `lr.genfromtxt(source, options)` accepts the same text sources as
 `lr.loadtxt` and supports booleans, integers, float16, float32, float64,
-complex64 and complex128.
+complex64, complex128, Unicode strings and byte strings.
 Empty fields default to `false` for booleans, `-1` for signed integers and
 NaN for floats. Supply a nonnegative fill for missing unsigned fields.
 Use `filling_values` for every column or pass a list in selected-column order. Set
@@ -102,6 +102,19 @@ local data = lr.genfromtxt({"(1-2j),NA"}, {
   delimiter = ",", dtype = "complex64", filling_values = "2j"
 })
 assert(data:get(1).imag == -2 and data:get(2).imag == 2)
+```
+
+Use `"U"` or `"S"` to infer a string width, or specify a width
+such as `"U12"`. Byte strings encode UTF-8 input text as Latin-1.
+Set `autostrip = true` to trim the whitespace around each field.
+An empty string is a valid string field and stays empty.
+
+```lua
+local lr = require("luaray")
+local names = lr.genfromtxt({"alpha, ñ ", "beta, é "}, {
+  delimiter = ",", dtype = "U", autostrip = true
+})
+assert(names:get(1, 2) == "ñ" and names:get(2, 2) == "é")
 ```
 
 `skip_header` counts input lines. `max_rows` counts accepted rows.

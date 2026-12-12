@@ -76,7 +76,7 @@ ln_array *ln_quantile(const ln_array *a,const uint8_t *axis_flags,
         qerr(err,"quantiles must be within [0, 1] and finite");return NULL;
     }
     uint8_t red[LN_MAXDIMS]={0};
-    int unred_nd=0,reduce_nd=0; ln_intp red_size=1,output_base=1;
+    int reduce_nd=0; ln_intp red_size=1,output_base=1;
     ln_intp odims[LN_MAXDIMS]={0};int ond=0;
     for(int d=0;d<a->nd;d++){
         red[d]=axis_flags?axis_flags[d]:1;
@@ -85,7 +85,6 @@ ln_array *ln_quantile(const ln_array *a,const uint8_t *axis_flags,
             if(ln_mul_sizes_with_overflow(&red_size,red_size,a->dimensions[d])){qerr(err,"reduction too large");return NULL;}
             if(keepdims)odims[ond++]=1;
         }else{
-            unred_nd++;
             odims[ond++]=a->dimensions[d];
             if(ln_mul_sizes_with_overflow(&output_base,output_base,a->dimensions[d])){qerr(err,"result too large");return NULL;}
         }

@@ -2089,6 +2089,7 @@ static npy_uint32
 PrintInfNan(char *buffer, npy_uint32 bufferSize, npy_uint64 mantissa,
             npy_uint32 mantissaHexWidth, char signbit)
 {
+    (void)mantissaHexWidth;
     npy_uint32 maxPrintLen = bufferSize-1;
     npy_uint32 pos = 0;
 

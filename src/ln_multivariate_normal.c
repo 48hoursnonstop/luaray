@@ -34,7 +34,7 @@ int ln_mvn_factor(const double *cov,size_t n,int method,int check,double tol,
     if(n==0||n>INT_MAX||n>SIZE_MAX/n)
         return fail(err,errcap,"invalid multivariate dimension");
     size_t nn=n*n;
-    int ni=(int)n,info=0,one=1;
+    int ni=(int)n,info=0;
     double *a=allocated(nn,sizeof(double));
     if(!a)return fail(err,errcap,"out of memory allocating covariance");
     /* LAPACK operates on Fortran-contiguous data.  For a non-symmetric

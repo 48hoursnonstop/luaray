@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.270.0-dev
+
+- Add `lr.random.Philox` with 256-bit counters, direct keys, block jumps, seed spawning and buffered state restoration.
+
 ## 0.269.0-dev
 
 - Add `random.SFC64` with reproducible raw words, cached 32-bit draws, generator distributions and child streams.

@@ -105,6 +105,11 @@ void ln_rng_seed_pool(ln_pcg64 *rng,ln_rng_algorithm algorithm,
                       const uint32_t *pool,size_t pool_size)
 {
     *rng = (ln_pcg64){.algorithm=algorithm};
+    if (algorithm == LN_PHILOX) {
+        ln_seed_sequence_generate(pool,pool_size,rng->philox.key,2,1);
+        rng->philox.pos=4;
+        return;
+    }
     if (algorithm == LN_SFC64) {
         ln_seed_sequence_generate(pool,pool_size,rng->sfc,3,1);
         rng->sfc[3] = 1;
@@ -130,6 +135,7 @@ void ln_pcg64_seed(ln_pcg64 *rng, uint64_t seed)
 
 uint64_t ln_pcg64_next64(ln_pcg64 *rng)
 {
+    if (rng->algorithm == LN_PHILOX) return ln_philox_next(&rng->philox);
     if (rng->algorithm == LN_SFC64) return sfc_next(rng->sfc);
     if (rng->algorithm == LN_PCG64DXSM) {
         uint64_t high=(uint64_t)(rng->state>>64);
@@ -156,6 +162,11 @@ void ln_pcg64_advance128(ln_pcg64 *rng,__uint128_t delta)
 {
     rng->has_uint32=0;
     rng->cached_uint32=0;
+    if (rng->algorithm==LN_PHILOX) {
+        uint64_t blocks[4]={(uint64_t)delta,(uint64_t)(delta>>64)};
+        ln_philox_advance(&rng->philox,blocks);
+        return;
+    }
     const __uint128_t mult=rng->algorithm==LN_PCG64DXSM ? dxsm_multiplier : pcg64_multiplier;
     __uint128_t acc_mult=1,acc_plus=0,cur_mult=mult,cur_plus=rng->increment;
     while (delta) {

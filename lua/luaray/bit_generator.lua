@@ -1,6 +1,8 @@
 return function(lr)
   local random = lr.random
   local default_rng = random.default_rng
+  local philox = random._philox
+  random._philox = nil
   local sfc64 = random._sfc64
   random._sfc64 = nil
   local pcg64dxsm = random._pcg64dxsm
@@ -61,6 +63,18 @@ return function(lr)
     return new_bit_generator(sfc64, "SFC64", seed, ...)
   end
 
+  function random.Philox(seed, options, ...)
+    if select("#", ...) ~= 0 or (options ~= nil and type(options) ~= "table") then
+      error("Philox expects an optional seed and options table", 2)
+    end
+    if generators[seed] or type(seed) == "userdata" then error("invalid Philox seed", 2) end
+    options = options or {}
+    for key in pairs(options) do
+      if key ~= "counter" and key ~= "key" then error("unknown Philox option", 2) end
+    end
+    return philox(seed,options.counter,options.key).bit_generator
+  end
+
   function random.Generator(bitgen)
     local generator = generators[bitgen]
     if not generator then error("Generator requires a bit generator", 2) end
@@ -88,6 +102,7 @@ return function(lr)
   function methods:jumped(jumps)
     local state = self.state
     local factory = state.bit_generator == "PCG64DXSM" and pcg64dxsm or default_rng
+    if state.bit_generator == "Philox" then factory = philox end
     local generator = factory()
     local jumped = generator.bit_generator
     jumped.state = state

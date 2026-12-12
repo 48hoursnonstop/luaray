@@ -1,5 +1,6 @@
 #ifndef LUARAY_RANDOM_H
 #define LUARAY_RANDOM_H
+#include "ln_philox.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -7,7 +8,7 @@
 #error "PCG64 currently requires compiler support for unsigned 128-bit integers"
 #endif
 
-typedef enum { LN_PCG64, LN_PCG64DXSM, LN_SFC64 } ln_rng_algorithm;
+typedef enum { LN_PCG64, LN_PCG64DXSM, LN_SFC64, LN_PHILOX } ln_rng_algorithm;
 
 /* Keep the existing distribution entry points. The algorithm selects the
  * raw stream, and all distributions share the cached upper 32 bits. */
@@ -17,7 +18,7 @@ typedef struct ln_pcg64 {
     uint32_t cached_uint32;
     int has_uint32;
     ln_rng_algorithm algorithm;
-    uint64_t sfc[4];
+    union { uint64_t sfc[4]; ln_philox philox; };
 } ln_pcg64;
 
 void ln_rng_seed_pool(ln_pcg64 *rng,ln_rng_algorithm algorithm,

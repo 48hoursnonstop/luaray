@@ -5230,6 +5230,7 @@ static int np_datetime_as_string(lua_State *L){
  * position. Only spawn advances the child counter. */
 typedef struct lua_generator {
     ln_pcg64 rng;
+    int direct_key;
     uint64_t spawned;
     size_t key_size;
     uint32_t key[];
@@ -5266,6 +5267,7 @@ static lua_generator *push_generator(lua_State *L,int entropy,size_t key_size)
         luaL_error(L,"generator spawn key is too large");
     void *data = lua_newuserdatauv(L,overhead + key_size*sizeof(uint32_t),3);
     lua_generator *generator = aligned_generator(data);
+    generator->direct_key = 0;
     generator->spawned = 0;
     generator->key_size = key_size;
     if (entropy) {
@@ -5426,6 +5428,7 @@ static int is_seed_sequence(lua_State *L,int index)
 static void attach_seed_sequence(lua_State *L,lua_generator *generator,
                                  int destination,int sequence)
 {
+    generator->direct_key=0;
     generator->spawned=0;
     generator->key_size=0;
     lua_pushnil(L);
@@ -5448,6 +5451,7 @@ static void seed_generator_from_sequence(lua_State *L,lua_generator *generator,
 static int lua_generator_seed_identity(lua_State *L)
 {
     const lua_generator *generator=check_generator_data(L,1);
+    if (generator->direct_key) return 0;
     if (lua_getiuservalue(L,1,2)!=LUA_TNIL) return 1;
     lua_pop(L,1);
     lua_getiuservalue(L,1,1);
@@ -5506,10 +5510,12 @@ static int lua_generator_reseed(lua_State *L)
     const ln_rng_algorithm algorithm=generator->rng.algorithm;
     if (is_seed_sequence(L,2)) {
         seed_generator_from_sequence(L,generator,1,2,algorithm);
+        generator->direct_key=0;
         return 0;
     }
     lua_seed_entropy *entropy=push_seed_entropy(L,2,1);
     ln_rng_seed_words(&generator->rng,algorithm,entropy->words,entropy->size,NULL,0);
+    generator->direct_key=0;
     generator->spawned=0;
     generator->key_size=0;
     lua_setiuservalue(L,1,1);
@@ -5540,6 +5546,7 @@ static int spawn_with_sequence(lua_State *L,int sequence,lua_Integer count,ln_rn
 static int lua_generator_spawn(lua_State *L)
 {
     lua_generator *parent=check_generator_data(L,1);
+    if (parent->direct_key) return luaL_error(L,"cannot spawn without a SeedSequence");
     if (lua_gettop(L)!=2 || !lua_isinteger(L,2))
         return luaL_error(L,"spawn expects one integer child count");
     lua_Integer count=luaL_checkinteger(L,2);
@@ -5628,7 +5635,7 @@ static int lua_generator_random_raw(lua_State *L)
         if (count) {
             uint32_t cached=rng->cached_uint32;
             int has_cache=rng->has_uint32;
-            if (rng->algorithm == LN_SFC64) {
+            if (rng->algorithm == LN_SFC64 || rng->algorithm == LN_PHILOX) {
                 for (ln_intp i=0; i<count; ++i) (void)ln_pcg64_next64(rng);
             } else ln_pcg64_advance(rng,(uint64_t)count);
             rng->cached_uint32=cached;
@@ -5691,6 +5698,7 @@ static void push_pcg64_integer(lua_State *L,__uint128_t value)
 
 static const char *generator_name(const ln_pcg64 *rng)
 {
+    if (rng->algorithm==LN_PHILOX) return "Philox";
     if (rng->algorithm==LN_SFC64) return "SFC64";
     return rng->algorithm==LN_PCG64DXSM ? "PCG64DXSM" : "PCG64";
 }
@@ -5714,19 +5722,75 @@ static void read_rng_words(lua_State *L, uint64_t *words, ln_intp length)
         memcpy(&words[i],a->data+i*a->strides[0],sizeof(*words));
 }
 
+static void philox_words(lua_State *L,int arg,uint64_t *words,int n,int signed_delta)
+{
+    if (lua_isinteger(L,arg)) {
+        lua_Integer x=lua_tointegerx(L,arg,NULL);
+        if (x<0 && !signed_delta) luaL_error(L,"negative Philox key or counter");
+        words[0]=(uint64_t)x;
+        for (int i=1;i<n;++i) words[i]=x<0 ? UINT64_MAX : 0;
+    } else {
+        lua_pushvalue(L,arg);
+        read_rng_words(L,words,n);
+        lua_pop(L,1);
+    }
+}
+
+static int lua_philox(lua_State *L)
+{
+    int has_key=lua_type(L,3)>LUA_TNIL;
+    if (has_key && lua_type(L,1)>LUA_TNIL)
+        return luaL_error(L,"Philox accepts either a seed or a key");
+    uint64_t counter[4]={0},key[2]={0};
+    if (lua_type(L,2)>LUA_TNIL) philox_words(L,2,counter,4,0);
+    if (has_key) philox_words(L,3,key,2,0);
+    lua_settop(L,1);
+    if (has_key) {
+        lua_generator *g=push_generator(L,0,0);
+        g->direct_key=1;
+        g->rng=(ln_pcg64){.algorithm=LN_PHILOX};
+        g->rng.philox.pos=4;
+        memcpy(g->rng.philox.key,key,sizeof(key));
+    } else {
+        lua_new_generator(L,LN_PHILOX);
+    }
+    ln_pcg64 *rng=check_generator(L,-1);
+    memcpy(rng->philox.counter,counter,sizeof(counter));
+    return 1;
+}
+
+static int philox_step(lua_State *L,ln_pcg64 *rng,int jump)
+{
+    uint64_t blocks[4]={0};
+    if (jump && lua_type(L,2)<=LUA_TNIL) blocks[2]=1;
+    else if (lua_type(L,2)<=LUA_TNIL) return luaL_error(L,"advance expects a block count");
+    else philox_words(L,2,blocks+(jump?2:0),jump?2:4,1);
+    ln_philox_advance(&rng->philox,blocks);
+    rng->has_uint32=0;
+    rng->cached_uint32=0;
+    return 0;
+}
+
 static int lua_generator_pcg64_state(lua_State *L)
 {
     const ln_pcg64 *rng=check_generator(L,1);
     lua_createtable(L,0,4);
     lua_pushstring(L,generator_name(rng));lua_setfield(L,-2,"bit_generator");
     lua_createtable(L,0,2);
-    if (rng->algorithm==LN_SFC64) {
+    if (rng->algorithm==LN_PHILOX) {
+        push_rng_words(L,rng->philox.counter,4);lua_setfield(L,-2,"counter");
+        push_rng_words(L,rng->philox.key,2);lua_setfield(L,-2,"key");
+    } else if (rng->algorithm==LN_SFC64) {
         push_rng_words(L,rng->sfc,4);lua_setfield(L,-2,"state");
     } else {
         push_pcg64_integer(L,rng->state);lua_setfield(L,-2,"state");
         push_pcg64_integer(L,rng->increment);lua_setfield(L,-2,"inc");
     }
     lua_setfield(L,-2,"state");
+    if (rng->algorithm==LN_PHILOX) {
+        push_rng_words(L,rng->philox.buffer,4);lua_setfield(L,-2,"buffer");
+        lua_pushinteger(L,rng->philox.pos);lua_setfield(L,-2,"buffer_pos");
+    }
     lua_pushinteger(L,rng->has_uint32);lua_setfield(L,-2,"has_uint32");
     lua_pushinteger(L,rng->cached_uint32);lua_setfield(L,-2,"uinteger");
     return 1;
@@ -5745,17 +5809,34 @@ static int lua_generator_pcg64_set_state(lua_State *L)
     lua_pop(L,1);
     lua_getfield(L,2,"state");
     luaL_checktype(L,-1,LUA_TTABLE);
-    lua_getfield(L,-1,"state");
     ln_pcg64 candidate={.algorithm=rng->algorithm};
-    if (candidate.algorithm==LN_SFC64) {
-        read_rng_words(L,candidate.sfc,4);
-    } else {
-        candidate.state=pcg64_integer(L,-1,0);
+    if (candidate.algorithm==LN_PHILOX) {
+        lua_getfield(L,-1,"counter");
+        read_rng_words(L,candidate.philox.counter,4);
         lua_pop(L,1);
-        lua_getfield(L,-1,"inc");
-        candidate.increment=pcg64_integer(L,-1,0);
+        lua_getfield(L,-1,"key");
+        read_rng_words(L,candidate.philox.key,2);
+        lua_pop(L,2);
+        lua_getfield(L,2,"buffer");
+        read_rng_words(L,candidate.philox.buffer,4);
+        lua_pop(L,1);
+        lua_getfield(L,2,"buffer_pos");
+        lua_Integer pos=luaL_checkinteger(L,-1);
+        if (pos<1 || pos>4) return luaL_error(L,"Philox buffer_pos must be in 1..4");
+        candidate.philox.pos=(int)pos;
+        lua_pop(L,1);
+    } else {
+        lua_getfield(L,-1,"state");
+        if (candidate.algorithm==LN_SFC64) {
+            read_rng_words(L,candidate.sfc,4);
+        } else {
+            candidate.state=pcg64_integer(L,-1,0);
+            lua_pop(L,1);
+            lua_getfield(L,-1,"inc");
+            candidate.increment=pcg64_integer(L,-1,0);
+        }
+        lua_pop(L,2);
     }
-    lua_pop(L,2);
     lua_getfield(L,2,"has_uint32");
     lua_Integer has=luaL_checkinteger(L,-1);
     lua_pop(L,1);
@@ -5773,6 +5854,7 @@ static int lua_generator_pcg64_set_state(lua_State *L)
 static int lua_generator_pcg64_advance(lua_State *L)
 {
     ln_pcg64 *rng=check_generator(L,1);
+    if (rng->algorithm==LN_PHILOX) return philox_step(L,rng,0);
     if (rng->algorithm==LN_SFC64) return luaL_error(L,"SFC64 has no advance or jump operation");
     __uint128_t delta=pcg64_integer(L,2,1);
     ln_pcg64_advance128(rng,delta);
@@ -5782,6 +5864,7 @@ static int lua_generator_pcg64_advance(lua_State *L)
 static int lua_generator_pcg64_jump(lua_State *L)
 {
     ln_pcg64 *rng=check_generator(L,1);
+    if (rng->algorithm==LN_PHILOX) return philox_step(L,rng,1);
     if (rng->algorithm==LN_SFC64) return luaL_error(L,"SFC64 has no advance or jump operation");
     const __uint128_t stride=((__uint128_t)UINT64_C(0x9e3779b97f4a7c15)<<64)
                              | UINT64_C(0xf39cc0605cedc835);
@@ -9170,6 +9253,7 @@ int luaopen_luaray_core(lua_State*L){
     lua_createtable(L,0,12);luaL_setfuncs(L,linalg_funcs,0);lua_setfield(L,-2,"linalg");
     lua_createtable(L,0,4);
     lua_pushcfunction(L,lua_default_rng);lua_setfield(L,-2,"default_rng");
+    lua_pushcfunction(L,lua_philox);lua_setfield(L,-2,"_philox");
     lua_pushcfunction(L,lua_sfc64);lua_setfield(L,-2,"_sfc64");
     lua_pushcfunction(L,lua_pcg64dxsm);lua_setfield(L,-2,"_pcg64dxsm");
     lua_pushcfunction(L,lua_seed_system_words);lua_setfield(L,-2,"_seed_system_words");

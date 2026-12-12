@@ -26,6 +26,8 @@ Random streams continue to target stable 2.5.5.
   [license](https://github.com/48hoursnonstop/luaray/blob/main/src/third_party/pocketfft/LICENSE.md).
 - PCG64 and PCG64DXSM retain the
   [PCG notice](https://github.com/48hoursnonstop/luaray/blob/main/src/third_party/pcg/LICENSE.txt).
+- Philox4x64-10 retains the D. E. Shaw Research license in
+  `src/third_party/philox/LICENSE.md`.
 - BLAS/CBLAS, LAPACK, and zlib are external native dependencies.
 
 Preserve these notices when redistributing source or binaries. Detailed original

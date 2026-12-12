@@ -1,5 +1,5 @@
 {
-  "version": "0.264.0-dev",
+  "version": "0.270.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -8,11 +8,12 @@
   "status": "implemented_partial",
   "availability_inventory": {
     "scoped_names": 675,
-    "available_callables": 586,
-    "missing_bindings": 88,
+    "available_callables": 593,
+    "missing_bindings": 71,
     "not_applicable_to_lua": 1,
     "complete_apis_declared": 0,
-    "scope": "Direct public callable names; not overall compatibility"
+    "scope": "Direct public callable names; not overall compatibility",
+    "abstract_classes": 10
   },
   "limits": [
     "Object, structured and variable-width StringDType arrays remain unavailable",
@@ -210,7 +211,8 @@
     "genfromtxt handles homogeneous bool, integer, native float and complex, Unicode and Latin-1 arrays. Structured rows, masked output and converters remain outside this scope.",
     "minmax and top_k target the NumPy 2.6.0rc1 preview. Tied indices can differ, and random stream compatibility still targets NumPy 2.5.5.",
     "Integer reductions retain the computation dtype and can overflow at that width. LCM accepts one reduction axis at most and requires an explicit initial for masks and empty reduction axes. Use keepdims or a uint64 out for values above the Lua integer range.",
-    "Ordered reductions follow the left operand. On the test host the NumPy 2.5.5 default CPU dispatch differed for power, arctan2 and ldexp. Boolean positive follows 2.5.5 and differs from 2.6.0rc1."
+    "Ordered reductions follow the left operand. On the test host the NumPy 2.5.5 default CPU dispatch differed for power, arctan2 and ldexp. Boolean positive follows 2.5.5 and differs from 2.6.0rc1.",
+    "Two complex vecmat cases with Fortran-order output use einsum values verified against NumPy C-order vecmat. The direct Fortran-order results differed on both tested NumPy versions."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -224,10 +226,15 @@
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "ufunc-folds": 1950
+    "products": 2153,
+    "buffer-size": 613,
+    "flatiter": 2112,
+    "scalar-classes": 1362,
+    "sfc64": 266,
+    "philox": 362
   },
-  "new_reference_checks": 24014,
-  "new_check_semantics": "ordered binary ufunc reductions, cumulative results and segments with a CPU-controlled NumPy reference",
+  "new_reference_checks": 174915,
+  "new_check_semantics": "generalized products, transfer buffers, flat iteration, scalar classes, SFC64 and Philox",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -399,10 +406,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "6224c13d1fee590fcd2a782f55a25831e4fc0c981583398abd9276ad443c9f47",
-      "files": 573
+      "sha256": "ea7b91bca6933b4f80e545e07f884067e5b70253472b70c92de135d0e3692970",
+      "files": 587
     },
-    "version": "0.264.0-dev",
+    "version": "0.270.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -491,7 +498,10 @@
       "ln_random",
       "ln_stats",
       "ln_multivariate_normal",
-      "ln_fold"
+      "ln_fold",
+      "lua_flatiter",
+      "lua_scalar_class",
+      "ln_philox"
     ],
     "instrumented_harnesses": [
       "tests/runner.c",
@@ -618,6 +628,9 @@
         "ln_stats.o",
         "ln_multivariate_normal.o",
         "ln_fold.o",
+        "lua_flatiter.o",
+        "lua_scalar_class.o",
+        "ln_philox.o",
         "runner.o",
         "tests/test_matrix_core.o",
         "tests/test_comparison134_core.o",
@@ -830,12 +843,18 @@
       "matrix261-genfromtxt-footer.lua",
       "matrix262-text-review.lua",
       "matrix263-integer-folds.lua",
-      "matrix264-ufunc-folds.lua"
+      "matrix264-ufunc-folds.lua",
+      "matrix265-products.lua",
+      "matrix266-buffer-size.lua",
+      "matrix267-flatiter.lua",
+      "matrix268-scalar-classes.lua",
+      "matrix269-sfc64.lua",
+      "matrix270-philox.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.264.0-dev-sanitizers.log",
-    "reused_sanitized_object_count": 7
+    "log": "artifacts/matrix-0.270.0-dev-sanitizers.log",
+    "reused_sanitized_object_count": 119
   },
   "iterator_range196_differences": {
     "cases": 270,
@@ -857,7 +876,34 @@
     "230_explicit_text_width_controls": 10,
     "238_past_end_inference_controls": 1,
     "240_truncated_writable_controls": 1,
-    "249_last_key_controls": 8
+    "249_last_key_controls": 8,
+    "265_vecmat_einsum_controls": 4,
+    "265_vecmat_fortran_disagreements": [
+      [
+        "F",
+        [
+          2,
+          4
+        ],
+        [
+          1,
+          4,
+          3
+        ]
+      ],
+      [
+        "D",
+        [
+          3,
+          2
+        ],
+        [
+          4,
+          3,
+          1
+        ]
+      ]
+    ]
   },
   "numpy_preview": {
     "reference": "NumPy 2.6.0rc1",
@@ -960,5 +1006,16 @@
         "2.6.0rc1": 1949
       }
     }
+  },
+  "cross_version_270": {
+    "numpy": [
+      "2.5.5",
+      "2.6.0rc1"
+    ],
+    "new_cases_per_version": 6868,
+    "direct_matches_per_version": 6866,
+    "vecmat_fortran_differences_per_version": 2,
+    "control": "Conjugate the left vector and contract with einsum. Confirm equality with C-order vecmat, then preserve F-order output strides.",
+    "ufunc_sample": "Replayed the main sample from ufunc_sample_264 on both references, with both CPU settings. All four case tables matched the previous run exactly."
   }
 }

@@ -42,7 +42,7 @@ El cálculo conserva las diferencias de NumPy entre límites escalares y arrays,
 incluidos ceros con signo, NaN y comparaciones complejas. El plan de buffering
 uniforme deriva del criterio de coste de NumPy2.5.3, con límite predeterminado
 8192; las pruebas cubren cambios alrededor de 4096/8192, conversiones y máscaras.
-Consulta el [ajuste del búfer](unary_math.md#ajustar-el-tamaño-del-búfer).
+Consulta el [ajuste del búfer](unary_math.md#ajustar-el-tamano-del-bufer).
 
 La interfaz usa límites posicionales; no incorpora los alias de argumentos Python
 ni opciones dtype/casting/order/signature/subok. Objetos, tipos estructurados,

@@ -1,6 +1,27 @@
 # Validation
 
-## Current source · 0.264.0-dev
+## Current source · 0.270.0-dev
+
+This checkpoint covers generalized products, transfer buffers, flat iteration, scalar classes, SFC64 and Philox. The new NumPy 2.5.5 fixtures passed 6,868 cases and 174,915 checks. All maintained suites and 797 Lua documentation blocks passed. ASan and UBSan passed 180 cumulative fixtures with 123 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
+
+### Direct comparisons
+
+Of the 6,868 new cases, 6,866 matched each reference directly. For two
+complex `vecmat` inputs, NumPy 2.5.5 and 2.6.0rc1 returned different values
+when only the output layout changed. LuaRay keeps Fortran strides and uses
+the values from the conjugated vector contraction, checked with `einsum`
+and C-order `vecmat`. The fixture checks above include these controls.
+
+We repeated the separate 90-ufunc sample below. With default CPU settings
+4,999 of 5,007 accepted inputs matched NumPy 2.5.5 and 5,006 of 5,011 matched
+2.6.0rc1. All four result tables were unchanged from 0.264, including the
+runs with selected CPU features disabled.
+
+The [inventory](../api_inventory.md) covers 675 names. LuaRay exposes 593
+callables and ten abstract scalar classes. One exception maps to Lua errors
+and 71 names are missing. These counts measure availability only.
+
+## LuaRay 0.264.0-dev
 
 All maintained tests and 781 Lua examples passed. With the CPU settings
 listed below, the new NumPy 2.5.5 suite passed 1,950 cases and 24,014 checks.

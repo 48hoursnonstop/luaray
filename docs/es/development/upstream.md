@@ -22,6 +22,8 @@ de números aleatorios siguen la versión estable 2.5.5.
   [licencia](https://github.com/48hoursnonstop/luaray/blob/main/src/third_party/pocketfft/LICENSE.md).
 - PCG64 y PCG64DXSM conservan el
   [aviso de PCG](https://github.com/48hoursnonstop/luaray/blob/main/src/third_party/pcg/LICENSE.txt).
+- Philox4x64-10 conserva la licencia de D. E. Shaw Research en
+  `src/third_party/philox/LICENSE.md`.
 - BLAS/CBLAS, LAPACK y zlib son dependencias nativas externas.
 
 Conserva estos avisos al redistribuir código o binarios. Las notas originales y

@@ -59,7 +59,10 @@ options, copying, and memory ownership.
 
 ## Compatibility
 
-**Development version** `0.264.0-dev`. NumPy 2.5.5 is the stable reference.
+**Development version** `0.270.0-dev`. NumPy 2.5.5 is the stable reference.
+For recent additions, see [flat iteration](docs/array_iteration.md#traverse-a-flat-view),
+[scalar classes](docs/dtypes.md#test-scalar-classes) and [Philox](docs/random.md#replay-a-philox-stream).
+
 See [ordered reductions](docs/binary_math.md#reduce-values-in-order) for
 subtraction, division and powers, or [integer reductions](docs/binary_math.md#reduce-integers-along-an-axis)
 for bitwise operations, GCD and LCM.

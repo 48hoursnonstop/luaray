@@ -1,6 +1,30 @@
 # Verificación
 
-## Código actual · 0.264.0-dev
+## Código actual · 0.270.0-dev
+
+Esta versión reúne productos generalizados, búferes de conversión, iteración plana, clases de escalares, SFC64 y Philox. Con NumPy 2.5.5 como referencia pasaron 6.868 casos nuevos y 174.915 comprobaciones. Pasaron las suites mantenidas y 797 bloques Lua de documentación. ASan y UBSan no detectaron errores en 180 pruebas de referencia acumuladas con 123 archivos objeto instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+### Comparaciones directas
+
+De los 6.868 casos nuevos, 6.866 coincidieron directamente con cada referencia.
+En dos casos complejos de `vecmat`, NumPy 2.5.5 y 2.6.0rc1 dieron valores
+distintos al cambiar solo el orden de almacenamiento de la salida. LuaRay
+conserva los pasos de memoria de Fortran y calcula la contracción del vector
+conjugado. Las comprobaciones anteriores incluyen esos dos controles con
+`einsum` y `vecmat` en orden C.
+
+Repetimos por separado la muestra de 90 ufuncs que se detalla abajo.
+Con la configuración de CPU predeterminada coincidieron 4.999 de 5.007
+entradas aceptadas por NumPy 2.5.5 y 5.006 de 5.011 por 2.6.0rc1. Las cuatro
+tablas de resultados se mantuvieron idénticas a las de la versión 0.264,
+incluidas las pruebas con ciertas funciones de CPU desactivadas.
+
+El [inventario](../api_inventory.md) abarca 675 nombres. LuaRay expone 593
+elementos invocables y diez clases abstractas de escalares. Una excepción se
+traduce a errores de Lua y faltan 71 nombres. Estas cifras solo indican
+disponibilidad.
+
+## LuaRay 0.264.0-dev
 
 Pasaron todas las pruebas mantenidas y 781 ejemplos en Lua. Con los ajustes
 de CPU indicados abajo, la nueva batería de NumPy 2.5.5 pasó 1.950 casos

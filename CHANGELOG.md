@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.268.0-dev
+
+- Provide ten read-only abstract scalar classes for subtype checks and the legacy `typename` code lookup. Track the class tokens separately from callable APIs.
+
 ## 0.267.0-dev
 
 - Add `array.flat`, `lr.flatiter` and `lr.iterable`. Read and write scalar positions, slices, integer arrays and masks on strided views.

@@ -59,3 +59,66 @@ int ln_lua_frombuffer(lua_State *L)
     result=from_string(L,1,dtype,count,offset,&error);
     return result?ln_lua_push_array(L,result):ln_lua_fail(L,&error);
 }
+
+/* A weak registry map separates coroutines without retaining dead ones.
+ * Read-only operations on a fresh state do not allocate the map. */
+static const char buffer_key;
+
+static ln_intp current_size(lua_State *L)
+{
+    ln_intp size = LN_DEFAULT_BUFFER_SIZE;
+    if (lua_rawgetp(L, LUA_REGISTRYINDEX, &buffer_key) == LUA_TTABLE) {
+        lua_pushthread(L);
+        lua_rawget(L, -2);
+        if (lua_isinteger(L, -1)) {
+            lua_Integer n = lua_tointegerx(L, -1, NULL);
+            if (n >= 16 && n <= LN_MAX_BUFFER_SIZE && n % 16 == 0) size = (ln_intp)n;
+        }
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+    return size;
+}
+
+ln_intp ln_lua_buffer_enter(lua_State *L)
+{
+    ln_intp previous = ln_work_buffer_size;
+    ln_work_buffer_size = current_size(L);
+    return previous;
+}
+
+int ln_lua_getbufsize(lua_State *L)
+{
+    if (lua_gettop(L)) return luaL_error(L, "getbufsize takes no arguments");
+    lua_pushinteger(L, current_size(L));
+    return 1;
+}
+
+int ln_lua_setbufsize(lua_State *L)
+{
+    if (lua_gettop(L) != 1 || !lua_isinteger(L, 1))
+        return luaL_error(L, "setbufsize requires one integer");
+    lua_Integer n = lua_tointegerx(L, 1, NULL);
+    if (n < 16 || n > LN_MAX_BUFFER_SIZE || n % 16)
+        return luaL_error(L, "buffer size must be a multiple of 16 from 16 to 10000000");
+    ln_intp previous = current_size(L);
+    if (previous != n) {
+        if (lua_rawgetp(L, LUA_REGISTRYINDEX, &buffer_key) != LUA_TTABLE) {
+            lua_pop(L, 1);
+            lua_createtable(L, 0, 1);
+            lua_createtable(L, 0, 1);
+            lua_pushstring(L, "k");
+            lua_setfield(L, -2, "__mode");
+            lua_setmetatable(L, -2);
+            lua_pushvalue(L, -1);
+            lua_rawsetp(L, LUA_REGISTRYINDEX, &buffer_key);
+        }
+        lua_pushthread(L);
+        if (n == LN_DEFAULT_BUFFER_SIZE) lua_pushnil(L);
+        else lua_pushinteger(L, n);
+        lua_rawset(L, -3);
+        lua_pop(L, 1);
+    }
+    lua_pushinteger(L, previous);
+    return 1;
+}

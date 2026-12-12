@@ -5,6 +5,7 @@
 #include "ln_ufunc_loops.h"
 #include "ln_integer_math.h"
 #include "ln_fold.h"
+#include "ln_work_buffer.h"
 #include "ln_nditer.h"
 #include "ln_half.h"
 #include "ln_complex.h"
@@ -1241,10 +1242,7 @@ ln_array_assign_scalar(ln_array *dst, double v, int64_t vi,
 
 static void advance_index(int nd,const ln_intp*shape,ln_intp*idx){for(int i=nd-1;i>=0;i--){idx[i]++;if(idx[i]<shape[i])return;idx[i]=0;}}
 
-/* NPY_BUFSIZE is also used by the reduction transfer path below.
- * Binary ufunc buffering now lives in ln_nditer.c, which ports axis ordering,
- * coalescing, masked writeback and COPY_IF_OVERLAP in addition to casts. */
-#define LN_UFUNC_BUFSIZE 8192 /* NumPy ndarraytypes.h:NPY_BUFSIZE */
+_Thread_local ln_intp ln_work_buffer_size = LN_DEFAULT_BUFFER_SIZE;
 
 static int
 is_integer_or_bool_dtype(const ln_dtype *dt)
@@ -1982,9 +1980,9 @@ reduce_stream_into(char *acc, const char *src, ln_intp src_stride,
         return 0;
     }
 
-    for (ln_intp offset = 0; offset < count; offset += LN_UFUNC_BUFSIZE) {
+    for (ln_intp offset = 0; offset < count; offset += ln_work_buffer_size) {
         ln_intp chunk = count - offset;
-        if (chunk > LN_UFUNC_BUFSIZE) chunk = LN_UFUNC_BUFSIZE;
+        if (chunk > ln_work_buffer_size) chunk = ln_work_buffer_size;
         const char *chunk_src = src + offset * src_stride;
         if (ln_cast_strided_numeric(chunk_src, src_stride, src_dtype,
                 cast_buffer, (ln_intp)reduce_dtype->elsize,
@@ -2491,7 +2489,7 @@ reduce_general_new(const ln_array *a, const uint8_t *axis_flags,
 
     char *cast_buffer = NULL;
     if (a->descr->type_num != rhs->type_num || !(a->flags&LN_ARRAY_ALIGNED)) {
-        cast_buffer = (char *)malloc((size_t)LN_UFUNC_BUFSIZE * rhs->elsize);
+        cast_buffer = (char *)ln_work_buffer_alloc(total, rhs->elsize);
         if (!cast_buffer) { seterr(err, "out of memory"); goto fail_counts; }
     }
 
@@ -2969,13 +2967,18 @@ reduceat_general_new(const ln_array *a, const ln_intp *indices,
 
     char *cast_buffer = NULL;
     if (a->descr != dt || !(a->flags&LN_ARRAY_ALIGNED)) {
-        if (dt->elsize > SIZE_MAX / LN_UFUNC_BUFSIZE) {
-            ln_array_free(work);
-            seterr(err, "reduceat cast buffer is too large");
-            return NULL;
+        /* PyUFunc_Reduceat uses COPY instead of a buffered iterator. Splitting
+         * a segment changes the rounding of pairwise sums. Reuse storage for
+         * the longest converted tail, keeping the first value as the seed. */
+        ln_intp longest = 0;
+        for (ln_intp j = 0; j < nindices; ++j) {
+            ln_intp end = j+1 == nindices ? axis_len : indices[j+1];
+            ln_intp tail = end - indices[j] - 1;
+            if (tail > longest) longest = tail;
         }
-        cast_buffer = (char *)malloc((size_t)LN_UFUNC_BUFSIZE * dt->elsize);
-        if (!cast_buffer) {
+        if (longest && dt->elsize <= SIZE_MAX / (size_t)longest)
+            cast_buffer = malloc((size_t)longest * dt->elsize);
+        if (longest && !cast_buffer) {
             ln_array_free(work);
             seterr(err, "out of memory allocating reduceat cast buffer");
             return NULL;
@@ -3008,29 +3011,23 @@ reduceat_general_new(const ln_array *a, const ln_intp *indices,
             if (count > 1) {
                 ln_intp remain = count - 1;
                 const char *sp = src_base + (start + 1) * a->strides[axis];
-                if (a->descr == dt && (a->flags&LN_ARRAY_ALIGNED)) {
-                    char *args[3] = {dst, (char *)sp, dst};
-                    ln_intp dims[1] = {remain};
-                    ln_intp steps[3] = {0, a->strides[axis], 0};
-                    if(apply_ordered_loop(loop,args,dims,steps,dt,op,err)<0){free(cast_buffer);ln_array_free(work);return NULL;}
-                }
-                else {
-                    while (remain > 0) {
-                        ln_intp chunk = remain > LN_UFUNC_BUFSIZE ? LN_UFUNC_BUFSIZE : remain;
-                        if (ln_cast_strided_numeric(sp, a->strides[axis], a->descr,
-                                cast_buffer, (ln_intp)dt->elsize, dt,
-                                chunk, err) < 0) {
-                            free(cast_buffer);
-                            ln_array_free(work);
-                            return NULL;
-                        }
-                        char *args[3] = {dst, cast_buffer, dst};
-                        ln_intp dims[1] = {chunk};
-                        ln_intp steps[3] = {0, (ln_intp)dt->elsize, 0};
-                        if(apply_ordered_loop(loop,args,dims,steps,dt,op,err)<0){free(cast_buffer);ln_array_free(work);return NULL;}
-                        sp += chunk * a->strides[axis];
-                        remain -= chunk;
+                ln_intp step = a->strides[axis];
+                if (cast_buffer) {
+                    if (ln_cast_strided_numeric(sp, step, a->descr, cast_buffer,
+                            (ln_intp)dt->elsize, dt, remain, err) < 0) {
+                        free(cast_buffer);
+                        ln_array_free(work);
+                        return NULL;
                     }
+                    sp = cast_buffer;
+                    step = (ln_intp)dt->elsize;
+                }
+                char *args[3] = {dst, (char *)sp, dst};
+                ln_intp dims[1] = {remain}, steps[3] = {0, step, 0};
+                if (apply_ordered_loop(loop,args,dims,steps,dt,op,err) < 0) {
+                    free(cast_buffer);
+                    ln_array_free(work);
+                    return NULL;
                 }
             }
         }

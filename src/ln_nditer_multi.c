@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define LN_NDITER_MULTI_BUFSIZE 8192
+#include "ln_work_buffer.h"
 
 #define LN_NDITER_MULTI_ORDER_MAXOPS (LN_NDITER_MULTI_MAXARGS + 1)
 
@@ -143,7 +143,7 @@ static void uniform_buffer_plan(int nin,int nout,const ln_array *const *inputs,
     ln_intp size=shape[axes[0]],best_size=size;
     int best_cost=cost,best_dim=0;
     for(int j=1;j<na;++j){
-        if(size>=LN_NDITER_MULTI_BUFSIZE&&cost>1)break;
+        if(size>=ln_work_buffer_size&&cost>1)break;
         int previous=axes[j-1],current=axes[j];
         for(int k=0;k<nop;++k)if(single[k]==j){
             /* size*stride is bounded by valid ndarray metadata in ordinary
@@ -154,7 +154,7 @@ static void uniform_buffer_plan(int nin,int nout,const ln_array *const *inputs,
             else if(!cast[k])cost++;
         }
         size*=shape[current]; /* bounded by already validated total size */
-        double effective=(size>LN_NDITER_MULTI_BUFSIZE&&cost>1)?LN_NDITER_MULTI_BUFSIZE:(double)size;
+        double effective=(size>ln_work_buffer_size&&cost>1)?ln_work_buffer_size:(double)size;
         if(cost*(double)best_size<=best_cost*effective){best_cost=cost;best_size=size;best_dim=j;}
     }
     for(int k=0;k<nin+nout;++k)dense[k]=single[k]<=best_dim;
@@ -234,6 +234,7 @@ ln_nditer_multi_execute_options(int nin,int nout,
      * COPY_IF_OVERLAP/writeback path and also preserves masked-out values. */
     int partial_writeback=0,deferred_error=0;
     ln_array *work[LN_NDITER_MULTI_MAXARGS]={0};
+    uint8_t *written = NULL;
     char *buffers[LN_NDITER_MULTI_MAXARGS]={0};
     for(int j=0;j<nout;++j){
         if(allocated[j])work[j]=outputs[j];
@@ -252,6 +253,10 @@ ln_nditer_multi_execute_options(int nin,int nout,
     }
 
     if(total>0){
+        if (where) {
+            written = ln_work_buffer_alloc(total, 1);
+            if (!written) { iter_error(err, "out of memory for write mask"); goto fail_work; }
+        }
         const int nop=nin+nout;
         ln_intp strides[LN_NDITER_MULTI_MAXARGS][LN_MAXDIMS];memset(strides,0,sizeof(strides));
         for(int i=0;i<nin;++i){
@@ -297,7 +302,7 @@ ln_nditer_multi_execute_options(int nin,int nout,
             if(k<nin)needs=inputs[k]->descr!=loop_dtypes[k]||!(inputs[k]->flags&LN_ARRAY_ALIGNED);
             else{int j=k-nin;needs=work[j]->descr!=loop_dtypes[k]||where!=NULL;}
             if(needs||dense[k]){
-                buffers[k]=(char*)malloc((size_t)LN_NDITER_MULTI_BUFSIZE*isz[k]);
+                buffers[k]=(char*)ln_work_buffer_alloc(total, isz[k]);
                 if(!buffers[k]){iter_error(err,"out of memory");goto fail_work;}
             }
         }
@@ -326,8 +331,8 @@ ln_nditer_multi_execute_options(int nin,int nout,
         for(int i=0;i<nin;++i)if(inputs[i]->descr!=loop_dtypes[i]||
                 !(inputs[i]->flags&LN_ARRAY_ALIGNED))source_buffered=1;
         for(int j=0;j<nout;++j)if(outputs[j]->descr!=loop_dtypes[nin+j])source_buffered=1;
-        ln_intp source_span=merged_length>LN_NDITER_MULTI_BUFSIZE?LN_NDITER_MULTI_BUFSIZE:
-            (LN_NDITER_MULTI_BUFSIZE/merged_length)*merged_length;
+        ln_intp source_span=merged_length>ln_work_buffer_size?ln_work_buffer_size:
+            (ln_work_buffer_size/merged_length)*merged_length;
         ln_intp coord[LN_MAXDIMS]={0};
         int failed_mask_run=0;
         for(ln_intp oi=0;oi<outer;++oi){
@@ -344,7 +349,7 @@ ln_nditer_multi_execute_options(int nin,int nout,
             }
             ln_intp mstep=(where&&nd)?mstrides[inner_axis]:0;
             for(ln_intp off=0;off<inner;){
-                ln_intp count=inner-off;if(count>LN_NDITER_MULTI_BUFSIZE)count=LN_NDITER_MULTI_BUFSIZE;
+                ln_intp count=inner-off;if(count>ln_work_buffer_size)count=ln_work_buffer_size;
                 if(source_buffered){
                     ln_intp global=oi*inner+off,remaining=source_span-global%source_span;
                     if(global%source_span==0)failed_mask_run=0;
@@ -370,7 +375,7 @@ ln_nditer_multi_execute_options(int nin,int nout,
                 }
                 ln_intp dims[1]={count};
                 const uint8_t *maskp=where?(const uint8_t *)(mrow+off*mstep):NULL;
-                ln_intp write_mask_step=mstep;uint8_t written[LN_NDITER_MULTI_BUFSIZE];
+                ln_intp write_mask_step=mstep;
                 int validation=0;
                 if(where){
                     /* Execute only selected runs so masked-out arithmetic
@@ -410,6 +415,7 @@ ln_nditer_multi_execute_options(int nin,int nout,
     }
 
     if(deferred_error)goto fail_work;
+    free(written); written=NULL;
     for(int k=0;k<LN_NDITER_MULTI_MAXARGS;++k){free(buffers[k]);buffers[k]=NULL;}
     for(int j=0;j<nout;++j)if(!allocated[j]){
         if(copy_same_shape(work[j],outputs[j],err)<0)goto fail_work;
@@ -418,6 +424,7 @@ ln_nditer_multi_execute_options(int nin,int nout,
     return 0;
 
 fail_work:
+    free(written);
     if(partial_writeback)for(int j=0;j<nout;++j)if(!allocated[j]&&work[j]){
         ln_error writeback_error={0};
         if(copy_same_shape(work[j],outputs[j],&writeback_error)<0&&err)*err=writeback_error;

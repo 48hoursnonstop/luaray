@@ -1,3 +1,4 @@
+#include "lua_buffers.h"
 #include "lua_components.h"
 #include "lua_array_api.h"
 #include "ln_components.h"
@@ -83,7 +84,10 @@ int ln_lua_array_conjugate(lua_State *L)
         lua_pushvalue(L,index);return 1;
     }
     int existing=out!=NULL;const ln_array *inputs[]={a};
-    if(ln_ufunc_execute(ln_ufunc_by_name("conjugate"),inputs,&out,NULL,&err)<0)return ln_lua_fail(L,&err);
+    ln_intp previous = ln_lua_buffer_enter(L);
+    int status = ln_ufunc_execute(ln_ufunc_by_name("conjugate"),inputs,&out,NULL,&err);
+    ln_lua_buffer_leave(previous);
+    if(status<0)return ln_lua_fail(L,&err);
     if(existing){lua_pushvalue(L,index);return 1;}
     return ln_lua_push_array(L,out);
 }

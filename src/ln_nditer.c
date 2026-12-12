@@ -26,7 +26,7 @@
  */
 
 #define LN_NDITER_MAXOPS 4
-#define LN_NDITER_BUFSIZE 8192  /* ndarraytypes.h:NPY_BUFSIZE */
+#include "ln_work_buffer.h"
 
 typedef struct ln_iter_axis {
     ln_intp shape;
@@ -493,9 +493,9 @@ execute_plan(ln_binary_plan *p,
     size_t input_b_isz = input_dtype_b->elsize;
     size_t output_isz = output_dtype->elsize;
 
-    char *buf_a = cast_a ? (char *)malloc((size_t)LN_NDITER_BUFSIZE * input_a_isz) : NULL;
-    char *buf_b = cast_b ? (char *)malloc((size_t)LN_NDITER_BUFSIZE * input_b_isz) : NULL;
-    char *buf_out = buffer_out ? (char *)malloc((size_t)LN_NDITER_BUFSIZE * output_isz) : NULL;
+    char *buf_a = cast_a ? (char *)ln_work_buffer_alloc(total, input_a_isz) : NULL;
+    char *buf_b = cast_b ? (char *)ln_work_buffer_alloc(total, input_b_isz) : NULL;
+    char *buf_out = buffer_out ? (char *)ln_work_buffer_alloc(total, output_isz) : NULL;
     if ((cast_a && !buf_a) || (cast_b && !buf_b) || (buffer_out && !buf_out)) {
         free(buf_a); free(buf_b); free(buf_out); ln_array_free(temp);
         iter_error(err, "out of memory");
@@ -522,9 +522,9 @@ execute_plan(ln_binary_plan *p,
         ln_intp so = naxes ? p->axes[0].strides[2] : 0;
         ln_intp sm = (where && naxes) ? p->axes[0].strides[3] : 0;
 
-        for (ln_intp off = 0; off < inner; off += LN_NDITER_BUFSIZE) {
+        for (ln_intp off = 0; off < inner; off += ln_work_buffer_size) {
             ln_intp count = inner - off;
-            if (count > LN_NDITER_BUFSIZE) count = LN_NDITER_BUFSIZE;
+            if (count > ln_work_buffer_size) count = ln_work_buffer_size;
             const char *pa0 = row[0] + off * sa;
             const char *pb0 = row[1] + off * sb;
             char *po0 = row[2] + off * so;

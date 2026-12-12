@@ -79,6 +79,7 @@ return function(lr)
     end
     local thread = coroutine.running()
     local previous, previous_handler = states[thread], handlers[thread]
+    local previous_buffer = lr.getbufsize()
     states[thread] = configuration(previous or defaults, options)
     local closed = false
     local scope = setmetatable({}, {
@@ -86,6 +87,7 @@ return function(lr)
       __close = function()
         if not closed then
           states[thread], handlers[thread], closed = previous, previous_handler, true
+          lr.setbufsize(previous_buffer)
         end
       end,
     })

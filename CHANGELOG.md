@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.267.0-dev
+
+- Add `array.flat`, `lr.flatiter` and `lr.iterable`. Read and write scalar positions, slices, integer arrays and masks on strided views.
+
 ## 0.266.0-dev
 
 - Add `getbufsize` and `setbufsize` for buffered ufuncs and converted reductions. Restore capacity on exit from `errstate` and keep segmented reductions independent of transfer chunking.

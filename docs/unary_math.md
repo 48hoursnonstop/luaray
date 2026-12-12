@@ -172,3 +172,27 @@ retain their normal result and error status.
 The policies also apply to `fmod` and `divmod`. If `divmod` receives
 supplied outputs, it writes the quotient and remainder before reporting
 a floating-point condition.
+
+## Set the transfer buffer size
+
+When a ufunc needs to convert inputs or stage masked writes, it processes
+a block of elements at a time. `lr.getbufsize()` returns the capacity in
+elements. The default is 8,192. `lr.setbufsize(n)` accepts a Lua integer
+from 16 to 10,000,000 in multiples of 16 and returns the previous capacity.
+
+```lua
+local lr = require("luaray")
+local previous = lr.getbufsize()
+lr.errstate({}, function()
+  assert(lr.setbufsize(32) == previous)
+  assert(lr.getbufsize() == 32)
+  local x = lr.arange(100, "int16")
+  assert(lr.sum(x, {dtype = "float32"}) == 4950)
+end)
+assert(lr.getbufsize() == previous)
+```
+
+Each coroutine starts with its own default. Leaving `errstate` restores
+the previous capacity even after an error. A converted sum may round at
+different points when the block length changes. `reduceat` processes each
+segment together. The `buffersize` option of `nditer` is independent.

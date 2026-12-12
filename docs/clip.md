@@ -61,7 +61,7 @@ physical traversal remains in bounded rows. A converted globally constant input
 retains stride zero. Tests include the cost changes around 4096 and 8192, casts,
 Fortran/reversed layouts, masks and aliasing. This planner is currently selected
 for the fused clip kernel; it does not declare every other iterator behavior
-complete. Python `setbufsize`, custom floating modes and all host layouts remain
+complete. See [transfer buffer sizes](unary_math.md#set-the-transfer-buffer-size). Custom floating modes and some host layouts remain
 outside the verified contract.
 
 ## Current limits

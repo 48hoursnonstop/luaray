@@ -174,3 +174,29 @@ de redondeo.
 Las reglas también se aplican a `fmod` y `divmod`. Si proporcionas los
 arrays de salida de `divmod`, la operación escribe el cociente y el
 residuo antes de informar de un error aritmético.
+
+## Ajustar el tamaño del búfer
+
+Cuando una ufunc convierte entradas o prepara escrituras con máscara,
+procesa los elementos por bloques. `lr.getbufsize()` devuelve la capacidad
+en elementos. El valor predeterminado es 8.192. `lr.setbufsize(n)` acepta
+un entero de Lua entre 16 y 10.000.000 que sea múltiplo de 16 y devuelve
+la capacidad anterior.
+
+```lua
+local lr = require("luaray")
+local previous = lr.getbufsize()
+lr.errstate({}, function()
+  assert(lr.setbufsize(32) == previous)
+  assert(lr.getbufsize() == 32)
+  local x = lr.arange(100, "int16")
+  assert(lr.sum(x, {dtype = "float32"}) == 4950)
+end)
+assert(lr.getbufsize() == previous)
+```
+
+Cada corrutina comienza con su propia configuración predeterminada.
+Al salir de `errstate` se restaura la capacidad anterior, incluso tras un
+error. Al convertir una suma, el tamaño del bloque puede cambiar en qué
+pasos se redondea el resultado. `reduceat` procesa cada segmento completo.
+La opción `buffersize` de `nditer` es independiente.

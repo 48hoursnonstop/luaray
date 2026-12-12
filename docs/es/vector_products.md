@@ -31,12 +31,67 @@ assert(lr.vecdot(a, b) == lr.complex(11, -2))
 assert(lr.vdot(a:reshape({1, 1}), b) == lr.complex(11, -2))
 ```
 
-`matvec`, `vecmat` y `vecdot` admiten un ndarray de salida o una tabla con
-un campo `out`. Las dimensiones de la contracción deben coincidir. Los ejes
-iniciales pueden ampliar el lote por broadcasting. La función devuelve el
-array suministrado. Para contraer otro eje, usa `lr.linalg.vecdot` con un
-índice desde 1 o un eje negativo.
+## Elegir los ejes del producto
+
+`lr.matmul(a, b)` multiplica matrices y acepta un vector a cada lado.
+Dos vectores producen un escalar. Para lotes de matrices, los ejes
+iniciales se combinan mediante broadcasting. Por defecto, los últimos
+ejes forman cada vector o matriz.
+
+Usa `axes` para indicar los ejes de la entrada izquierda, la entrada
+derecha y la salida, en ese orden. Por ejemplo, con dos listas de vectores
+fila puedes calcular el producto punto de cada par. Aquí el primer eje
+del producto en la matriz derecha es el de las columnas. El cálculo equivale
+a multiplicar por su transpuesta.
+
+```lua
+local lr = require("luaray")
+local product = lr.ufunc("matmul")
+assert(product.signature == "(n?,k),(k,m?)->(n?,m?)")
+local loop = product:resolve_dtypes({"int16", "float32"})
+assert(loop[3] == lr.types.float32)
+
+local a = lr.array({{1, 2, 3}, {4, 5, 6}}, "int16")
+local b = lr.array({{3, 1, 0}, {0, 1, 3}}, "int16")
+local c = product(a, b, {axes = {{1, 2}, {2, 1}, {1, 2}}, dtype = "float64"})
+assert(lr.array_equal(c, {{5, 11}, {17, 23}}))
+```
+
+En `vecdot`, `axis` indica el mismo eje para ambos vectores. Usa
+`keepdims = true` para conservar ese eje con longitud uno. En el ejemplo,
+cada columna produce un producto punto. Usa `axes` si cada entrada
+guarda los vectores en un eje distinto.
+
+```lua
+local lr = require("luaray")
+local a = lr.array({{1, 2, 3}, {4, 5, 6}})
+local b = lr.array({{3, 1, 0}, {0, 1, 3}})
+local columns = lr.vecdot(a, b, {axis = 1, keepdims = true})
+assert(lr.array_equal(columns, {{3, 7, 18}}))
+```
+
+## Controlar tipos y almacenamiento
+
+Las cuatro operaciones aceptan `dtype` o una firma de cálculo `signature`
+como `"dd->d"`. Elige una opción. La regla de conversión predeterminada
+es `casting = "same_kind"`. La opción `order` admite `"K"`, `"C"`, `"F"`
+o `"A"` antes de permutar los ejes de salida. Puedes pasar el destino
+directamente o mediante `out`. Las dimensiones del producto deben
+coincidir y los ejes iniciales pueden ampliar el lote por broadcasting.
+La función devuelve el array suministrado aunque se solape con una entrada.
+
+`lr.ufunc` permite consultar las cuatro firmas y 18 combinaciones de tipos
+numéricos homogéneos. Los arrays de objetos de Python quedan fuera de este
+conjunto. Estas operaciones generalizadas carecen de métodos elemento a
+elemento como `outer` o `at`.
 
 ## Validación
 
 Aprobaron **2 326 casos / 25 300 comprobaciones** con NumPy 2.5.5. Las pruebas comparan conjugación tipada, broadcasting de lotes, salidas con strides y solapamiento, contracciones vacías, productos escalares y entradas de 64 dimensiones. El corpus anterior de álgebra lineal también se ejecutó sobre el código nuevo.
+
+De 2.153 casos adicionales, 2.151 coincidieron directamente con NumPy
+2.5.5 y 2.6.0rc1. En dos casos complejos de `vecmat`, el resultado de NumPy
+cambió al cambiar solo el orden de la salida a Fortran. LuaRay coincidió
+con los valores en orden C y con una contracción independiente mediante
+`einsum` que conjuga la entrada izquierda. Las pruebas también verifican los
+strides de la salida en orden Fortran.

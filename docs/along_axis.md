@@ -3,8 +3,45 @@ docs_examples: true
 ---
 # Gathering and writing along an axis
 
-LuaRay 0.101.0-dev implements `lr.take_along_axis` and `lr.put_along_axis`
-through its C ndarray and advanced-indexing engines. No Python runtime is used.
+## Select the largest or smallest values
+
+`lr.top_k(input, k, options)` returns the selected values and their
+one-based indices. It defaults to the largest values on the last axis.
+Set `axis = false` for a flattened input, `mode = "smallest"` for the
+smallest values or `sorted = false` to skip the final sort. NaNs come
+last in either direction. Equal values can have different index orders.
+
+```lua
+local lr = require("luaray")
+local scores = lr.array({{2, 8, 4}, {6, 5, 1}})
+local values, indices = lr.top_k(scores, 2)
+assert(lr.array_equal(values, {{8, 4}, {6, 5}}))
+assert(lr.array_equal(indices, {{2, 3}, {1, 2}}))
+assert(lr.array_equal(lr.take_along_axis(scores, indices, 2), values))
+```
+
+## Find both bounds
+
+`lr.minmax(input, options)` returns the minimum and maximum in one
+traversal. It reduces all dimensions by default. Set `axis` to an
+integer or a list of axes and use `keepdims = true` to retain them.
+For a mask, pass `where` with an `initial` value or a pair of starting
+bounds. Pass `out = {lower, upper}` for two writable arrays of the
+reduced shape. NaNs and NaTs propagate through both results.
+
+```lua
+local lr = require("luaray")
+local low, high = lr.minmax({{3, 9, 5}, {7, 1, 8}}, {
+  axis = 2, where = {true, false, true}, initial = {99, -99}
+})
+assert(lr.array_equal(low, {3, 7}))
+assert(lr.array_equal(high, {5, 8}))
+```
+
+Both operations follow the NumPy 2.6.0rc1 preview API. LuaRay accepts
+an options table and returns two Lua values.
+
+## Gather and scatter
 
 ```lua
 local lr = require('luaray')

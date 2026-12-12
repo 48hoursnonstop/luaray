@@ -26,6 +26,13 @@ local mixed = lr.random.default_rng({0, 5, 4294967297, 7, 2})
 assert(mixed:raw_hex() == "ec9d7381db6e94d4")
 ```
 
+## Muestreo de Poisson
+
+`rng:poisson(lam, size)` acepta valores finitos de `lam` entre 0 y
+`1e12`, inclusive. Para reproducir secuencias, usa NumPy 2.5.5 como
+referencia. NumPy 2.6.0rc1 cambia el cálculo de probabilidades para
+medias grandes, lo que también puede alterar `negative_binomial`.
+
 ## Crear generadores hijos
 
 `rng:spawn(count)` devuelve una lista Lua de generadores independientes

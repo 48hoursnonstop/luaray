@@ -128,6 +128,10 @@ assert(names:get(1, 2) == "ñ" and names:get(2, 2) == "é")
 aceptadas. `skip_footer` descarta los últimos registros antes de
 convertirlos, sin contar líneas vacías o de comentarios. Elige entre
 un `skip_footer` positivo y `max_rows` en cada lectura.
+Para filas irregulares, NumPy compara el número de línea física desde la
+primera fila de datos con el límite de registros. Una línea vacía o de
+comentarios puede hacer que una fila irregular cuente como parte del pie
+y se conserve una fila válida posterior.
 `usecols` usa índices desde uno y resuelve los índices
 negativos a partir de la primera fila de datos. `invalid_raise = false`
 omite filas con un número de columnas incompatible y emite avisos de Lua.

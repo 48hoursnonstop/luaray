@@ -34,10 +34,11 @@ the [array guide](arrays.md) explains where Lua conventions change how you call 
 - **Looking up an operation?** Browse the reference in the sidebar or search its name.
 - **Moving from NumPy?** Check [API availability and limitations](api_inventory.md).
 
-::: info Development version · 0.259.0-dev
+::: info Development version · 0.262.0-dev
 LuaRay uses NumPy 2.5.5 as its primary behavioral reference. Compatibility varies
 by operation and dtype. The [API inventory](api_inventory.md) records supported
-names and remaining gaps; available functions are still classified as partial.
+names and remaining gaps. Available functions are still classified as partial.
 :::
 
-[Changes in 0.208](release_208.md) cover the work since 0.192.
+Try [`top_k` and `minmax`](along_axis.md) from NumPy 2.6.0rc1 and review
+the [validation results](development/validation.md).

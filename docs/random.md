@@ -25,6 +25,13 @@ local mixed = lr.random.default_rng({0, 5, 4294967297, 7, 2})
 assert(mixed:raw_hex() == "ec9d7381db6e94d4")
 ```
 
+## Poisson sampling
+
+`rng:poisson(lam, size)` accepts finite `lam` values from 0 to
+`1e12` inclusive. For reproducible streams, use NumPy 2.5.5 as the
+reference. NumPy 2.6.0rc1 changes how probabilities are computed for
+large means, which can also change `negative_binomial` samples.
+
 ## Spawn child streams
 
 `rng:spawn(count)` returns a Lua list of independent generators using the parent's bit generator algorithm.

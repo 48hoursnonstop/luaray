@@ -13,6 +13,11 @@ They identify the source files inspected for individual subsystems and releases.
 Reference generators are development tools; the running Lua library does not
 execute Python or upstream NumPy.
 
+[NumPy 2.6.0rc1](https://github.com/numpy/numpy/releases/tag/v2.6.0rc1)
+is a secondary reference for `minmax`, `top_k` and recent regression suites.
+See `compatibility/numpy-2.6.0rc1-source.sha256` for the source hashes.
+Random streams continue to target stable 2.5.5.
+
 ## Notices
 
 - NumPy-derived components retain the

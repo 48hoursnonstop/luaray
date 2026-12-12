@@ -1,6 +1,26 @@
 # Verificación
 
-## Código actual · 0.259.0-dev
+## Código actual · 0.262.0-dev
+
+Esta versión reúne lectura por anchos, tratamiento del pie, espacios Unicode y columnas negativas. Las nuevas referencias de NumPy 2.5.5 aprobaron 832 casos y 9,872 comprobaciones. Pasaron las suites mantenidas y 773 bloques Lua de documentación. ASan y UBSan aprobaron 172 referencias acumuladas con 118 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+### Comparación con dos versiones de NumPy
+
+Con cada versión pasaron 1,092 casos del núcleo. Se compararon las dimensiones,
+el tipo y los bytes de siete operaciones, incluidas la suma por eje y la
+multiplicación de matrices, sobre 13 tipos, vistas invertidas, transpuestas
+y entradas vacías.
+
+Con 2.6.0rc1 pasaron 777 casos de [`minmax` y `top_k`](../along_axis.md).
+También se regeneraron 18 suites recientes con la candidata y pasaron
+2,892 casos con 86,655 comprobaciones. El inventario de la candidata detectó
+588 nombres invocables de 677. Los casos de las distintas versiones se solapan.
+
+Con PCG64, semilla 42 y `lam = 1e12`, LuaRay reprodujo las 4,096 muestras
+de Poisson de la estable. Coincidieron 1,287 posiciones con la candidata.
+Los índices en los empates de `top_k` también pueden variar.
+
+## LuaRay 0.259.0-dev
 
 Esta versión reúne lectura de booleanos, enteros, complejos y cadenas. Las nuevas referencias de NumPy 2.5.5 aprobaron 587 casos y 7,993 comprobaciones. Pasaron las suites mantenidas y 765 bloques Lua de documentación. ASan y UBSan aprobaron 169 referencias acumuladas con 117 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
 

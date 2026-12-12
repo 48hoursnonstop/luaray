@@ -59,11 +59,10 @@ options, copying, and memory ownership.
 
 ## Compatibility
 
-**Development version** `0.261.0-dev`. The
-[release overview](https://48hoursnonstop.github.io/luaray/release_208) covers
-business-day offsets, buffered ndarray iteration, and nested writable views.
-LuaRay is under development. NumPy 2.5.5 is the primary behavioral reference;
-compatibility varies by operation, dtype, and option.
+**Development version** `0.262.0-dev`. NumPy 2.5.5 is the stable reference.
+LuaRay also supports the `minmax` and `top_k` operations introduced in
+NumPy 2.6.0rc1. See the [selection guide](docs/along_axis.md) for examples
+and the [changelog](CHANGELOG.md) for recent changes.
 
 The [API inventory](docs/api_inventory.md) records available names and known
 gaps. Available APIs remain classified as partial. Object and structured arrays,

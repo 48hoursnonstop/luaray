@@ -1,6 +1,25 @@
 # Validation
 
-## Current source · 0.259.0-dev
+## Current source · 0.262.0-dev
+
+This checkpoint covers fixed-width text, footer handling, Unicode whitespace and negative column selection. The new NumPy 2.5.5 fixtures passed 832 cases and 9,872 checks. All maintained suites and 773 Lua documentation blocks passed. ASan and UBSan passed 172 cumulative fixtures with 118 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
+
+### Comparing two NumPy versions
+
+The same 1,092 core cases passed against each version. Checks compared shape,
+dtype and bytes for seven operations including axis sums and matrix products
+across 13 dtypes, reversed views, transposes and empty inputs.
+
+Against 2.6.0rc1, 777 [`minmax` and `top_k`](../along_axis.md) cases passed.
+Regenerating 18 recent suites with the candidate yielded 2,892 passing cases
+and 86,655 checks. The preview inventory found 588 callable names out of 677.
+Cases across versions overlap.
+
+With PCG64, seed 42 and `lam = 1e12`, LuaRay reproduced all 4,096 Poisson
+samples from the stable release. The candidate matched in 1,287 positions.
+Indices for tied values in `top_k` may also differ.
+
+## LuaRay 0.259.0-dev
 
 This checkpoint covers boolean, integer, complex and string text readers. The new NumPy 2.5.5 fixtures passed 587 cases and 7,993 checks. All maintained suites and 765 Lua documentation blocks passed. ASan and UBSan passed 169 cumulative fixtures with 117 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
 

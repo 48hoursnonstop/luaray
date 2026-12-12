@@ -3,8 +3,47 @@ docs_examples: true
 ---
 # Extracción y escritura a lo largo de un eje
 
-LuaRay 0.101.0-dev implementa `lr.take_along_axis` y `lr.put_along_axis` con
-su motor C de ndarray e indexación avanzada. No utiliza Python en ejecución.
+## Seleccionar los mayores o menores valores
+
+`lr.top_k(input, k, options)` devuelve los valores elegidos y sus índices
+desde uno. Por defecto busca los mayores en el último eje. Usa
+`axis = false` para aplanar la entrada, `mode = "smallest"` para obtener
+los menores o `sorted = false` para omitir la ordenación final. Los NaN
+quedan al final en ambos sentidos. El orden de los índices puede variar
+cuando hay empates.
+
+```lua
+local lr = require("luaray")
+local scores = lr.array({{2, 8, 4}, {6, 5, 1}})
+local values, indices = lr.top_k(scores, 2)
+assert(lr.array_equal(values, {{8, 4}, {6, 5}}))
+assert(lr.array_equal(indices, {{2, 3}, {1, 2}}))
+assert(lr.array_equal(lr.take_along_axis(scores, indices, 2), values))
+```
+
+## Calcular ambos extremos
+
+`lr.minmax(input, options)` devuelve el mínimo y el máximo en un solo
+recorrido. Por defecto reduce todas las dimensiones. Usa un entero o una
+lista de ejes en `axis` y activa `keepdims = true` para conservarlos.
+Si usas una máscara en `where`, pasa un valor o un par de extremos
+iniciales en `initial`. Para guardar los resultados, pasa dos arrays de
+escritura con la forma reducida en `out = {lower, upper}`. Los valores
+NaN y NaT se propagan a ambos resultados.
+
+```lua
+local lr = require("luaray")
+local low, high = lr.minmax({{3, 9, 5}, {7, 1, 8}}, {
+  axis = 2, where = {true, false, true}, initial = {99, -99}
+})
+assert(lr.array_equal(low, {3, 7}))
+assert(lr.array_equal(high, {5, 8}))
+```
+
+Ambas operaciones siguen la API preliminar de NumPy 2.6.0rc1. LuaRay
+acepta una tabla de opciones y devuelve dos valores de Lua.
+
+## Extraer y escribir
 
 ```lua
 local lr = require('luaray')

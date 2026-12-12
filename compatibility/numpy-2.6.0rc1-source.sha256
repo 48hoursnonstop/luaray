@@ -1,0 +1,7 @@
+ac9170c85094e1a8e52b486eec4afc506d92d5a564c8374e7c25783de4e01294  numpy/_core/fromnumeric.py
+d87315537f9195fc13448234d2a6e541bad4a0fc985539ad3e8ea0e7e7baca66  numpy/_core/tests/test_multiarray.py
+69f9ac6cc1b8edde1dd630e9a1464a10e26ee22f3894212ea466f335ddd51c4e  numpy/_core/src/umath/minmax.cpp
+9b8d74832b19b6fd26cf591e47710909492de61f4a9a4402385d518301b768ef  numpy/_core/src/umath/minmax.h
+ebb91a20bfe683880fa339b767675a1a1932bae144b0b11e3b1f52c3c1e3bae0  numpy/_core/src/umath/loops_minmax.dispatch.c.src
+6c89d0fe18ae0f69337b457eb630334481603f684a2eb38982238015a390c882  numpy/lib/_npyio_impl.py
+7884905867fd5441a11217d632b930db8140390a1ff1e84fa7069cd04870dce9  doc/source/release/2.6.0-notes.rst

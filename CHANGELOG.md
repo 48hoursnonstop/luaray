@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.262.0-dev
+
+- Add `minmax` and `top_k` based on NumPy 2.6.0rc1. Compute both
+  extrema in one native traversal and return one-based selection indices.
+- Match NumPy's handling of Unicode whitespace, negative column indices
+  and malformed rows near a footer in `genfromtxt`.
+- Check the Lua runtime before loading the native module to prevent crashes
+  when the system interpreter uses an incompatible ABI.
+- Derive the bilingual API summary from the runtime inventory.
+
+## 0.261.0-dev
+
+- Support `skip_footer` when reading tabular text.
+
+## 0.260.0-dev
+
+- Read fixed and variable column widths in Unicode characters.
+
+## 0.259.0-dev
+
+- Read Unicode and Latin-1 fields with optional whitespace trimming.
+
+## 0.258.0-dev
+
+- Read complex fields, including imaginary coefficients and scientific notation.
+
+## 0.257.0-dev
+
+- Read booleans and integers, including exact 64-bit decimal fields.
+
+## 0.256.0-dev
+
+- Add `genfromtxt` for floating-point text with missing fields.
+
+## 0.255.0-dev
+
+- Add PCG64DXSM streams, checkpoints, jumps and independent children.
+
 ## 0.254.0-dev
 
 - Expose the SeedSequence associated with a PCG64 stream. Preserve the

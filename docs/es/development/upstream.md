@@ -9,6 +9,11 @@ Los [hashes de fuentes NumPy](https://github.com/48hoursnonstop/luaray/blob/main
 identifican los archivos inspeccionados. Los generadores son herramientas de
 desarrollo: el runtime Lua no ejecuta Python ni NumPy.
 
+[NumPy 2.6.0rc1](https://github.com/numpy/numpy/releases/tag/v2.6.0rc1)
+es una referencia adicional para `minmax`, `top_k` y las regresiones recientes.
+Los hashes están en `compatibility/numpy-2.6.0rc1-source.sha256`. Las secuencias
+de números aleatorios siguen la versión estable 2.5.5.
+
 ## Avisos de terceros
 
 - Los componentes derivados de NumPy conservan su

@@ -123,6 +123,9 @@ assert(names:get(1, 2) == "ñ" and names:get(2, 2) == "é")
 `skip_footer` drops the final records before conversion, excluding
 blank and comment-only lines from the count. Choose either a positive
 `skip_footer` or `max_rows` for a read.
+For malformed rows, NumPy compares the physical line number from the
+first data row with the record cutoff. A comment or blank line can
+therefore put a malformed row in the footer and retain a later valid row.
 `usecols` uses one-based indices and resolves negative indices from
 the first data row. `invalid_raise = false` skips rows with incompatible
 column counts and emits Lua warnings. The current reader handles

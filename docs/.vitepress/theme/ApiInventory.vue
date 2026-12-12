@@ -9,12 +9,14 @@ const labels = computed(() => lang.value === 'es'
       search: 'Buscar una función o método', status: 'Disponibilidad',
       all: 'Todos los nombres', partial: 'Disponible (parcial)', missing: 'Sin binding',
       adapted: 'Adaptación Lua', previous: 'Anterior', next: 'Siguiente',
+      group: 'Grupo', names: 'Nombres', available: 'Invocables Lua', absent: 'Ausentes',
       count: (first, last, total) => total ? `${first}–${last} de ${total} nombres` : 'Sin resultados',
     }
   : {
       search: 'Find a function or method', status: 'Availability',
       all: 'All names', partial: 'Available (partial)', missing: 'No binding',
       adapted: 'Lua adaptation', previous: 'Previous', next: 'Next',
+      group: 'Group', names: 'Names', available: 'Lua callables', absent: 'Missing',
       count: (first, last, total) => total ? `${first}–${last} of ${total} names` : 'No results',
     })
 const statuses = {
@@ -23,10 +25,15 @@ const statuses = {
   not_applicable_to_lua: 'adapted',
 }
 const entries = inventory.entries.map(entry => {
-  const prefix = { module: 'lr.', array: 'array:', generator: 'rng:' }[entry.prototype]
+  const prefix = { module: 'lr.', array: 'array:', generator: 'rng:', ufunc: 'ufunc:' }[entry.prototype]
   const lua = entry.lua_callable_available ? prefix + entry.path.join('.') : ''
   return { ...entry, lua, search: `${entry.api} ${lua}`.toLowerCase() }
 })
+
+const counts = ['scoped_names', 'available_callables', 'missing_callables', 'not_applicable_to_lua']
+const totals = counts.map(key =>
+  Object.values(inventory.groups).reduce((sum, group) => sum + group[key], 0),
+)
 
 const query = ref('')
 const status = ref('')
@@ -74,6 +81,30 @@ watch([query, status], () => { page.value = 0 })
           <td>{{ labels[statuses[entry.status]] }}</td>
         </tr>
       </tbody>
+    </table>
+    <table>
+      <caption>{{ inventory.upstream }} · LuaRay {{ inventory.lua_version }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{{ labels.group }}</th>
+          <th scope="col">{{ labels.names }}</th>
+          <th scope="col">{{ labels.available }}</th>
+          <th scope="col">{{ labels.absent }}</th>
+          <th scope="col">{{ labels.adapted }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="(group, name) in inventory.groups" :key="name">
+          <th scope="row">{{ name }}</th>
+          <td v-for="key in counts" :key="key">{{ group[key] }}</td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr>
+          <th scope="row">Total</th>
+          <td v-for="(total, index) in totals" :key="counts[index]">{{ total }}</td>
+        </tr>
+      </tfoot>
     </table>
   </div>
 </template>

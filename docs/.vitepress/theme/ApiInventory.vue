@@ -8,29 +8,30 @@ const labels = computed(() => lang.value === 'es'
   ? {
       search: 'Buscar una función o método', status: 'Disponibilidad',
       all: 'Todos los nombres', partial: 'Disponible (parcial)', missing: 'Sin binding',
-      adapted: 'Adaptación Lua', previous: 'Anterior', next: 'Siguiente',
+      classes: 'Clases abstractas', adapted: 'Adaptación Lua', previous: 'Anterior', next: 'Siguiente',
       group: 'Grupo', names: 'Nombres', available: 'Invocables Lua', absent: 'Ausentes',
       count: (first, last, total) => total ? `${first}–${last} de ${total} nombres` : 'Sin resultados',
     }
   : {
       search: 'Find a function or method', status: 'Availability',
       all: 'All names', partial: 'Available (partial)', missing: 'No binding',
-      adapted: 'Lua adaptation', previous: 'Previous', next: 'Next',
+      classes: 'Abstract classes', adapted: 'Lua adaptation', previous: 'Previous', next: 'Next',
       group: 'Group', names: 'Names', available: 'Lua callables', absent: 'Missing',
       count: (first, last, total) => total ? `${first}–${last} of ${total} names` : 'No results',
     })
 const statuses = {
   implemented_partial: 'partial',
+  abstract_scalar_class: 'classes',
   not_implemented: 'missing',
   not_applicable_to_lua: 'adapted',
 }
 const entries = inventory.entries.map(entry => {
   const prefix = { module: 'lr.', array: 'array:', generator: 'rng:', ufunc: 'ufunc:' }[entry.prototype]
-  const lua = entry.lua_callable_available ? prefix + entry.path.join('.') : ''
+  const lua = (entry.lua_callable_available || entry.status === 'abstract_scalar_class') ? prefix + entry.path.join('.') : ''
   return { ...entry, lua, search: `${entry.api} ${lua}`.toLowerCase() }
 })
 
-const counts = ['scoped_names', 'available_callables', 'missing_callables', 'not_applicable_to_lua']
+const counts = ['scoped_names', 'available_callables', 'abstract_classes', 'missing_callables', 'not_applicable_to_lua']
 const totals = counts.map(key =>
   Object.values(inventory.groups).reduce((sum, group) => sum + group[key], 0),
 )
@@ -89,6 +90,7 @@ watch([query, status], () => { page.value = 0 })
           <th scope="col">{{ labels.group }}</th>
           <th scope="col">{{ labels.names }}</th>
           <th scope="col">{{ labels.available }}</th>
+          <th scope="col">{{ labels.classes }}</th>
           <th scope="col">{{ labels.absent }}</th>
           <th scope="col">{{ labels.adapted }}</th>
         </tr>

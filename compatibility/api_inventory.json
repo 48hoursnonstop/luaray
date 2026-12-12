@@ -1,49 +1,56 @@
 {
   "upstream": "NumPy 2.5.5",
-  "lua_version": "0.267.0-dev",
+  "lua_version": "0.268.0-dev",
   "scope": "Public callable names in numpy/fft/linalg/random __all__, ndarray/Generator/ufunc public methods. Aliases counted separately; not constants, properties, all submodules or dtype loop combinations.",
   "interpretation": "Availability is observed at runtime; every available callable remains partial. This inventory alone verifies no behavior or full compatibility. Release-specific original fixtures provide separate behavioral evidence.",
   "complete_apis_declared": 0,
   "groups": {
     "numpy": {
       "scoped_names": 462,
-      "available_callables": 435,
+      "available_callables": 436,
+      "abstract_classes": 10,
       "not_applicable_to_lua": 0,
-      "missing_callables": 27
+      "missing_callables": 16
     },
     "numpy.fft": {
       "scoped_names": 18,
       "available_callables": 18,
+      "abstract_classes": 0,
       "not_applicable_to_lua": 0,
       "missing_callables": 0
     },
     "numpy.linalg": {
       "scoped_names": 32,
       "available_callables": 31,
+      "abstract_classes": 0,
       "not_applicable_to_lua": 1,
       "missing_callables": 0
     },
     "numpy.ndarray": {
       "scoped_names": 53,
       "available_callables": 51,
+      "abstract_classes": 0,
       "not_applicable_to_lua": 0,
       "missing_callables": 2
     },
     "numpy.random": {
       "scoped_names": 60,
       "available_callables": 5,
+      "abstract_classes": 0,
       "not_applicable_to_lua": 0,
       "missing_callables": 55
     },
     "numpy.random.Generator": {
       "scoped_names": 44,
       "available_callables": 44,
+      "abstract_classes": 0,
       "not_applicable_to_lua": 0,
       "missing_callables": 0
     },
     "numpy.ufunc": {
       "scoped_names": 6,
       "available_callables": 6,
+      "abstract_classes": 0,
       "not_applicable_to_lua": 0,
       "missing_callables": 0
     }
@@ -1133,9 +1140,10 @@
         "character"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
+      "lua_api_style": "abstract_scalar_class",
+      "lua_type": "userdata",
       "lua_callable_available": false,
-      "status": "not_implemented",
+      "status": "abstract_scalar_class",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -1258,9 +1266,10 @@
         "complexfloating"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
+      "lua_api_style": "abstract_scalar_class",
+      "lua_type": "userdata",
       "lua_callable_available": false,
-      "status": "not_implemented",
+      "status": "abstract_scalar_class",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -2307,9 +2316,10 @@
         "flexible"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
+      "lua_api_style": "abstract_scalar_class",
+      "lua_type": "userdata",
       "lua_callable_available": false,
-      "status": "not_implemented",
+      "status": "abstract_scalar_class",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -2432,9 +2442,10 @@
         "floating"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
+      "lua_api_style": "abstract_scalar_class",
+      "lua_type": "userdata",
       "lua_callable_available": false,
-      "status": "not_implemented",
+      "status": "abstract_scalar_class",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -2692,9 +2703,10 @@
         "generic"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
+      "lua_api_style": "abstract_scalar_class",
+      "lua_type": "userdata",
       "lua_callable_available": false,
-      "status": "not_implemented",
+      "status": "abstract_scalar_class",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -3045,9 +3057,10 @@
         "inexact"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
+      "lua_api_style": "abstract_scalar_class",
+      "lua_type": "userdata",
       "lua_callable_available": false,
-      "status": "not_implemented",
+      "status": "abstract_scalar_class",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -3187,9 +3200,10 @@
         "integer"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
+      "lua_api_style": "abstract_scalar_class",
+      "lua_type": "userdata",
       "lua_callable_available": false,
-      "status": "not_implemented",
+      "status": "abstract_scalar_class",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -5555,9 +5569,10 @@
         "number"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
+      "lua_api_style": "abstract_scalar_class",
+      "lua_type": "userdata",
       "lua_callable_available": false,
-      "status": "not_implemented",
+      "status": "abstract_scalar_class",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -7931,9 +7946,10 @@
         "signedinteger"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
+      "lua_api_style": "abstract_scalar_class",
+      "lua_type": "userdata",
       "lua_callable_available": false,
-      "status": "not_implemented",
+      "status": "abstract_scalar_class",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -8455,9 +8471,9 @@
         "typename"
       ],
       "upstream_kind": "callable",
-      "lua_type": "nil",
-      "lua_callable_available": false,
-      "status": "not_implemented",
+      "lua_type": "function",
+      "lua_callable_available": true,
+      "status": "implemented_partial",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {
@@ -8813,9 +8829,10 @@
         "unsignedinteger"
       ],
       "upstream_kind": "type",
-      "lua_type": "nil",
+      "lua_api_style": "abstract_scalar_class",
+      "lua_type": "userdata",
       "lua_callable_available": false,
-      "status": "not_implemented",
+      "status": "abstract_scalar_class",
       "behavioral_audit": "not_assessed_by_this_availability_inventory"
     },
     {

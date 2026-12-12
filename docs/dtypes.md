@@ -210,3 +210,36 @@ Numeric descriptors accept decimal text, which can preserve values beyond
 the precision of a Lua number. A call without an input creates zero,
 `false`, an empty string, or `NaT`, depending on the dtype. Dtype name
 constants such as `lr.int16` are strings that can be passed in array options.
+
+## Test scalar classes
+
+A dtype specifies storage. An abstract class groups related scalar types.
+Use a class directly in `lr.issubdtype` or call its `accepts` method.
+
+```lua
+local lr = require("luaray")
+assert(lr.integer:accepts("int32"))
+assert(lr.issubdtype(lr.types.float32, lr.inexact))
+assert(lr.issubdtype(lr.unsignedinteger, lr.number))
+assert(lr.signedinteger:accepts("timedelta64[h]"))
+assert(not lr.number:accepts("bool"))
+assert(lr.character:accepts("U3"))
+```
+
+| Class | Direct abstract subclasses |
+| --- | --- |
+| `generic` | `number`, `flexible` |
+| `number` | `integer`, `inexact` |
+| `integer` | `signedinteger`, `unsignedinteger` |
+| `inexact` | `floating`, `complexfloating` |
+| `flexible` | `character` |
+
+The same read-only tokens are available under `lr.types`. Choose a concrete
+dtype such as `lr.types.int32` to create an array. Durations follow the
+signed integer hierarchy in `issubdtype`. The separate Array API categories
+in `isdtype` exclude durations from the integer group.
+
+For legacy type codes, `lr.typename("d")` returns `"double precision"`.
+Only the original code table is supported. For example, `"e"` is a valid
+dtype code but lacks a legacy description. Prefer `lr.dtype("d").name`
+for the canonical name. NumPy deprecated `typename` in 2.5.

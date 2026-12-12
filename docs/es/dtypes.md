@@ -209,3 +209,39 @@ Los descriptores numéricos aceptan texto decimal para conservar valores
 que exceden la precisión de un número Lua. Una llamada sin argumento
 produce cero, `false`, una cadena vacía o `NaT`, según el dtype. Las
 constantes como `lr.int16` son cadenas válidas en las opciones de creación.
+
+## Comprobar clases de escalares
+
+Un dtype especifica el almacenamiento. Una clase abstracta agrupa tipos
+de escalares relacionados. Usa la clase en `lr.issubdtype` o llama a su
+método `accepts`.
+
+```lua
+local lr = require("luaray")
+assert(lr.integer:accepts("int32"))
+assert(lr.issubdtype(lr.types.float32, lr.inexact))
+assert(lr.issubdtype(lr.unsignedinteger, lr.number))
+assert(lr.signedinteger:accepts("timedelta64[h]"))
+assert(not lr.number:accepts("bool"))
+assert(lr.character:accepts("U3"))
+```
+
+| Clase | Subclases abstractas directas |
+| --- | --- |
+| `generic` | `number`, `flexible` |
+| `number` | `integer`, `inexact` |
+| `integer` | `signedinteger`, `unsignedinteger` |
+| `inexact` | `floating`, `complexfloating` |
+| `flexible` | `character` |
+
+Los mismos identificadores de solo lectura están disponibles en `lr.types`.
+Elige un tipo concreto como `lr.types.int32` para crear un array. Para
+`issubdtype`, las duraciones pertenecen a la jerarquía de enteros con signo.
+Las categorías de la Array API que usa `isdtype` excluyen las duraciones
+del grupo de enteros.
+
+Para códigos antiguos, `lr.typename("d")` devuelve `"double precision"`.
+La tabla original solo cubre algunos códigos. Por ejemplo, `"e"` es un
+código de dtype válido sin descripción en esa tabla. Usa `lr.dtype("d").name`
+para obtener el nombre canónico. NumPy declaró obsoleta la función
+`typename` en la versión 2.5.

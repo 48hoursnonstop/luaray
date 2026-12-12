@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.263.0-dev
+
+- Add `reduce`, `accumulate` and `reduceat` for `bitwise_and`, `bitwise_or`,
+  `bitwise_xor`, `gcd` and `lcm`. Keep integer widths and stage overlapping writes.
+- Remove four C11 build warnings in formatting, sampling, quantiles and matrix operations.
+
 ## 0.262.0-dev
 
 - Add `minmax` and `top_k` based on NumPy 2.6.0rc1. Compute both

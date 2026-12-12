@@ -82,6 +82,27 @@ returns the supplied array, even when it overlaps an input.
 loops. Python object arrays are unavailable. These generalized operations
 do not expose elementwise methods such as `outer` or `at`.
 
+### Singleton dimensions
+
+A result with shape `(1, 1, 5)` can be contiguous in both orders. Check
+`strides` when an external consumer needs a specific layout. A stride is the
+byte distance between adjacent entries along an axis. For an axis of
+length one, changing that distance leaves all values in place.
+
+```lua
+local lr = require("luaray")
+local matrix = lr.ones({1, 1, 5, 4}, "int16")
+local vector = lr.ones({1, 1, 4}, "int16")
+local c = lr.matvec(matrix, vector, {order="C"})
+local f = lr.matvec(matrix, vector, {order="F"})
+assert(lr.array_equal(c, f))
+assert(table.concat(c.strides, ",") == "10,10,2")
+assert(table.concat(f.strides, ",") == "2,2,2")
+```
+
+With `order="A"`, two Fortran-contiguous inputs select Fortran order.
+If you provide `out`, the destination keeps its existing strides.
+
 ## Validation
 
 **2,326 cases / 25,300 checks** passed with NumPy 2.5.5. The tests compare typed conjugation, batch broadcasting, strided and overlapping outputs, empty contractions, scalar products and rank-64 inputs. The existing linalg matrix corpus also ran against the new contraction path.

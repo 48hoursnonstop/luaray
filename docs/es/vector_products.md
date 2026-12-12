@@ -85,6 +85,27 @@ numéricos homogéneos. Los arrays de objetos de Python quedan fuera de este
 conjunto. Estas operaciones generalizadas carecen de métodos elemento a
 elemento como `outer` o `at`.
 
+### Dimensiones de longitud uno
+
+Una salida de forma `(1, 1, 5)` puede ser contigua en ambos órdenes. Si otra
+biblioteca necesita una disposición concreta, comprueba `strides`. Cada
+paso indica la distancia en bytes entre elementos consecutivos de un eje.
+En un eje de longitud uno esa distancia puede cambiar sin mover los valores.
+
+```lua
+local lr = require("luaray")
+local matrix = lr.ones({1, 1, 5, 4}, "int16")
+local vector = lr.ones({1, 1, 4}, "int16")
+local c = lr.matvec(matrix, vector, {order="C"})
+local f = lr.matvec(matrix, vector, {order="F"})
+assert(lr.array_equal(c, f))
+assert(table.concat(c.strides, ",") == "10,10,2")
+assert(table.concat(f.strides, ",") == "2,2,2")
+```
+
+Con `order="A"`, si ambas entradas son contiguas en orden Fortran, el
+resultado usa ese orden. Si pasas `out`, el destino conserva sus pasos.
+
 ## Validación
 
 Aprobaron **2 326 casos / 25 300 comprobaciones** con NumPy 2.5.5. Las pruebas comparan conjugación tipada, broadcasting de lotes, salidas con strides y solapamiento, contracciones vacías, productos escalares y entradas de 64 dimensiones. El corpus anterior de álgebra lineal también se ejecutó sobre el código nuevo.

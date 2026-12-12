@@ -1,7 +1,7 @@
 ---
 docs_examples: true
 ---
-# Leer texto numérico
+# Leer archivos de texto y cadenas
 
 ## Leer una tabla con loadtxt
 

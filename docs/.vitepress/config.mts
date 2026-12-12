@@ -21,7 +21,7 @@ const pages = [
     ['Creation and copying', 'Creación y copias', 'creation'],
     ['Array constructor', 'Constructor de arrays', 'ndarray'],
     ['Arrays from an iterator', 'Arrays desde un iterador', 'fromiter'],
-    ['Reading numeric text', 'Leer texto numérico', 'fromstring'],
+    ['Reading text files', 'Leer archivos de texto', 'fromstring'],
     ['Binary array files', 'Archivos binarios de arrays', 'raw_files'],
     ['Saving and loading NPY and NPZ arrays', 'Guardar y cargar arrays NPY y NPZ', 'npy'],
     ['Shape and layout', 'Forma y disposición', 'layout'],

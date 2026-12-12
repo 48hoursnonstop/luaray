@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.269.0-dev
+
+- Add `random.SFC64` with reproducible raw words, cached 32-bit draws, generator distributions and child streams.
+
 ## 0.268.0-dev
 
 - Provide ten read-only abstract scalar classes for subtype checks and the legacy `typename` code lookup. Track the class tokens separately from callable APIs.

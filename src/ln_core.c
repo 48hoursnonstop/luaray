@@ -4,6 +4,7 @@
 #include "ln_dtype_transfer.h"
 #include "ln_ufunc_loops.h"
 #include "ln_integer_math.h"
+#include "ln_fold.h"
 #include "ln_nditer.h"
 #include "ln_half.h"
 #include "ln_complex.h"
@@ -1874,7 +1875,13 @@ static ln_strided_binary_loop simple_reduction_loop(const ln_dtype *dtype, ln_re
 typedef struct {
     ln_strided_loop run;
     void *data;
+    const ln_ufunc_loop *method;
 } reduction_kernel;
+
+static reduction_kernel fold_kernel(const ln_ufunc_loop *method)
+{
+    return (reduction_kernel){method->loop, method->data, method};
+}
 
 static reduction_kernel reduction_binary_loop(const ln_dtype *dtype, ln_reduce_op op)
 {
@@ -1882,17 +1889,20 @@ static reduction_kernel reduction_binary_loop(const ln_dtype *dtype, ln_reduce_o
         const ln_ufunc *u = ln_integer_math_by_name(op == LN_REDUCE_GCD ? "gcd" : "lcm");
         for (size_t i = 0; i < u->nloops; ++i) {
             if (u->loops[i].classes[0] == dtype->cls)
-                return (reduction_kernel){u->loops[i].loop, u->loops[i].data};
+                return fold_kernel(&u->loops[i]);
         }
         return (reduction_kernel){0};
     }
-    return (reduction_kernel){simple_reduction_loop(dtype, op), NULL};
+    return (reduction_kernel){.run = simple_reduction_loop(dtype, op)};
 }
 
 static int reduction_apply_loop(reduction_kernel loop,char **args,
     const ln_intp *dimensions,const ln_intp *steps,const ln_dtype *dtype,ln_error *err)
 {
-    if(dtype->kind!='m'){loop.run(args,dimensions,steps,loop.data);return 0;}
+    if (loop.method && loop.method->validate &&
+            loop.method->validate(args, dimensions, steps, NULL, 0,
+                                  loop.method->validate_data, err) < 0) return -1;
+    if(loop.method || dtype->kind!='m'){loop.run(args,dimensions,steps,loop.data);return 0;}
     /* Accumulators change after each element; validate sequentially rather
      * than validating every pair against the original accumulator value. */
     for(ln_intp i=0;i<dimensions[0];++i){
@@ -2358,7 +2368,7 @@ cast_reduction_seed(char *seed, const ln_dtype *rdt,
         _Alignas(ln_clongdouble) char stored[sizeof(ln_clongdouble)];
         if (!(dest->cls->flags & LN_DTYPE_CLASS_LEGACY_NUMERIC) ||
                 dest->elsize > sizeof(stored)) {
-            seterr(err, "integer reduction requires a numeric output");
+            seterr(err, "reduction requires a numeric output");
             return -1;
         }
         if (ln_cast_strided_numeric(seed, 0, rdt, stored, 0, dest, 1, err) < 0 ||
@@ -2379,26 +2389,43 @@ reduce_general_new(const ln_array *a, const uint8_t *axis_flags,
     if (!a) { seterr(err, "invalid reduction input"); return NULL; }
     if (op == LN_REDUCE_MEAN) has_initial = 0;
     if(reduction_dtype_details(requested_dtype)){seterr(err,"reduction dtype selects a class, not width, endian or time metadata");return NULL;}
-    const ln_dtype *rdt = resolve_reduction_dtype(
+    const ln_fold_spec *spec = ln_fold_spec_for(op);
+    ln_ufunc_resolution plan;
+    if (spec && ln_fold_resolve(spec, a, requested_dtype, out_dtype_for_resolution,
+                                &plan, err) < 0) return NULL;
+    const ln_dtype *rdt = spec ? plan.descrs[0] : resolve_reduction_dtype(
             a, requested_dtype, out_dtype_for_resolution, op);
+    /* ldexp consumes integer exponents while retaining a floating accumulator. */
+    const ln_dtype *rhs = spec ? plan.descrs[1] : rdt;
     if (!rdt) { seterr(err, "reduction dtype resolution failed"); return NULL; }
     if(op==LN_REDUCE_SUM&&ln_string_is_dtype(rdt)&&
        a->descr->elsize==0&&ln_string_is_dtype(a->descr))
         return reduce_zero_string_new(a,axis_flags,keepdims,rdt,where,has_initial,
                                       initial_v,initial_i,initial_is_integer,err);
-    reduction_kernel loop = reduction_binary_loop(rdt, op);
+    reduction_kernel loop = spec ? fold_kernel(plan.method) : reduction_binary_loop(rdt, op);
     if (!loop.run) { seterr(err, "no reduction inner loop for dtype"); return NULL; }
 
     int nreduce = 0, reduce_axis = -1;
     for (int d = 0; d < a->nd; ++d) {
         if (axis_flags && axis_flags[d]) { nreduce++; reduce_axis = d; }
     }
-    int first_as_seed = op == LN_REDUCE_LCM && !has_initial;
-    if (op == LN_REDUCE_LCM && nreduce > 1) {
-        seterr(err, "lcm reduces at most one axis"); return NULL;
+    int first_as_seed = !has_initial && (op == LN_REDUCE_LCM ||
+            (spec && spec->identity == LN_NO_IDENTITY));
+    if (nreduce > 1 && (op == LN_REDUCE_LCM || (spec && !spec->reorderable))) {
+        seterr(err, "ordered reduction accepts at most one axis"); return NULL;
     }
-    if (first_as_seed && (where || (nreduce && a->dimensions[reduce_axis] == 0))) {
-        seterr(err, "lcm requires initial for masks or an empty reduction axis"); return NULL;
+    if (first_as_seed) {
+        if (where) { seterr(err, "masked reduction requires initial"); return NULL; }
+        for (int d = 0; d < a->nd; ++d) {
+            if (axis_flags && axis_flags[d] && a->dimensions[d] == 0) {
+                seterr(err, "empty reduction axis requires initial"); return NULL;
+            }
+        }
+    }
+    if (!has_initial && spec && spec->identity == LN_NEG_INF_IDENTITY) {
+        has_initial = 1;
+        initial_is_integer = 0;
+        initial_v = -INFINITY;
     }
 
     int out_nd = 0;
@@ -2421,7 +2448,7 @@ reduce_general_new(const ln_array *a, const uint8_t *axis_flags,
             has_initial, initial_v, initial_i, initial_is_integer, err) < 0) {
         goto fail;
     }
-    if (!first_as_seed && integer_reduction(op) && out_total &&
+    if (!first_as_seed && (integer_reduction(op) || spec) && out_total &&
             cast_reduction_seed((char *)seed, rdt, out_dtype_for_resolution, err) < 0) goto fail;
     if (!first_as_seed) {
         for (ln_intp i = 0; i < out_total; ++i)
@@ -2463,8 +2490,8 @@ reduce_general_new(const ln_array *a, const uint8_t *axis_flags,
     }
 
     char *cast_buffer = NULL;
-    if (a->descr->type_num != rdt->type_num || !(a->flags&LN_ARRAY_ALIGNED)) {
-        cast_buffer = (char *)malloc((size_t)LN_UFUNC_BUFSIZE * rdt->elsize);
+    if (a->descr->type_num != rhs->type_num || !(a->flags&LN_ARRAY_ALIGNED)) {
+        cast_buffer = (char *)malloc((size_t)LN_UFUNC_BUFSIZE * rhs->elsize);
         if (!cast_buffer) { seterr(err, "out of memory"); goto fail_counts; }
     }
 
@@ -2477,7 +2504,7 @@ reduce_general_new(const ln_array *a, const uint8_t *axis_flags,
             ((a->flags & LN_ARRAY_C_CONTIGUOUS) ||
              (a->flags & LN_ARRAY_F_CONTIGUOUS))) {
         if (out_total > 0 && reduce_stream_into(out->data, a->data,
-                (ln_intp)a->descr->elsize, total, a->descr, rdt,
+                (ln_intp)a->descr->elsize, total, a->descr, rhs,
                 loop, cast_buffer, err) < 0) goto fail_cast;
         if (mean_counts && out_total > 0) mean_counts[0] = total;
     }
@@ -2503,7 +2530,7 @@ reduce_general_new(const ln_array *a, const uint8_t *axis_flags,
                 if (--length) stream += a->strides[reduce_axis];
             }
             if (reduce_stream_into(acc, stream, a->strides[reduce_axis],
-                    length, a->descr, rdt,
+                    length, a->descr, rhs,
                     loop, cast_buffer, err) < 0) goto fail_cast;
             if (mean_counts) {
                 ln_intp linear = (ln_intp)((acc - out->data) / (ln_intp)rdt->elsize);
@@ -2514,7 +2541,7 @@ reduce_general_new(const ln_array *a, const uint8_t *axis_flags,
     }
     else {
         _Alignas(ln_clongdouble) unsigned char onebuf[32];
-        if (rdt->elsize > sizeof(onebuf)) {
+        if (rhs->elsize > sizeof(onebuf)) {
             seterr(err, "reduction dtype too large for scalar buffer");
             goto fail_cast;
         }
@@ -2531,19 +2558,29 @@ reduce_general_new(const ln_array *a, const uint8_t *axis_flags,
             }
             if (selected) {
                 char *acc = out->data;
-                int od = 0;
+                int od = 0, first = first_as_seed;
                 for (int d = 0; d < a->nd; ++d) {
                     if (axis_flags && axis_flags[d]) {
+                        if (coord[d]) first = 0;
                         if (keepdims) od++;
                     }
                     else {
                         acc += coord[d] * out->strides[od++];
                     }
                 }
+                /* For a tuple of axes, initialize each destination from
+                 * the first selected cell in its own slice. */
+                if (first) {
+                    if (ln_cast_strided_numeric(sp, 0, a->descr, acc, 0, rdt, 1, err) < 0 ||
+                            cast_reduction_seed(acc, rdt, out_dtype_for_resolution, err) < 0)
+                        goto fail_cast;
+                    advance_index(a->nd, a->dimensions, coord);
+                    continue;
+                }
                 const char *vp = sp;
-                if (a->descr->type_num != rdt->type_num || !(a->flags&LN_ARRAY_ALIGNED)) {
+                if (a->descr->type_num != rhs->type_num || !(a->flags&LN_ARRAY_ALIGNED)) {
                     if (ln_cast_strided_numeric(sp, 0, a->descr,
-                            (char *)onebuf, 0, rdt, 1, err) < 0) goto fail_cast;
+                            (char *)onebuf, 0, rhs, 1, err) < 0) goto fail_cast;
                     vp = (const char *)onebuf;
                 }
                 char *args[3] = {acc, (char *)vp, acc};
@@ -2672,17 +2709,18 @@ static int
 supports_ordered_reduction(ln_reduce_op op)
 {
     return op == LN_REDUCE_SUM || op == LN_REDUCE_PROD ||
-           ordered_extrema(op) || ordered_logical(op) || integer_reduction(op);
+           ordered_extrema(op) || ordered_logical(op) || integer_reduction(op) ||
+           (ln_fold_spec_for(op) && op != LN_REDUCE_LDEXP);
 }
 
 static reduction_kernel
 ordered_reduction_loop(const ln_dtype *dtype, ln_reduce_op op)
 {
-    if (ordered_logical(op)) return (reduction_kernel){ln_get_binary_loop(ordered_ops[op], LN_BOOL), NULL};
+    if (ordered_logical(op)) return (reduction_kernel){.run = ln_get_binary_loop(ordered_ops[op], LN_BOOL)};
     if (!ordered_extrema(op)) return reduction_binary_loop(dtype, op);
     ln_strided_loop fn = dtype->kind == 'm' || dtype->kind == 'M'
         ? ln_datetime_minmax_loop : ln_get_binary_loop(ordered_ops[op], dtype->type_num);
-    return (reduction_kernel){fn, NULL};
+    return (reduction_kernel){.run = fn};
 }
 
 static int
@@ -2725,6 +2763,30 @@ resolve_accumulate_dtype(const ln_array *a, const ln_dtype *requested,
     return default_add_multiply_reduce_dtype(a->descr);
 }
 
+static const ln_dtype *
+scan_plan(const ln_array *a, const ln_dtype *requested, const ln_dtype *dest,
+          ln_reduce_op op, reduction_kernel *loop, ln_error *err)
+{
+    const ln_fold_spec *spec = ln_fold_spec_for(op);
+    const ln_dtype *dt;
+    if (spec && !ordered_extrema(op)) {
+        ln_ufunc_resolution plan;
+        if (ln_fold_resolve(spec, a, requested, dest, &plan, err) < 0) return NULL;
+        dt = plan.descrs[0];
+        if (plan.descrs[1]->cls != dt->cls) {
+            seterr(err, "scan requires matching input and accumulator types");
+            return NULL;
+        }
+        *loop = fold_kernel(plan.method);
+    } else {
+        dt = resolve_accumulate_dtype(a, requested, dest, op);
+        if (!dt) { seterr(err, "scan dtype resolution failed"); return NULL; }
+        *loop = ordered_reduction_loop(dt, op);
+    }
+    if (!loop->run) { seterr(err, "no scan inner loop for dtype"); return NULL; }
+    return dt;
+}
+
 static ln_array *
 accumulate_general_new(const ln_array *a, int axis, const ln_dtype *requested,
                        const ln_array *out,
@@ -2743,15 +2805,9 @@ accumulate_general_new(const ln_array *a, int axis, const ln_dtype *requested,
         return NULL;
     }
     if(reduction_dtype_details(requested)){seterr(err,"accumulate/reduceat dtype selects a class, not metadata");return NULL;}
-    const ln_dtype *dt = resolve_accumulate_dtype(a, requested,
-                                                   out ? out->descr : NULL,op);
-    if (!dt) {
-        seterr(err, "accumulate dtype resolution failed");
-        return NULL;
-    }
-
-    reduction_kernel loop = ordered_reduction_loop(dt, op);
-    if (!loop.run) { seterr(err, "no accumulate inner loop for dtype"); return NULL; }
+    reduction_kernel loop;
+    const ln_dtype *dt = scan_plan(a, requested, out ? out->descr : NULL, op, &loop, err);
+    if (!dt) return NULL;
     ln_array *work = ln_array_new(a->nd, a->dimensions, dt, 0, 0, err);
     if (!work) return NULL;
     uint8_t no_reduce[LN_MAXDIMS] = {0};
@@ -2885,18 +2941,12 @@ reduceat_general_new(const ln_array *a, const ln_intp *indices,
     }
 
     if(reduction_dtype_details(requested)){seterr(err,"accumulate/reduceat dtype selects a class, not metadata");return NULL;}
-    const ln_dtype *dt = resolve_accumulate_dtype(a, requested,
-                                                   out_dtype_for_resolution,op);
-    if (!dt) {
-        seterr(err, "reduceat dtype resolution failed");
-        return NULL;
-    }
-
+    reduction_kernel loop;
+    const ln_dtype *dt = scan_plan(a, requested, out_dtype_for_resolution, op, &loop, err);
+    if (!dt) return NULL;
     ln_intp out_dims[LN_MAXDIMS];
     memcpy(out_dims, a->dimensions, (size_t)a->nd * sizeof(ln_intp));
     out_dims[axis] = nindices;
-    reduction_kernel loop = ordered_reduction_loop(dt, op);
-    if (!loop.run) { seterr(err, "no reduceat inner loop for dtype"); return NULL; }
     ln_array *work = ln_array_new(a->nd, out_dims, dt, 0, 0, err);
     if (!work) return NULL;
     reduceat_keeporder_strides(work, a, axis);

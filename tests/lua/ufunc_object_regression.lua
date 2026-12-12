@@ -6,7 +6,8 @@ assert(add.identity == 0 and lr.ufunc("logical_or").identity == false)
 assert(lr.ufunc("divide") == lr.ufunc("true_divide"))
 assert(lr.ufunc("frexp").nout == 2)
 assert(lr.ufunc("sqrt").outer == nil)
-assert(lr.ufunc("subtract").reduceat == nil)
+assert(lr.ufunc("sqrt").reduceat == nil)
+assert(lr.array_equal(lr.ufunc("subtract"):reduceat({9, 3, 2}, {1, 3}), {6, 2}))
 assert(add.ntypes == #add.types and add.ntypes > 0)
 local types = add.types
 types[1] = "changed"

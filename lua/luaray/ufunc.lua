@@ -55,8 +55,8 @@ return function(lr)
     elseif opts.axis == false then opts.axis = nil end
     local name = states[self].info.name
     local array = lr.asanyarray(input)
-    if name == "lcm" and opts.where == true then opts.where = nil end
-    if native_reduce[name] then return lr._ufunc_reduce(name, array, next(opts) and opts or nil) end
+    if (name == "lcm" or states[self].fold) and opts.where == true then opts.where = nil end
+    if native_reduce[name] or states[self].fold then return lr._ufunc_reduce(name, array, next(opts) and opts or nil) end
     if opts.dtype ~= nil and (name == "minimum" or name == "maximum") then
       array = lr.astype(array, opts.dtype)
       opts.dtype = nil
@@ -90,8 +90,8 @@ return function(lr)
       if key == "types" then return copy(info.types) end
       if key == "identity" then return identities[info.name] end
       if key == "outer" and info.nin ~= 2 then return nil end
-      if key == "reduce" and not (reductions[info.name] or native_reduce[info.name]) then return nil end
-      if (key == "accumulate" or key == "reduceat") and not (ordered[info.name] or native_reduce[info.name]) then return nil end
+      if key == "reduce" and not (reductions[info.name] or native_reduce[info.name] or states[self].fold) then return nil end
+      if (key == "accumulate" or key == "reduceat") and not (ordered[info.name] or native_reduce[info.name] or states[self].scan) then return nil end
       if key == "at" and (info.nout ~= 1 or info.nin < 1 or info.nin > 2) then return nil end
       return info[key] or methods[key]
     end,
@@ -108,7 +108,8 @@ return function(lr)
       error("unknown native ufunc '" .. name .. "'", 2)
     end
     local result = setmetatable({}, metatable)
-    states[result] = {execute = execute, info = info}
+    states[result] = {execute = execute, info = info, fold = info.fold, scan = info.scan}
+    info.fold, info.scan = nil, nil
     registry[name] = result
     return result
   end

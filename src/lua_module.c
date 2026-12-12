@@ -61,6 +61,7 @@ static int np_clip(lua_State *L);
 #include "ln_sampling.h"
 #include "ln_linalg.h"
 #include "ln_ufunc.h"
+#include "ln_fold.h"
 #include "ln_dtype_info.h"
 #include "ln_complex.h"
 #include "ln_datetime.h"
@@ -8846,6 +8847,11 @@ static int ln_lua_ufunc_info(lua_State *L)
     lua_createtable(L, 0, 7);
     lua_pushstring(L, ufunc->name); lua_setfield(L, -2, "name");
     lua_pushstring(L, ufunc->name); lua_setfield(L, -2, "__name__");
+    const ln_fold_spec *spec = ln_fold_by_name(ufunc->name);
+    if (spec) {
+        lua_pushboolean(L, 1); lua_setfield(L, -2, "fold");
+        lua_pushboolean(L, spec->op != LN_REDUCE_LDEXP); lua_setfield(L, -2, "scan");
+    }
     lua_pushinteger(L, ufunc->nin); lua_setfield(L, -2, "nin");
     lua_pushinteger(L, ufunc->nout); lua_setfield(L, -2, "nout");
     int nargs = ufunc->nin + ufunc->nout;
@@ -9026,6 +9032,8 @@ static ln_reduce_op ordered_ufunc_operation(lua_State *L)
         if (strlen(choices[i].name) == length && !memcmp(name, choices[i].name, length))
             return choices[i].op;
     }
+    const ln_fold_spec *spec = strlen(name) == length ? ln_fold_by_name(name) : NULL;
+    if (spec) return spec->op;
     luaL_error(L, "unsupported ordered ufunc operation");
     return LN_REDUCE_MINIMUM;
 }
@@ -9052,14 +9060,11 @@ static int ufunc_reduce(lua_State *L)
     case LN_REDUCE_LOGICAL_AND: kind = LN_TRUTH_ALL; break;
     case LN_REDUCE_LOGICAL_OR: kind = LN_TRUTH_ANY; break;
     case LN_REDUCE_LOGICAL_XOR: kind = LN_TRUTH_XOR; break;
-    case LN_REDUCE_BITWISE_AND:
-    case LN_REDUCE_BITWISE_OR:
-    case LN_REDUCE_BITWISE_XOR:
-    case LN_REDUCE_GCD:
-    case LN_REDUCE_LCM:
+    default:
+        if (!ln_fold_spec_for(op) && (op < LN_REDUCE_BITWISE_AND || op > LN_REDUCE_LCM))
+            return luaL_error(L, "unsupported reduction");
         lua_remove(L, 1);
         return reduction_function(L, op);
-    default: return luaL_error(L, "expected a logical or integer ufunc");
     }
     lua_remove(L, 1);
     return truth_reduction_function(L, kind, 1);

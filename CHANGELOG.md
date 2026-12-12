@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.264.0-dev
+
+- Extend `reduce` to 25 binary ufuncs and `accumulate` and `reduceat` to 22.
+  Preserve operand order, identities, masks and integer exponents for `ldexp`.
+
 ## 0.263.0-dev
 
 - Add `reduce`, `accumulate` and `reduceat` for `bitwise_and`, `bitwise_or`,

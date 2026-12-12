@@ -1,5 +1,5 @@
 {
-  "version": "0.262.0-dev",
+  "version": "0.263.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -208,7 +208,8 @@
     "PCG64 exposes exact 128-bit snapshots as hexadecimal strings and rank-zero uint64 raw values as arrays. Each native stream keeps one Lua generator wrapper.",
     "PCG64DXSM retains its algorithm in children, jumps and state snapshots. The initial genfromtxt scope covers homogeneous native float16, float32 and float64 input with string delimiters and Lua warning controls.",
     "genfromtxt handles homogeneous bool, integer, native float and complex, Unicode and Latin-1 arrays. Structured rows, masked output and converters remain outside this scope.",
-    "minmax and top_k target the NumPy 2.6.0rc1 preview. Tied indices can differ, and random stream compatibility still targets NumPy 2.5.5."
+    "minmax and top_k target the NumPy 2.6.0rc1 preview. Tied indices can differ, and random stream compatibility still targets NumPy 2.5.5.",
+    "Integer reductions retain the computation dtype and can overflow at that width. LCM accepts one reduction axis at most and requires an explicit initial for masks and empty reduction axes. Use keepdims or a uint64 out for values above the Lua integer range."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -222,12 +223,10 @@
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "genfromtxt-widths": 295,
-    "genfromtxt-footer": 109,
-    "text-review": 428
+    "integer-folds": 2945
   },
-  "new_reference_checks": 9872,
-  "new_check_semantics": "fixed-width text, footer handling, Unicode whitespace and negative column selection",
+  "new_reference_checks": 49559,
+  "new_check_semantics": "integer reductions, cumulative results and segmented reductions for bitwise AND, OR, XOR, GCD and LCM",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -399,10 +398,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "9bcf9fabe360cee1043fd9272c42e09ae5888f75cba20086c1eebba6054ad0a6",
-      "files": 568
+      "sha256": "737def02be8f59e7e174d023bed63a5f0345c02f4cf211d4b3bf97ae860523fd",
+      "files": 570
     },
-    "version": "0.262.0-dev",
+    "version": "0.263.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -489,7 +488,8 @@
       "lua_fp_status",
       "ln_binary_math",
       "ln_random",
-      "ln_stats"
+      "ln_stats",
+      "ln_multivariate_normal"
     ],
     "instrumented_harnesses": [
       "tests/runner.c",
@@ -614,6 +614,7 @@
         "ln_binary_math.o",
         "ln_random.o",
         "ln_stats.o",
+        "ln_multivariate_normal.o",
         "runner.o",
         "tests/test_matrix_core.o",
         "tests/test_comparison134_core.o",
@@ -824,14 +825,13 @@
       "matrix259-genfromtxt-strings.lua",
       "matrix260-genfromtxt-widths.lua",
       "matrix261-genfromtxt-footer.lua",
-      "matrix262-text-review.lua"
+      "matrix262-text-review.lua",
+      "matrix263-integer-folds.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.262.0-dev-sanitizers.log",
-    "resumed_at": 193,
-    "runner_sha256": "edc488ef9058c5a85a2cf11afbc0d01fd27a8ee207825fd05a9e1b7f3006d8e6",
-    "reused_sanitized_object_count": 116
+    "log": "artifacts/matrix-0.263.0-dev-sanitizers.log",
+    "reused_sanitized_object_count": 6
   },
   "iterator_range196_differences": {
     "cases": 270,
@@ -875,6 +875,11 @@
       "matches_stable": 4096,
       "matches_preview": 1287
     },
-    "core_cases_per_version": 1092
+    "core_cases_per_version": 1092,
+    "integer_folds": {
+      "cases": 2945,
+      "checks": 49559,
+      "reference_matches_stable": true
+    }
   }
 }

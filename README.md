@@ -59,7 +59,8 @@ options, copying, and memory ownership.
 
 ## Compatibility
 
-**Development version** `0.262.0-dev`. NumPy 2.5.5 is the stable reference.
+**Development version** `0.263.0-dev`. NumPy 2.5.5 is the stable reference.
+See [integer reductions](docs/binary_math.md#reduce-integers-along-an-axis) for bitwise operations, GCD and LCM.
 LuaRay also supports the `minmax` and `top_k` operations introduced in
 NumPy 2.6.0rc1. See the [selection guide](docs/along_axis.md) for examples
 and the [changelog](CHANGELOG.md) for recent changes.

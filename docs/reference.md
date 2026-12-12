@@ -8,7 +8,7 @@ or NumPy name in the [API inventory](api_inventory.md).
 | Create and inspect arrays | [Creation and copying](creation.md), [array fundamentals](arrays.md), [dtypes](dtypes.md), [shape and size](metadata.md) |
 | Work with views and selections | [Layout](layout.md), [indexing and assignment](writing.md), [masked writes](masked_writes.md), [iteration](array_iteration.md), [ndarray iteration](nditer.md), [memory flags](flags.md) |
 | Read and save data | [Text files](fromstring.md), [fields with missing values](fromstring.md#read-missing-values-with-genfromtxt), [raw binary files](raw_files.md), [NPY and NPZ](npy.md) |
-| Compute and compare values | [Unary operations](unary_math.md), [binary operations](binary_math.md), [tolerances](comparison.md), [cumulative operations](cumulative.md) |
+| Compute and compare values | [Unary operations](unary_math.md), [binary operations](binary_math.md), [integer reductions](binary_math.md#reduce-integers-along-an-axis), [tolerances](comparison.md), [cumulative operations](cumulative.md) |
 | Select values | [`top_k`](along_axis.md#select-the-largest-or-smallest-values), [`minmax`](along_axis.md#find-both-bounds) |
 | Summarize data | [Histograms](histogram.md), [quantiles](quantiles.md), [covariance and correlation](covariance.md) |
 | Work with signals | [Fourier transforms](fft.md), [FFT helpers](fft_helpers.md), [windows](windows.md), [convolution](convolution.md) |

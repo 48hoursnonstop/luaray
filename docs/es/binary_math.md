@@ -251,6 +251,55 @@ assert(xor:reduce({true, false, true}, {initial = true}))
 assert(lr.array_equal(xor:accumulate({1, 1, 0, 1}), {true, false, false, true}))
 ```
 
+### Reducir enteros por eje
+
+Usa `bitwise_and` para obtener los bits comunes a todas las entradas y
+`bitwise_or` para reunir los bits presentes en al menos una. Con
+`bitwise_xor`, cada aparición de un bit cambia su estado. Los tres
+aceptan booleanos y enteros. Conservan el dtype de entrada por defecto.
+
+```lua
+local lr = require("luaray")
+local permisos = lr.array({7, 3, 1, 5}, "uint8")
+local comunes = lr.ufunc("bitwise_and")
+local union = lr.ufunc("bitwise_or")
+assert(comunes:reduce(permisos) == 1)
+assert(lr.array_equal(union:accumulate(permisos), {7, 7, 7, 7}))
+assert(lr.array_equal(union:reduceat(permisos, {1, 3}), {7, 5}))
+assert(comunes:reduce(lr.empty({0}, "uint8")) == 255)
+```
+
+`reduce` combina los valores del eje elegido. `accumulate` conserva cada
+resultado intermedio. En `reduceat`, los índices empiezan en uno y marcan
+el inicio de cada tramo. Si el índice siguiente es igual o menor, ese
+tramo solo toma su primer elemento.
+
+`gcd` calcula el máximo común divisor y `lcm` el mínimo común múltiplo.
+Ambos requieren un dtype de cálculo entero. Elige un tipo más ancho si
+el resultado puede superar el límite del tipo original.
+
+```lua
+local lr = require("luaray")
+local periodos = lr.array({{6, 9, 12}, {10, 15, 20}}, "int16")
+local mcd, mcm = lr.ufunc("gcd"), lr.ufunc("lcm")
+assert(lr.array_equal(mcd:reduce(periodos, -1), {3, 5}))
+local seleccion = lr.array({true, false, true})
+local ciclos = mcm:reduce(periodos, {
+  axis = 2, dtype = "int64", where = seleccion, initial = 1
+})
+assert(lr.array_equal(ciclos, {12, 20}))
+```
+
+`lcm:reduce` admite como máximo un eje y requiere `initial` cuando
+el eje está vacío o se usa una máscara. Sin valor inicial, conserva
+el signo de un elemento único. `gcd:reduce` parte de cero.
+
+`dtype` controla el cálculo y `out` señala el destino. Con AND, una
+salida booleana convierte el valor inicial de todos los bits activos en
+`true`, que vuelve al cálculo entero como 1. Para conservar todos los bits
+de un resultado `uint64` mayor que `math.maxinteger`, usa `keepdims = true`
+o una salida de tipo `uint64`.
+
 ### Consultar la resolución de dtypes antes de calcular
 
 `operacion:resolve_dtypes(dtypes, opciones)` devuelve una tabla ordenada

@@ -4,6 +4,7 @@
 
 - Add `reduce`, `accumulate` and `reduceat` for `bitwise_and`, `bitwise_or`,
   `bitwise_xor`, `gcd` and `lcm`. Keep integer widths and stage overlapping writes.
+- Replace the native module and test binaries only after a successful link.
 - Remove four C11 build warnings in formatting, sampling, quantiles and matrix operations.
 
 ## 0.262.0-dev

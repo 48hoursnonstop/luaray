@@ -1,6 +1,15 @@
 # Verificación
 
-## Código actual · 0.262.0-dev
+## Código actual · 0.263.0-dev
+
+Esta versión reúne reducciones, acumulaciones y reducciones por tramos para AND, OR, XOR, máximo común divisor y mínimo común múltiplo. Las nuevas referencias de NumPy 2.5.5 aprobaron 2,945 casos y 49,559 comprobaciones. Pasaron las suites mantenidas y 777 bloques Lua de documentación. ASan y UBSan aprobaron 173 referencias acumuladas con 119 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+Los mismos 2,945 casos pasaron con NumPy 2.6.0rc1. Las pruebas cubren
+vistas transpuestas e invertidas, conversiones, máscaras, ejes vacíos,
+índices repetidos y salidas solapadas. Consulta los
+[ejemplos de reducción](../binary_math.md#reducir-enteros-por-eje).
+
+## LuaRay 0.262.0-dev
 
 Esta versión reúne lectura por anchos, tratamiento del pie, espacios Unicode y columnas negativas. Las nuevas referencias de NumPy 2.5.5 aprobaron 832 casos y 9,872 comprobaciones. Pasaron las suites mantenidas y 773 bloques Lua de documentación. ASan y UBSan aprobaron 172 referencias acumuladas con 118 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
 

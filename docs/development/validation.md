@@ -1,6 +1,14 @@
 # Validation
 
-## Current source · 0.262.0-dev
+## Current source · 0.263.0-dev
+
+This checkpoint covers integer reductions, cumulative results and segmented reductions for bitwise AND, OR, XOR, GCD and LCM. The new NumPy 2.5.5 fixtures passed 2,945 cases and 49,559 checks. All maintained suites and 777 Lua documentation blocks passed. ASan and UBSan passed 173 cumulative fixtures with 119 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
+
+The same 2,945 cases passed with NumPy 2.6.0rc1. Tests cover transposed
+and reversed views, casts, masks, empty axes, repeated indices and overlapping
+outputs. See the [reduction examples](../binary_math.md#reduce-integers-along-an-axis).
+
+## LuaRay 0.262.0-dev
 
 This checkpoint covers fixed-width text, footer handling, Unicode whitespace and negative column selection. The new NumPy 2.5.5 fixtures passed 832 cases and 9,872 checks. All maintained suites and 773 Lua documentation blocks passed. ASan and UBSan passed 172 cumulative fixtures with 118 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
 

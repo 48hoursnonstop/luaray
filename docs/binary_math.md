@@ -247,6 +247,54 @@ assert(xor:reduce({true, false, true}, {initial = true}))
 assert(lr.array_equal(xor:accumulate({1, 1, 0, 1}), {true, false, false, true}))
 ```
 
+### Reduce integers along an axis
+
+Use `bitwise_and` to find the bits shared by all inputs and `bitwise_or`
+to collect bits present in any input. With `bitwise_xor`, each occurrence
+of a bit toggles its state. All three accept booleans and integers and
+preserve the input dtype by default.
+
+```lua
+local lr = require("luaray")
+local permissions = lr.array({7, 3, 1, 5}, "uint8")
+local common = lr.ufunc("bitwise_and")
+local union = lr.ufunc("bitwise_or")
+assert(common:reduce(permissions) == 1)
+assert(lr.array_equal(union:accumulate(permissions), {7, 7, 7, 7}))
+assert(lr.array_equal(union:reduceat(permissions, {1, 3}), {7, 5}))
+assert(common:reduce(lr.empty({0}, "uint8")) == 255)
+```
+
+`reduce` combines the values along the chosen axis. `accumulate` keeps
+each intermediate result. In `reduceat`, one-based indices mark the
+start of each segment. If the next index is equal or smaller, the
+segment uses only its first element.
+
+`gcd` computes the greatest common divisor and `lcm` the least common
+multiple. Both require an integer computation dtype. Pick a wider type
+if the result could overflow the original type.
+
+```lua
+local lr = require("luaray")
+local periods = lr.array({{6, 9, 12}, {10, 15, 20}}, "int16")
+local gcd, lcm = lr.ufunc("gcd"), lr.ufunc("lcm")
+assert(lr.array_equal(gcd:reduce(periods, -1), {3, 5}))
+local selected = lr.array({true, false, true})
+local cycles = lcm:reduce(periods, {
+  axis = 2, dtype = "int64", where = selected, initial = 1
+})
+assert(lr.array_equal(cycles, {12, 20}))
+```
+
+`lcm:reduce` accepts at most one axis and requires `initial` for empty
+reduction axes or masks. Without an initial value, a single element
+keeps its sign. `gcd:reduce` starts at zero.
+
+`dtype` selects the computation type and `out` specifies the destination.
+For AND, a boolean output casts the all-bits-set seed to `true`, which
+becomes 1 in the integer loop. To retain every bit of a `uint64` result
+above `math.maxinteger`, use `keepdims = true` or a `uint64` output array.
+
 ### Inspect dtype resolution before computing
 
 `operation:resolve_dtypes(dtypes, options)` returns an ordered table of

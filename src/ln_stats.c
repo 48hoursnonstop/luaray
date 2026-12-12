@@ -3,6 +3,7 @@
  * calculate mean on selected axes, accumulate squared centered deviations,
  * divide by max(count-ddof, 0), and take the square root for std. */
 #include "ln_stats.h"
+#include "ln_dtype_info.h"
 #include "ln_dtype_transfer.h"
 #include "ln_complex.h"
 #include <math.h>
@@ -316,6 +317,15 @@ static int extrema_new_wins(const char *old, const char *cur,
         case LN_ULONG: SCALAR(unsigned long);
         case LN_LONGLONG: SCALAR(long long);
         case LN_ULONGLONG: SCALAR(unsigned long long);
+        case LN_DATETIME:
+        case LN_TIMEDELTA: {
+            int64_t x,y;
+            memcpy(&x,old,sizeof(x));
+            memcpy(&y,cur,sizeof(y));
+            if (x==INT64_MIN) return 0;
+            if (y==INT64_MIN) return 1;
+            return maximum ? y>x : y<x;
+        }
         case LN_HALF: {
             ln_half x,y;memcpy(&x,old,sizeof(x));memcpy(&y,cur,sizeof(y));
             if(ln_half_isnan(x))return 0;
@@ -338,7 +348,8 @@ static int extrema_new_wins(const char *old, const char *cur,
 static ln_array *stats_extrema_impl(const ln_array *a, const uint8_t *axis_flags,
     int keepdims, const ln_array *where, int omit_nan, int has_initial,
     double initial_v, int64_t initial_i, int initial_is_integer,
-    int maximum, ln_array *out, ln_error *err) {
+    int maximum, ln_array *out, const ln_array *initial_pair, ln_array **upper,
+    ln_error *err) {
     if (!a || !a->descr) {staterr(err,"invalid input array");return NULL;}
     const ln_dtype *dt=a->descr;
     if(where && !has_initial){
@@ -364,7 +375,8 @@ static ln_array *stats_extrema_impl(const ln_array *a, const uint8_t *axis_flags
         }
     }
     if(dt->kind!='b' && dt->kind!='i' && dt->kind!='u' &&
-       dt->kind!='f' && dt->kind!='c') {
+       dt->kind!='f' && dt->kind!='c' &&
+       !(upper && (dt->kind=='M' || dt->kind=='m'))) {
         staterr(err,"min/max currently require numeric arrays");return NULL;
     }
     uint8_t flags[LN_MAXDIMS]={0};
@@ -397,11 +409,25 @@ static ln_array *stats_extrema_impl(const ln_array *a, const uint8_t *axis_flags
     }
     ln_array *res=ln_array_new(ond,odims,dt,0,0,err);
     if(!res)return NULL;
+    ln_array *high=upper ? ln_array_new(ond,odims,dt,0,0,err) : NULL;
+    if (upper && !high) {
+        ln_array_free(res);
+        return NULL;
+    }
     size_t count=(size_t)(nout?nout:1);
     uint8_t *seen=calloc(count,1);
     uint8_t *visited=omit_nan?calloc(count,1):NULL;
-    if(!seen || (omit_nan&&!visited)){staterr(err,"out of memory");free(seen);free(visited);ln_array_free(res);return NULL;}
-    if(has_initial) {
+    if(!seen || (omit_nan&&!visited)){
+        staterr(err,"out of memory");
+        goto fail_extrema;
+    }
+    if (initial_pair) {
+        for (ln_intp i=0;i<nout;i++) {
+            memcpy(res->data+i*dt->elsize,initial_pair->data,dt->elsize);
+            memcpy(high->data+i*dt->elsize,initial_pair->data+initial_pair->strides[0],dt->elsize);
+            seen[i]=1;
+        }
+    } else if(has_initial) {
         const ln_dtype *srcdt=ln_dtype_by_num(initial_is_integer?LN_LONGLONG:LN_DOUBLE);
         const char *src=(const char *)(initial_is_integer?(const void *)&initial_i:(const void *)&initial_v);
         char *rp=res->data;
@@ -434,6 +460,10 @@ static ln_array *stats_extrema_impl(const ln_array *a, const uint8_t *axis_flags
                 }
             }
             if(!seen[j] || extrema_new_wins(rp,sp,dt,maximum,1))memcpy(rp,sp,dt->elsize);
+            if (high) {
+                char *hp=high->data+j*dt->elsize;
+                if (!seen[j] || extrema_new_wins(hp,sp,dt,1,1)) memcpy(hp,sp,dt->elsize);
+            }
             seen[j]=1;
         }
         stat_next(a->nd,a->dimensions,coord);
@@ -455,18 +485,31 @@ static ln_array *stats_extrema_impl(const ln_array *a, const uint8_t *axis_flags
             stat_next(ond,odims,coord_out);
         }
     }
+    if (upper) *upper=high;
     free(visited);free(seen);return res;
 fail_extrema:
-    free(visited);free(seen);ln_array_free(res);return NULL;
+    free(visited);free(seen);ln_array_free(high);ln_array_free(res);return NULL;
 }
 
+ln_array *ln_stats_minmax(const ln_array *a, const uint8_t *flags,
+    int keepdims, const ln_array *where, const ln_array *initial,
+    ln_array **upper, ln_error *err) {
+    if (!upper || !a || (initial && (initial->nd!=1 || initial->dimensions[0]!=2 ||
+        !ln_dtype_equivalent(initial->descr,a->descr)))) {
+        staterr(err,"invalid minmax input or initial pair");
+        return NULL;
+    }
+    *upper=NULL;
+    return stats_extrema_impl(a,flags,keepdims,where,0,initial!=NULL,
+                              0,0,0,0,NULL,initial,upper,err);
+}
 
 ln_array *ln_stats_extrema(const ln_array *a, const uint8_t *flags,
     int keepdims, const ln_array *where, int has_initial,
     double initial_v, int64_t initial_i, int initial_is_integer,
     int maximum, ln_array *out, ln_error *err) {
     return stats_extrema_impl(a,flags,keepdims,where,0,has_initial,
-        initial_v,initial_i,initial_is_integer,maximum,out,err);
+        initial_v,initial_i,initial_is_integer,maximum,out,NULL,NULL,err);
 }
 
 ln_array *ln_stats_nan_extrema(const ln_array *a, const uint8_t *flags,
@@ -474,7 +517,7 @@ ln_array *ln_stats_nan_extrema(const ln_array *a, const uint8_t *flags,
     double initial_v, int64_t initial_i, int initial_is_integer,
     int maximum, ln_array *out, ln_error *err) {
     return stats_extrema_impl(a,flags,keepdims,where,1,has_initial,
-        initial_v,initial_i,initial_is_integer,maximum,out,err);
+        initial_v,initial_i,initial_is_integer,maximum,out,NULL,NULL,err);
 }
 
 /* Arg extrema keeps the first occurrence in logical C traversal order.

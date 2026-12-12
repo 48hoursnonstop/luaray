@@ -3459,6 +3459,23 @@ static int np_amin(lua_State*L){return extrema_function(L,0,0);}
 static int np_amax(lua_State*L){return extrema_function(L,1,0);}
 static int np_nanmin(lua_State*L){return extrema_function(L,0,1);}
 static int np_nanmax(lua_State*L){return extrema_function(L,1,1);}
+
+static int minmax_arrays(lua_State *L)
+{
+    const ln_array *input=check_array(L,1)->a;
+    reduction_call_options options={0};
+    if (parse_reduction_axes_value(L,2,input->nd,options.axis_flags)) return 0;
+    if (parse_reduction_where(L,3,&options)) return 0;
+    const ln_array *initial=lua_type(L,4)<=LUA_TNIL ? NULL : check_array(L,4)->a;
+    ln_array *upper=NULL;
+    ln_error err={0};
+    ln_array *lower=ln_stats_minmax(input,options.axis_flags,lua_toboolean(L,5),
+                                     options.where,initial,&upper,&err);
+    if (!lower) return fail(L,&err);
+    push_array(L,lower);
+    push_array(L,upper);
+    return 2;
+}
 static int argextrema_function(lua_State *L,int maximum,int omit_nan){
     lua_array *u=check_array(L,1);
     reduction_call_options opts;
@@ -9161,6 +9178,7 @@ int luaopen_luaray_core(lua_State*L){
     lua_pop(L,1);
     lua_createtable(L,0,96);luaL_setfuncs(L,module_funcs,0);luaL_setfuncs(L,ln_lua_creation_functions,0);
     ln_lua_register_dtype_aliases(L,-1);
+    lua_pushcfunction(L,minmax_arrays);lua_setfield(L,-2,"_minmax_arrays");
     lua_pushinteger(L,LN_MAXDIMS);lua_setfield(L,-2,"_max_dimensions");
     lua_createtable(L,0,4);luaL_setfuncs(L,fft_funcs,0);lua_setfield(L,-2,"fft");
     lua_createtable(L,0,12);luaL_setfuncs(L,linalg_funcs,0);lua_setfield(L,-2,"linalg");

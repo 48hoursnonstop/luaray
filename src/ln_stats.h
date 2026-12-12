@@ -24,6 +24,12 @@ ln_array *ln_stats_extrema(const ln_array *a, const uint8_t *axis_flags,
     double initial_v, int64_t initial_i, int initial_is_integer,
     int maximum, ln_array *out, ln_error *err);
 
+/* Compute both bounds in one traversal. The optional initial pair is
+ * a one-dimensional array of length two with the input dtype. */
+ln_array *ln_stats_minmax(const ln_array *a, const uint8_t *axis_flags,
+    int keepdims, const ln_array *where, const ln_array *initial,
+    ln_array **upper, ln_error *err);
+
 
 /* NaN-omitting extrema: same strides, dtype and out semantics; all-NaN
  * floating slices preserve an encountered NaN, empty slices still error. */

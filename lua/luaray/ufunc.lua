@@ -30,6 +30,7 @@ return function(lr)
   local states = setmetatable({}, {__mode = "k"})
   local registry = setmetatable({}, {__mode = "v"})
   local methods = {}
+  local product_info, product_dtypes = require("luaray.products")(lr)
 
   function methods:outer(first, second, ...)
     local a, b = lr.asanyarray(first), lr.asanyarray(second)
@@ -73,7 +74,9 @@ return function(lr)
   end
 
   function methods:resolve_dtypes(dtypes, options)
-    return lr._ufunc_resolve_dtypes(states[self].info.name, dtypes, options)
+    local info = states[self].info
+    if info.signature then return product_dtypes(dtypes, options) end
+    return lr._ufunc_resolve_dtypes(info.name, dtypes, options)
   end
 
   function methods:at(target, selectors, ...)
@@ -89,6 +92,7 @@ return function(lr)
       local info = states[self].info
       if key == "types" then return copy(info.types) end
       if key == "identity" then return identities[info.name] end
+      if info.signature and (key == "outer" or key == "at") then return nil end
       if key == "outer" and info.nin ~= 2 then return nil end
       if key == "reduce" and not (reductions[info.name] or native_reduce[info.name] or states[self].fold) then return nil end
       if (key == "accumulate" or key == "reduceat") and not (ordered[info.name] or native_reduce[info.name] or states[self].scan) then return nil end
@@ -103,7 +107,7 @@ return function(lr)
     local existing = registry[name]
     if existing then return existing end
     local execute = lr[name]
-    local info = lr._ufunc_info(name)
+    local info = product_info(name) or lr._ufunc_info(name)
     if type(execute) ~= "function" or info == nil then
       error("unknown native ufunc '" .. name .. "'", 2)
     end

@@ -542,7 +542,7 @@ ln_matmul_into_ex(const ln_array *a,const ln_array *b,ln_array *out,
                   ln_matmul_kind kind,ln_error *err)
 {
     ln_matmul_plan p;
-    if(build_plan(a,b,kind,kind==LN_MATMUL?NULL:out,&p,err)<0)return -1;
+    if(build_plan(a,b,kind,out,&p,err)<0)return -1;
     if(!shape_matches(out,p.out_nd,p.out_shape)){
         merr(err,"output shape does not match the matrix product result");
         return -1;

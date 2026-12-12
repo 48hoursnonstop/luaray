@@ -4036,32 +4036,6 @@ static int np_fmax(lua_State*L){return binary_function_named(L,"fmax");}
 static int np_fmin(lua_State*L){return binary_function_named(L,"fmin");}
 static int np_copysign(lua_State*L){return binary_function_named(L,"copysign");}
 
-static int np_matmul(lua_State *L){
-    lua_array *a=check_array(L,1),*b=check_array(L,2);
-    lua_array *out=NULL;int out_index=0;
-    if(lua_gettop(L)>=3&&lua_type(L,3)!=LUA_TNIL){
-        if(lua_type(L,3)==LUA_TUSERDATA){out=test_array(L,3);out_index=3;if(!out)return luaL_error(L,"out must be an ndarray");}
-        else if(lua_type(L,3)==LUA_TTABLE){
-            lua_getfield(L,3,"out");
-            if(lua_type(L,-1)!=LUA_TNIL){out=test_array(L,-1);if(!out){lua_pop(L,1);return luaL_error(L,"out must be an ndarray or nil");}}
-            lua_pop(L,1);
-            if(out)out_index=3;
-        }
-        else return luaL_error(L,"matmul third argument must be an output ndarray or {out=...}");
-    }
-    ln_error e={0};
-    if(out){
-        if(ln_matmul_into(a->a,b->a,out->a,&e)<0)return fail(L,&e);
-        if(out_index==3&&lua_type(L,3)==LUA_TTABLE){lua_getfield(L,3,"out");return 1;}
-        lua_pushvalue(L,3);return 1;
-    }
-    ln_array *r=ln_matmul(a->a,b->a,&e);
-    if(!r)return fail(L,&e);
-    if(r->nd==0){int ret=push_scalar_at(L,r,NULL);ln_array_free(r);return ret;}
-    return push_array(L,r);
-}
-
-
 static int parse_linalg_out(lua_State *L,int arg,lua_array **out,int *from_table){
     *out=NULL;*from_table=0;
     if(lua_gettop(L)<arg||lua_type(L,arg)==LUA_TNIL)return 0;
@@ -4110,6 +4084,7 @@ static int vector_product(lua_State *L,ln_matmul_kind kind)
     if(!result)return fail(L,&err);
     return push_reduction_result(L,result);
 }
+static int np_matmul(lua_State *L){return vector_product(L,LN_MATMUL);}
 static int np_matvec(lua_State *L){return vector_product(L,LN_MATVEC);}
 static int np_vecmat(lua_State *L){return vector_product(L,LN_VECMAT);}
 static int np_vecdot(lua_State *L){return vector_product(L,LN_VECDOT);}

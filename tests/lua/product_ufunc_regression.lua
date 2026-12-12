@@ -63,3 +63,17 @@ local m = lr.array({{{0,1,2},{3,4,0},{1,2,3},{4,0,1}}},"F") + lr.complex(0,0.5)
 local y = lr.vecmat(v,m,{order="F"})
 assert(y.flags.f_contiguous and lr.array_equal(y,lr.vecmat(v,m,{order="C"})))
 assert(y:get(1,2)==lr.complex(9,-0.5) and y:get(2,3)==lr.complex(14,0.5))
+
+-- A product can be both C- and F-contiguous and still have the wrong
+-- singleton strides for an explicit order or one inferred from the inputs.
+local x = lr.ones({1,1,5,4}, "int16")
+local y = lr.ones({1,1,4}, "int16")
+local c_order = lr.matvec(x,y,{order="C"})
+local f_order = lr.matvec(x,y,{order="F"})
+assert(lr.array_equal(c_order,f_order) and f_order.flags.owndata)
+assert(table.concat(c_order.strides,",") == "10,10,2")
+assert(table.concat(f_order.strides,",") == "2,2,2")
+local automatic = lr.matvec(lr.asfortranarray(x),y,{order="A"})
+assert(table.concat(automatic.strides,",") == "2,2,2")
+assert(rawequal(c_order,lr.matvec(x,y,{order="F",out=c_order})))
+assert(table.concat(c_order.strides,",") == "10,10,2")

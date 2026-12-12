@@ -132,7 +132,12 @@ return function(lr)
       if opts.keepdims then result = lr.expand_dims(result,-1) end
     end
     if nout == 0 and math.max(a.ndim-left,b.ndim-right) == 0 then return result end
-    if order == "F" then result = lr.asfortranarray(result)
+    -- Both flags can hold for a single non-unit axis. asfortranarray
+    -- would then preserve the C strides on singleton axes.
+    if order == "F" and result.ndim > 1 and result.size > 1
+        and result.flags.c_contiguous and result.flags.f_contiguous then
+      result = lr.copy(result, order)
+    elseif order == "F" then result = lr.asfortranarray(result)
     elseif order == "C" then result = lr.ascontiguousarray(result) end
     if dest_axes ~= nil then result = remap(result, dest_axes, nout, true) end
     -- A remapped output still owns the product, including singleton strides.

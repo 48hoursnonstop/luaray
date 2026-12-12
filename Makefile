@@ -32,6 +32,13 @@ EXTRA_ln_dot = -fwrapv
 EXTRA_ln_unary_math = -ffp-contract=off
 EXTRA_ln_arange = -ffp-contract=off
 
+# Publish linked files only on success. An interrupted link must not leave
+# a newer, incomplete target that make would accept on the next run.
+define link_target
+@set -eu; target="$@.tmp.$$$$"; trap 'rm -f "$$target"' EXIT; \
+    $(CXX) $(LDFLAGS) $(1) -o "$$target"; mv -f "$$target" "$@"
+endef
+
 .PHONY: all test full-test native-test lua-test examples reference-test clean
 all: $(BUILD)/luaray_core.so
 
@@ -44,21 +51,21 @@ $(BUILD)/ln_fft.o: src/ln_fft.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -fPIC -c $< -o $@
 
 $(BUILD)/luaray_core.so: $(CORE_OBJECTS) $(BINDING_OBJECTS)
-	$(CXX) $(LDFLAGS) -shared $^ $(LUA_SO) $(NATIVE_LIBS) $(ZLIB_LIBS) -o $@
+	$(call link_target,-shared $^ $(LUA_SO) $(NATIVE_LIBS) $(ZLIB_LIBS))
 
 $(BUILD)/runner.o: tests/runner.c
 	@mkdir -p "$(@D)"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD)/lua_runner: $(BUILD)/runner.o $(CORE_OBJECTS) $(BINDING_OBJECTS)
-	$(CXX) $(LDFLAGS) $^ $(LUA_SO) $(NATIVE_LIBS) $(ZLIB_LIBS) -o $@
+	$(call link_target,$^ $(LUA_SO) $(NATIVE_LIBS) $(ZLIB_LIBS))
 
 $(BUILD)/tests/%.o: tests/native/%.c
 	@mkdir -p "$(@D)"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD)/tests/%: $(BUILD)/tests/%.o $(CORE_OBJECTS)
-	$(CXX) $(LDFLAGS) $^ $(NATIVE_LIBS) -o $@
+	$(call link_target,$^ $(NATIVE_LIBS))
 
 native-test: $(NATIVE_TESTS)
 	@set -eu; for test in $(NATIVE_TESTS); do "$$test"; done

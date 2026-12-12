@@ -73,16 +73,44 @@ void ln_seed_sequence_generate(const uint32_t *pool,size_t pool_size,void *out,
 void ln_pcg64_seed_words(ln_pcg64 *rng,const uint32_t *entropy,size_t entropy_size,
                         const uint32_t *key,size_t key_size)
 {
+    ln_rng_seed_words(rng,LN_PCG64,entropy,entropy_size,key,key_size);
+}
+
+void ln_rng_seed_words(ln_pcg64 *rng,ln_rng_algorithm algorithm,
+                       const uint32_t *entropy,size_t entropy_size,
+                       const uint32_t *key,size_t key_size)
+{
     uint32_t pool[4];
     ln_seed_sequence_pool(pool,4,entropy,entropy_size,key,key_size);
-    ln_pcg64_seed_pool(rng,pool,4);
+    ln_rng_seed_pool(rng,algorithm,pool,4);
 }
 
 void ln_pcg64_seed_pool(ln_pcg64 *rng,const uint32_t *pool,size_t pool_size)
 {
-    rng->has_uint32=0;
-    rng->cached_uint32=0;
-    rng->dxsm=0;
+    ln_rng_seed_pool(rng,LN_PCG64,pool,pool_size);
+}
+
+/* Chris Doty-Humphrey's Small Fast Chaotic generator, as initialized in
+ * NumPy random/src/sfc64. See third_party/sfc64/LICENSE.md. */
+static uint64_t sfc_next(uint64_t s[4])
+{
+    uint64_t word = s[0] + s[1] + s[3]++;
+    s[0] = s[1] ^ (s[1] >> 11);
+    s[1] = 9 * s[2];
+    s[2] = ((s[2] << 24) | (s[2] >> 40)) + word;
+    return word;
+}
+
+void ln_rng_seed_pool(ln_pcg64 *rng,ln_rng_algorithm algorithm,
+                      const uint32_t *pool,size_t pool_size)
+{
+    *rng = (ln_pcg64){.algorithm=algorithm};
+    if (algorithm == LN_SFC64) {
+        ln_seed_sequence_generate(pool,pool_size,rng->sfc,3,1);
+        rng->sfc[3] = 1;
+        for (int i=0;i<12;++i) sfc_next(rng->sfc);
+        return;
+    }
     uint64_t states[4];
     ln_seed_sequence_generate(pool,pool_size,states,4,1);
     const __uint128_t initstate=((__uint128_t)states[0]<<64)|states[1];
@@ -102,7 +130,8 @@ void ln_pcg64_seed(ln_pcg64 *rng, uint64_t seed)
 
 uint64_t ln_pcg64_next64(ln_pcg64 *rng)
 {
-    if (rng->dxsm) {
+    if (rng->algorithm == LN_SFC64) return sfc_next(rng->sfc);
+    if (rng->algorithm == LN_PCG64DXSM) {
         uint64_t high=(uint64_t)(rng->state>>64);
         uint64_t low=(uint64_t)rng->state | 1;
         high ^= high>>32;
@@ -127,7 +156,7 @@ void ln_pcg64_advance128(ln_pcg64 *rng,__uint128_t delta)
 {
     rng->has_uint32=0;
     rng->cached_uint32=0;
-    const __uint128_t mult=rng->dxsm ? dxsm_multiplier : pcg64_multiplier;
+    const __uint128_t mult=rng->algorithm==LN_PCG64DXSM ? dxsm_multiplier : pcg64_multiplier;
     __uint128_t acc_mult=1,acc_plus=0,cur_mult=mult,cur_plus=rng->increment;
     while (delta) {
         if(delta&1) {acc_mult*=cur_mult; acc_plus=acc_plus*cur_mult+cur_plus;}

@@ -7,13 +7,24 @@
 #error "PCG64 currently requires compiler support for unsigned 128-bit integers"
 #endif
 
+typedef enum { LN_PCG64, LN_PCG64DXSM, LN_SFC64 } ln_rng_algorithm;
+
+/* Keep the existing distribution entry points. The algorithm selects the
+ * raw stream, and all distributions share the cached upper 32 bits. */
 typedef struct ln_pcg64 {
     __uint128_t state;
     __uint128_t increment;
     uint32_t cached_uint32;
     int has_uint32;
-    int dxsm;
+    ln_rng_algorithm algorithm;
+    uint64_t sfc[4];
 } ln_pcg64;
+
+void ln_rng_seed_pool(ln_pcg64 *rng,ln_rng_algorithm algorithm,
+                      const uint32_t *pool,size_t pool_size);
+void ln_rng_seed_words(ln_pcg64 *rng,ln_rng_algorithm algorithm,
+                       const uint32_t *entropy,size_t entropy_size,
+                       const uint32_t *key,size_t key_size);
 
 /* NumPy-compatible SeedSequence(pool_size=4) + PCG64 for a scalar uint64 seed. */
 void ln_pcg64_seed(ln_pcg64 *rng, uint64_t seed);

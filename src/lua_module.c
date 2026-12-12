@@ -5435,11 +5435,11 @@ static void attach_seed_sequence(lua_State *L,lua_generator *generator,
 }
 
 static void seed_generator_from_sequence(lua_State *L,lua_generator *generator,
-                                         int destination,int sequence)
+                                         int destination,int sequence,ln_rng_algorithm algorithm)
 {
     lua_getfield(L,sequence,"pool");
     const ln_array *pool=check_seed_pool(L,-1);
-    ln_pcg64_seed_pool(&generator->rng,(const uint32_t *)pool->data,
+    ln_rng_seed_pool(&generator->rng,algorithm,(const uint32_t *)pool->data,
                        (size_t)pool->dimensions[0]);
     lua_pop(L,1);
     attach_seed_sequence(L,generator,destination,sequence);
@@ -5469,18 +5469,16 @@ static int lua_generator_attach_seed(lua_State *L)
     return 0;
 }
 
-static int lua_new_pcg64(lua_State *L,int dxsm)
+static int lua_new_generator(lua_State *L,ln_rng_algorithm algorithm)
 {
     if (is_seed_sequence(L,1)) {
         lua_generator *generator=push_generator(L,0,0);
-        seed_generator_from_sequence(L,generator,lua_gettop(L),1);
-        generator->rng.dxsm=dxsm;
+        seed_generator_from_sequence(L,generator,lua_gettop(L),1,algorithm);
         return 1;
     }
     lua_seed_entropy *entropy=push_seed_entropy(L,1,1);
     lua_generator *generator=push_generator(L,lua_gettop(L),0);
-    ln_pcg64_seed_words(&generator->rng,entropy->words,entropy->size,NULL,0);
-    generator->rng.dxsm=dxsm;
+    ln_rng_seed_words(&generator->rng,algorithm,entropy->words,entropy->size,NULL,0);
     return 1;
 }
 
@@ -5488,27 +5486,30 @@ static int lua_default_rng(lua_State *L)
 {
     if(lua_gettop(L)>1)return luaL_error(L,"default_rng accepts at most one seed");
     if (luaL_testudata(L,1,GENERATOR_MT)) return 1;
-    return lua_new_pcg64(L,0);
+    return lua_new_generator(L,LN_PCG64);
 }
 
 static int lua_pcg64dxsm(lua_State *L)
 {
-    return lua_new_pcg64(L,1);
+    return lua_new_generator(L,LN_PCG64DXSM);
+}
+
+static int lua_sfc64(lua_State *L)
+{
+    return lua_new_generator(L,LN_SFC64);
 }
 
 static int lua_generator_reseed(lua_State *L)
 {
     lua_generator *generator=check_generator_data(L,1);
     if(lua_gettop(L)>2)return luaL_error(L,"reseed accepts one seed");
-    const int dxsm=generator->rng.dxsm;
+    const ln_rng_algorithm algorithm=generator->rng.algorithm;
     if (is_seed_sequence(L,2)) {
-        seed_generator_from_sequence(L,generator,1,2);
-        generator->rng.dxsm=dxsm;
+        seed_generator_from_sequence(L,generator,1,2,algorithm);
         return 0;
     }
     lua_seed_entropy *entropy=push_seed_entropy(L,2,1);
-    ln_pcg64_seed_words(&generator->rng,entropy->words,entropy->size,NULL,0);
-    generator->rng.dxsm=dxsm;
+    ln_rng_seed_words(&generator->rng,algorithm,entropy->words,entropy->size,NULL,0);
     generator->spawned=0;
     generator->key_size=0;
     lua_setiuservalue(L,1,1);
@@ -5517,7 +5518,7 @@ static int lua_generator_reseed(lua_State *L)
     return 0;
 }
 
-static int spawn_with_sequence(lua_State *L,int sequence,lua_Integer count,int dxsm)
+static int spawn_with_sequence(lua_State *L,int sequence,lua_Integer count,ln_rng_algorithm algorithm)
 {
     lua_getfield(L,sequence,"spawn");
     lua_pushvalue(L,sequence);
@@ -5529,8 +5530,7 @@ static int spawn_with_sequence(lua_State *L,int sequence,lua_Integer count,int d
         lua_rawgeti(L,children,i);
         int child_sequence=lua_absindex(L,-1);
         lua_generator *child=push_generator(L,0,0);
-        seed_generator_from_sequence(L,child,lua_gettop(L),child_sequence);
-        child->rng.dxsm=dxsm;
+        seed_generator_from_sequence(L,child,lua_gettop(L),child_sequence,algorithm);
         lua_seti(L,children,i);
         lua_pop(L,1);
     }
@@ -5546,7 +5546,7 @@ static int lua_generator_spawn(lua_State *L)
     if (count<0 || count>INT_MAX)
         return luaL_error(L,"generator spawn count is outside the supported range");
     if (lua_getiuservalue(L,1,2)!=LUA_TNIL)
-        return spawn_with_sequence(L,lua_absindex(L,-1),count,parent->rng.dxsm);
+        return spawn_with_sequence(L,lua_absindex(L,-1),count,parent->rng.algorithm);
     lua_pop(L,1);
     const uint64_t max_children = (uint64_t)UINT32_MAX + 1;
     if ((uint64_t)count > max_children - parent->spawned)
@@ -5559,8 +5559,7 @@ static int lua_generator_spawn(lua_State *L)
         lua_generator *child=push_generator(L,entropy_index,parent->key_size+1);
         memcpy(child->key,parent->key,parent->key_size*sizeof(*child->key));
         child->key[parent->key_size]=(uint32_t)(parent->spawned+(uint64_t)i);
-        ln_pcg64_seed_words(&child->rng,entropy->words,entropy->size,child->key,child->key_size);
-        child->rng.dxsm=parent->rng.dxsm;
+        ln_rng_seed_words(&child->rng,parent->rng.algorithm,entropy->words,entropy->size,child->key,child->key_size);
         lua_seti(L,-2,i+1);
     }
     parent->spawned+=(uint64_t)count;
@@ -5570,6 +5569,7 @@ static int lua_generator_spawn(lua_State *L)
 static int lua_generator_advance(lua_State *L)
 {
     ln_pcg64 *rng=check_generator(L,1);
+    if (rng->algorithm==LN_SFC64) return luaL_error(L,"SFC64 has no advance or jump operation");
     lua_Integer steps=luaL_checkinteger(L,2);
     if(steps<0)return luaL_error(L,"advance requires a nonnegative step count");
     ln_pcg64_advance(rng,(uint64_t)steps);
@@ -5628,7 +5628,9 @@ static int lua_generator_random_raw(lua_State *L)
         if (count) {
             uint32_t cached=rng->cached_uint32;
             int has_cache=rng->has_uint32;
-            ln_pcg64_advance(rng,(uint64_t)count);
+            if (rng->algorithm == LN_SFC64) {
+                for (ln_intp i=0; i<count; ++i) (void)ln_pcg64_next64(rng);
+            } else ln_pcg64_advance(rng,(uint64_t)count);
             rng->cached_uint32=cached;
             rng->has_uint32=has_cache;
         }
@@ -5687,14 +5689,43 @@ static void push_pcg64_integer(lua_State *L,__uint128_t value)
     lua_pushlstring(L,buffer,32);
 }
 
+static const char *generator_name(const ln_pcg64 *rng)
+{
+    if (rng->algorithm==LN_SFC64) return "SFC64";
+    return rng->algorithm==LN_PCG64DXSM ? "PCG64DXSM" : "PCG64";
+}
+
+static void push_rng_words(lua_State *L, const uint64_t *words, ln_intp length)
+{
+    ln_error err={0};
+    ln_array *result=ln_array_new(1,&length,ln_dtype_by_name("uint64"),0,0,&err);
+    if (!result) { ln_lua_fail(L,&err); return; }
+    memcpy(result->data,words,(size_t)length*sizeof(*words));
+    ln_lua_push_array(L,result);
+}
+
+static void read_rng_words(lua_State *L, uint64_t *words, ln_intp length)
+{
+    ln_array *a=ln_lua_test_array(L,-1);
+    if (!a || a->nd!=1 || a->dimensions[0]!=length ||
+            a->descr->kind!='u' || a->descr->elsize!=sizeof(*words))
+        luaL_error(L,"expected a uint64 state vector of length %d",(int)length);
+    for (ln_intp i=0;i<length;++i)
+        memcpy(&words[i],a->data+i*a->strides[0],sizeof(*words));
+}
+
 static int lua_generator_pcg64_state(lua_State *L)
 {
     const ln_pcg64 *rng=check_generator(L,1);
     lua_createtable(L,0,4);
-    lua_pushstring(L,rng->dxsm ? "PCG64DXSM" : "PCG64");lua_setfield(L,-2,"bit_generator");
+    lua_pushstring(L,generator_name(rng));lua_setfield(L,-2,"bit_generator");
     lua_createtable(L,0,2);
-    push_pcg64_integer(L,rng->state);lua_setfield(L,-2,"state");
-    push_pcg64_integer(L,rng->increment);lua_setfield(L,-2,"inc");
+    if (rng->algorithm==LN_SFC64) {
+        push_rng_words(L,rng->sfc,4);lua_setfield(L,-2,"state");
+    } else {
+        push_pcg64_integer(L,rng->state);lua_setfield(L,-2,"state");
+        push_pcg64_integer(L,rng->increment);lua_setfield(L,-2,"inc");
+    }
     lua_setfield(L,-2,"state");
     lua_pushinteger(L,rng->has_uint32);lua_setfield(L,-2,"has_uint32");
     lua_pushinteger(L,rng->cached_uint32);lua_setfield(L,-2,"uinteger");
@@ -5708,17 +5739,22 @@ static int lua_generator_pcg64_set_state(lua_State *L)
     lua_getfield(L,2,"bit_generator");
     size_t length=0;
     const char *type=lua_type(L,-1)==LUA_TSTRING ? lua_tolstring(L,-1,&length) : NULL;
-    const char *expected=rng->dxsm ? "PCG64DXSM" : "PCG64";
+    const char *expected=generator_name(rng);
     if (!type || length!=strlen(expected) || memcmp(type,expected,length))
         return luaL_error(L,"expected %s state",expected);
     lua_pop(L,1);
     lua_getfield(L,2,"state");
     luaL_checktype(L,-1,LUA_TTABLE);
     lua_getfield(L,-1,"state");
-    __uint128_t state=pcg64_integer(L,-1,0);
-    lua_pop(L,1);
-    lua_getfield(L,-1,"inc");
-    __uint128_t increment=pcg64_integer(L,-1,0);
+    ln_pcg64 candidate={.algorithm=rng->algorithm};
+    if (candidate.algorithm==LN_SFC64) {
+        read_rng_words(L,candidate.sfc,4);
+    } else {
+        candidate.state=pcg64_integer(L,-1,0);
+        lua_pop(L,1);
+        lua_getfield(L,-1,"inc");
+        candidate.increment=pcg64_integer(L,-1,0);
+    }
     lua_pop(L,2);
     lua_getfield(L,2,"has_uint32");
     lua_Integer has=luaL_checkinteger(L,-1);
@@ -5727,15 +5763,17 @@ static int lua_generator_pcg64_set_state(lua_State *L)
     lua_Integer cached=luaL_checkinteger(L,-1);
     lua_pop(L,1);
     if ((has!=0 && has!=1) || cached<0 || (uint64_t)cached>UINT32_MAX)
-        return luaL_error(L,"invalid cached uint32 in PCG64 state");
-    *rng=(ln_pcg64){.state=state,.increment=increment,
-                   .cached_uint32=(uint32_t)cached,.has_uint32=(int)has,.dxsm=rng->dxsm};
+        return luaL_error(L,"invalid cached uint32 in generator state");
+    candidate.has_uint32=(int)has;
+    candidate.cached_uint32=(uint32_t)cached;
+    *rng=candidate;
     return 0;
 }
 
 static int lua_generator_pcg64_advance(lua_State *L)
 {
     ln_pcg64 *rng=check_generator(L,1);
+    if (rng->algorithm==LN_SFC64) return luaL_error(L,"SFC64 has no advance or jump operation");
     __uint128_t delta=pcg64_integer(L,2,1);
     ln_pcg64_advance128(rng,delta);
     return 0;
@@ -5744,6 +5782,7 @@ static int lua_generator_pcg64_advance(lua_State *L)
 static int lua_generator_pcg64_jump(lua_State *L)
 {
     ln_pcg64 *rng=check_generator(L,1);
+    if (rng->algorithm==LN_SFC64) return luaL_error(L,"SFC64 has no advance or jump operation");
     const __uint128_t stride=((__uint128_t)UINT64_C(0x9e3779b97f4a7c15)<<64)
                              | UINT64_C(0xf39cc0605cedc835);
     __uint128_t jumps=lua_type(L,2)<=LUA_TNIL ? 1 : pcg64_integer(L,2,1);
@@ -5763,6 +5802,10 @@ static int lua_generator_index(lua_State *L)
 {
     size_t key_length=0;
     const char *key=lua_type(L,2)==LUA_TSTRING ? lua_tolstring(L,2,&key_length) : NULL;
+    if (key && key_length==10 && !memcmp(key,"_algorithm",10)) {
+        lua_pushstring(L,generator_name(check_generator(L,1)));
+        return 1;
+    }
     if (key && key_length==13 && !memcmp(key,"bit_generator",13)) {
         if (lua_getiuservalue(L,1,3)!=LUA_TNIL) return 1;
         lua_pop(L,1);
@@ -9127,6 +9170,7 @@ int luaopen_luaray_core(lua_State*L){
     lua_createtable(L,0,12);luaL_setfuncs(L,linalg_funcs,0);lua_setfield(L,-2,"linalg");
     lua_createtable(L,0,4);
     lua_pushcfunction(L,lua_default_rng);lua_setfield(L,-2,"default_rng");
+    lua_pushcfunction(L,lua_sfc64);lua_setfield(L,-2,"_sfc64");
     lua_pushcfunction(L,lua_pcg64dxsm);lua_setfield(L,-2,"_pcg64dxsm");
     lua_pushcfunction(L,lua_seed_system_words);lua_setfield(L,-2,"_seed_system_words");
     lua_pushcfunction(L,lua_seed_pool);lua_setfield(L,-2,"_seed_pool");

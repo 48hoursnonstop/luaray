@@ -1,6 +1,8 @@
 return function(lr)
   local random = lr.random
   local default_rng = random.default_rng
+  local sfc64 = random._sfc64
+  random._sfc64 = nil
   local pcg64dxsm = random._pcg64dxsm
   local register_factory = random._set_bit_generator_factory
   random._set_bit_generator_factory = nil
@@ -24,6 +26,7 @@ return function(lr)
     __index = function(self, key)
       if key == "state" then return generators[self]:_pcg64_state() end
       if key == "seed_seq" then return seed_sequence(generators[self]) end
+      if (key == "advance" or key == "jumped") and generators[self]._algorithm == "SFC64" then return nil end
       return methods[key]
     end,
     __newindex = function(self, key, value)
@@ -52,6 +55,10 @@ return function(lr)
 
   function random.PCG64DXSM(seed, ...)
     return new_bit_generator(pcg64dxsm, "PCG64DXSM", seed, ...)
+  end
+
+  function random.SFC64(seed, ...)
+    return new_bit_generator(sfc64, "SFC64", seed, ...)
   end
 
   function random.Generator(bitgen)

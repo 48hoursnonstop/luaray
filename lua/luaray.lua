@@ -1,4 +1,7 @@
 -- Public LuaRay entry point. Runtime is entirely Lua + native luaray_core; no Python.
+if _VERSION ~= "Lua 5.4" then
+    error("LuaRay requires Lua 5.4 (running " .. tostring(_VERSION) .. "). Use lua5.4.", 0)
+end
 local lr = require("luaray_core")
 require("luaray.masking")(lr)
 require("luaray.calculus")(lr)

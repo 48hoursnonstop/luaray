@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.265.0-dev
+
+- Add generalized ufunc descriptors for matrix and vector products, core axis mapping, computation dtypes, casting and output order. Support extra output batch axes for matrix multiplication.
+
 ## 0.264.0-dev
 
 - Extend `reduce` to 25 binary ufuncs and `accumulate` and `reduceat` to 22.

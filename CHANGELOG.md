@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.266.0-dev
+
+- Add `getbufsize` and `setbufsize` for buffered ufuncs and converted reductions. Restore capacity on exit from `errstate` and keep segmented reductions independent of transfer chunking.
+
 ## 0.265.0-dev
 
 - Add generalized ufunc descriptors for matrix and vector products, core axis mapping, computation dtypes, casting and output order. Support extra output batch axes for matrix multiplication.

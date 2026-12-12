@@ -14,9 +14,10 @@ local identities = {
 }
 
 local reductions = {add = "sum", multiply = "prod", minimum = "min", maximum = "max"}
-local logical = {logical_and = true, logical_or = true, logical_xor = true}
+local native_reduce = {logical_and = true, logical_or = true, logical_xor = true,
+                       bitwise_and = true, bitwise_or = true, bitwise_xor = true}
 local ordered = {add = true, multiply = true, minimum = true, maximum = true,
-                 fmin = true, fmax = true, logical_and = true, logical_or = true, logical_xor = true}
+                 fmin = true, fmax = true}
 
 local function copy(source)
   local result = {}
@@ -53,7 +54,7 @@ return function(lr)
     elseif opts.axis == false then opts.axis = nil end
     local name = states[self].info.name
     local array = lr.asanyarray(input)
-    if logical[name] then return lr._ufunc_logical_reduce(name, array, next(opts) and opts or nil) end
+    if native_reduce[name] then return lr._ufunc_reduce(name, array, next(opts) and opts or nil) end
     if opts.dtype ~= nil and (name == "minimum" or name == "maximum") then
       array = lr.astype(array, opts.dtype)
       opts.dtype = nil
@@ -87,8 +88,8 @@ return function(lr)
       if key == "types" then return copy(info.types) end
       if key == "identity" then return identities[info.name] end
       if key == "outer" and info.nin ~= 2 then return nil end
-      if key == "reduce" and not (reductions[info.name] or logical[info.name]) then return nil end
-      if (key == "accumulate" or key == "reduceat") and not ordered[info.name] then return nil end
+      if key == "reduce" and not (reductions[info.name] or native_reduce[info.name]) then return nil end
+      if (key == "accumulate" or key == "reduceat") and not (ordered[info.name] or native_reduce[info.name]) then return nil end
       if key == "at" and (info.nout ~= 1 or info.nin < 1 or info.nin > 2) then return nil end
       return info[key] or methods[key]
     end,

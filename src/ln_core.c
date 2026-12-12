@@ -1839,10 +1839,33 @@ static int reduction_dtype_details(const ln_dtype *dtype)
     uint16_t one=1;char native=*(unsigned char*)&one?'<':'>';
     return (dtype->byteorder=='<'||dtype->byteorder=='>')&&dtype->byteorder!=native;
 }
-static ln_strided_binary_loop reduction_binary_loop(const ln_dtype *dtype,int multiply)
+static int bitwise_reduction(ln_reduce_op op)
 {
-    if(!multiply&&dtype->kind=='m')return ln_datetime_add_loop;
-    return multiply?ln_get_multiply_loop(dtype->type_num):ln_get_add_loop(dtype->type_num);
+    return op >= LN_REDUCE_BITWISE_AND && op <= LN_REDUCE_BITWISE_XOR;
+}
+
+static const ln_dtype *
+bitwise_reduce_dtype(const ln_dtype *input, const ln_dtype *requested,
+                     const ln_dtype *out)
+{
+    /* Unlike add and multiply, bitwise reductions preserve small integer
+     * widths. An explicit dtype selects the loop even when out differs. */
+    const ln_dtype *dt = requested ? requested : out ? ln_promote_dtype(input, out) : input;
+    return dt && (dt->kind == 'b' || dt->kind == 'i' || dt->kind == 'u') ? dt : NULL;
+}
+
+static ln_strided_binary_loop reduction_binary_loop(const ln_dtype *dtype, ln_reduce_op op)
+{
+    switch (op) {
+    case LN_REDUCE_BITWISE_AND: return ln_get_binary_loop(LN_OP_BITWISE_AND, dtype->type_num);
+    case LN_REDUCE_BITWISE_OR:  return ln_get_binary_loop(LN_OP_BITWISE_OR, dtype->type_num);
+    case LN_REDUCE_BITWISE_XOR: return ln_get_binary_loop(LN_OP_BITWISE_XOR, dtype->type_num);
+    case LN_REDUCE_PROD: return ln_get_multiply_loop(dtype->type_num);
+    case LN_REDUCE_SUM:
+    case LN_REDUCE_MEAN:
+        return dtype->kind == 'm' ? ln_datetime_add_loop : ln_get_add_loop(dtype->type_num);
+    default: return NULL;
+    }
 }
 
 static int reduction_apply_loop(ln_strided_binary_loop loop,char **args,
@@ -1876,6 +1899,7 @@ static const ln_dtype *
 resolve_reduction_dtype(const ln_array *a, const ln_dtype *requested,
                         const ln_dtype *out_dtype, ln_reduce_op op)
 {
+    if (bitwise_reduction(op)) return bitwise_reduce_dtype(a->descr, requested, out_dtype);
     /* The pinned legacy datetime/string addition resolver consults the
      * original operands, even when a general DType was requested. */
     if(a->descr->kind=='m'||a->descr->kind=='M')return a->descr;
@@ -1913,13 +1937,11 @@ resolve_reduction_dtype(const ln_array *a, const ln_dtype *requested,
 static int
 reduce_stream_into(char *acc, const char *src, ln_intp src_stride,
                    ln_intp count, const ln_dtype *src_dtype,
-                   const ln_dtype *reduce_dtype, int multiply,
+                   const ln_dtype *reduce_dtype, ln_reduce_op op,
                    char *cast_buffer, ln_error *err)
 {
     if (count <= 0) return 0;
-    ln_strided_binary_loop loop = multiply
-        ? reduction_binary_loop(reduce_dtype,1)
-        : reduction_binary_loop(reduce_dtype,0);
+    ln_strided_binary_loop loop = reduction_binary_loop(reduce_dtype, op);
     if (!loop) {
         seterr(err, "no reduction inner loop for dtype");
         return -1;
@@ -1953,13 +1975,18 @@ reduce_stream_into(char *acc, const char *src, ln_intp src_stride,
 }
 
 static int
-pack_reduce_seed(char *dst, const ln_dtype *dtype, int multiply,
+pack_reduce_seed(char *dst, const ln_dtype *dtype, ln_reduce_op op,
                  int has_initial, double initial_v, int64_t initial_i,
                  int initial_is_integer, ln_error *err)
 {
     if (!has_initial) {
-        write_number(dst, dtype, multiply ? 1.0 : 0.0,
-                     multiply ? 1 : 0, 1);
+        if (op == LN_REDUCE_BITWISE_AND) {
+            /* All bits set, including for uint64. Bool uses a canonical 1. */
+            memset(dst, dtype->kind == 'b' ? 1 : 0xff, dtype->elsize);
+        } else {
+            int identity = op == LN_REDUCE_PROD;
+            write_number(dst, dtype, identity, identity, 1);
+        }
         return 0;
     }
     ln_array scalar;
@@ -2323,7 +2350,7 @@ reduce_general_new(const ln_array *a, const uint8_t *axis_flags,
        a->descr->elsize==0&&ln_string_is_dtype(a->descr))
         return reduce_zero_string_new(a,axis_flags,keepdims,rdt,where,has_initial,
                                       initial_v,initial_i,initial_is_integer,err);
-    if(!reduction_binary_loop(rdt,op==LN_REDUCE_PROD)){seterr(err,"no reduction inner loop for dtype");return NULL;}
+    if(!reduction_binary_loop(rdt, op)){seterr(err,"no reduction inner loop for dtype");return NULL;}
 
     int out_nd = 0;
     ln_intp out_dims[LN_MAXDIMS] = {0};
@@ -2341,10 +2368,25 @@ reduce_general_new(const ln_array *a, const uint8_t *axis_flags,
         seterr(err, "reduction dtype too large for scalar seed");
         goto fail;
     }
-    int multiply = (op == LN_REDUCE_PROD);
-    if (pack_reduce_seed((char *)seed, rdt, multiply,
+    if (pack_reduce_seed((char *)seed, rdt, op,
             has_initial, initial_v, initial_i, initial_is_integer, err) < 0) {
         goto fail;
+    }
+    /* NumPy initializes out before the iterator reads the accumulator.
+     * Round-trip that seed locally to preserve the same cast (notably
+     * all bits set -> true -> 1) without overwriting an aliased input. */
+    if (bitwise_reduction(op) && out_total && out_dtype_for_resolution &&
+            out_dtype_for_resolution != rdt) {
+        const ln_dtype *dest = out_dtype_for_resolution;
+        _Alignas(ln_clongdouble) char stored[sizeof(ln_clongdouble)];
+        if (!(dest->cls->flags & LN_DTYPE_CLASS_LEGACY_NUMERIC) ||
+                dest->elsize > sizeof(stored)) {
+            seterr(err, "bitwise reduction requires a numeric output");
+            goto fail;
+        }
+        if (ln_cast_strided_numeric((char *)seed, 0, rdt, stored, 0, dest, 1, err) < 0 ||
+                ln_cast_strided_numeric(stored, 0, dest, (char *)seed, 0, rdt, 1, err) < 0)
+            goto fail;
     }
     for (ln_intp i = 0; i < out_total; ++i) {
         memcpy(out->data + (size_t)i * rdt->elsize, seed, rdt->elsize);
@@ -2401,7 +2443,7 @@ reduce_general_new(const ln_array *a, const uint8_t *axis_flags,
              (a->flags & LN_ARRAY_F_CONTIGUOUS))) {
         if (out_total > 0 && reduce_stream_into(out->data, a->data,
                 (ln_intp)a->descr->elsize, total, a->descr, rdt,
-                multiply, cast_buffer, err) < 0) goto fail_cast;
+                op, cast_buffer, err) < 0) goto fail_cast;
         if (mean_counts && out_total > 0) mean_counts[0] = total;
     }
     else if (!where && nreduce == 1 && a->nd > 0) {
@@ -2420,7 +2462,7 @@ reduce_general_new(const ln_array *a, const uint8_t *axis_flags,
             }
             if (reduce_stream_into(acc, stream, a->strides[reduce_axis],
                     a->dimensions[reduce_axis], a->descr, rdt,
-                    multiply, cast_buffer, err) < 0) goto fail_cast;
+                    op, cast_buffer, err) < 0) goto fail_cast;
             if (mean_counts) {
                 ln_intp linear = (ln_intp)((acc - out->data) / (ln_intp)rdt->elsize);
                 mean_counts[linear] = a->dimensions[reduce_axis];
@@ -2429,9 +2471,7 @@ reduce_general_new(const ln_array *a, const uint8_t *axis_flags,
         }
     }
     else {
-        ln_strided_binary_loop loop = multiply
-            ? reduction_binary_loop(rdt,1)
-            : reduction_binary_loop(rdt,0);
+        ln_strided_binary_loop loop = reduction_binary_loop(rdt, op);
         if (!loop) { seterr(err, "no reduction inner loop for dtype"); goto fail_cast; }
         _Alignas(ln_clongdouble) unsigned char onebuf[32];
         if (rdt->elsize > sizeof(onebuf)) {
@@ -2592,7 +2632,7 @@ static ln_strided_binary_loop
 ordered_reduction_loop(const ln_dtype *dtype, ln_reduce_op op)
 {
     if (ordered_logical(op)) return ln_get_binary_loop(ordered_ops[op], LN_BOOL);
-    if (!ordered_extrema(op)) return reduction_binary_loop(dtype, op == LN_REDUCE_PROD);
+    if (!ordered_extrema(op)) return reduction_binary_loop(dtype, op);
     if (dtype->kind == 'm' || dtype->kind == 'M') return ln_datetime_minmax_loop;
     return ln_get_binary_loop(ordered_ops[op], dtype->type_num);
 }
@@ -2613,6 +2653,7 @@ static const ln_dtype *
 resolve_accumulate_dtype(const ln_array *a, const ln_dtype *requested,
                          const ln_dtype *out_dtype,ln_reduce_op op)
 {
+    if (bitwise_reduction(op)) return bitwise_reduce_dtype(a->descr, requested, out_dtype);
     if (ordered_logical(op))
         return !requested || requested->type_num == LN_BOOL ? ln_dtype_by_num(LN_BOOL) : NULL;
     if (ordered_extrema(op)) {
@@ -2649,7 +2690,7 @@ accumulate_general_new(const ln_array *a, int axis, const ln_dtype *requested,
         seterr(err, "axis out of bounds");
         return NULL;
     }
-    if (op != LN_REDUCE_SUM && op != LN_REDUCE_PROD && !ordered_extrema(op) && !ordered_logical(op)) {
+    if (op != LN_REDUCE_SUM && op != LN_REDUCE_PROD && !ordered_extrema(op) && !ordered_logical(op) && !bitwise_reduction(op)) {
         seterr(err, "unsupported accumulate operation");
         return NULL;
     }
@@ -2779,7 +2820,7 @@ reduceat_general_new(const ln_array *a, const ln_intp *indices,
         seterr(err, "axis out of bounds");
         return NULL;
     }
-    if (op != LN_REDUCE_SUM && op != LN_REDUCE_PROD && !ordered_extrema(op) && !ordered_logical(op)) {
+    if (op != LN_REDUCE_SUM && op != LN_REDUCE_PROD && !ordered_extrema(op) && !ordered_logical(op) && !bitwise_reduction(op)) {
         seterr(err, "unsupported reduceat operation");
         return NULL;
     }

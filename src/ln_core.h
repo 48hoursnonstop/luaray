@@ -99,7 +99,10 @@ typedef enum ln_reduce_op {
     LN_REDUCE_FMAX,
     LN_REDUCE_LOGICAL_AND,
     LN_REDUCE_LOGICAL_OR,
-    LN_REDUCE_LOGICAL_XOR
+    LN_REDUCE_LOGICAL_XOR,
+    LN_REDUCE_BITWISE_AND,
+    LN_REDUCE_BITWISE_OR,
+    LN_REDUCE_BITWISE_XOR
 } ln_reduce_op;
 
 typedef intptr_t ln_intp;

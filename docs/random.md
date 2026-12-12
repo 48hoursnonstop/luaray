@@ -149,6 +149,30 @@ assert(bits.state.bit_generator == "PCG64DXSM")
 assert(bits:raw_hex() == "ab1c50338e63481d")
 ```
 
+## Use SFC64
+
+`lr.random.SFC64(seed)` selects the Small Fast Chaotic generator. A seed
+or a `SeedSequence` initializes three words, a counter and twelve warm-up
+steps. Save the entire state to reproduce a sequence of mixed draws.
+
+```lua
+local lr = require("luaray")
+local bits = lr.random.SFC64(42)
+local rng = lr.random.Generator(bits)
+assert(bits:raw_hex() == "87a9e37f3ed2c19d")
+rng:random(1, "float32")
+local snapshot = bits.state
+local sample = rng:random(5, "float32")
+bits.state = snapshot
+assert(lr.array_equal(sample, rng:random(5, "float32")))
+```
+
+The snapshot contains the four-word `uint64` array `state.state` and the
+cached half-word fields `has_uint32` and `uinteger`. Modifying the snapshot
+leaves the generator unchanged until you assign it back. Use `bits:spawn(n)`
+for child streams. SFC64 has no advance or jump method. Discarding raw draws
+with `bits:random_raw(n, false)` takes time proportional to `n`.
+
 ## Sample bounded integers
 
 `integers(low, high, size, dtype, endpoint)` includes `low` and excludes

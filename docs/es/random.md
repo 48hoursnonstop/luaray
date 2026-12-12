@@ -156,6 +156,32 @@ assert(bits.state.bit_generator == "PCG64DXSM")
 assert(bits:raw_hex() == "ab1c50338e63481d")
 ```
 
+## Usar SFC64
+
+`lr.random.SFC64(seed)` selecciona el generador Small Fast Chaotic. Una
+semilla o una `SeedSequence` inicializa tres palabras y un contador. Después
+se ejecutan doce pasos iniciales. Guarda el estado completo para reproducir
+una secuencia que mezcle varios tipos de muestras.
+
+```lua
+local lr = require("luaray")
+local bits = lr.random.SFC64(42)
+local rng = lr.random.Generator(bits)
+assert(bits:raw_hex() == "87a9e37f3ed2c19d")
+rng:random(1, "float32")
+local snapshot = bits.state
+local sample = rng:random(5, "float32")
+bits.state = snapshot
+assert(lr.array_equal(sample, rng:random(5, "float32")))
+```
+
+La copia incluye el array `uint64` de cuatro palabras `state.state` y los
+campos `has_uint32` y `uinteger` para los 32 bits reservados. Los cambios en
+la copia solo afectan al generador cuando vuelves a asignarla. Usa
+`bits:spawn(n)` para crear flujos hijos. SFC64 carece de avance directo y
+saltos. Descartar datos con `bits:random_raw(n, false)` tarda un tiempo
+proporcional a `n`.
+
 ## Muestrear enteros en un intervalo
 
 `integers(low, high, size, dtype, endpoint)` incluye `low` y excluye `high`

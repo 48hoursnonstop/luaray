@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.271.0-dev
+
+- Correct singleton strides for Fortran and automatic output order in matmul, matvec, vecmat and vecdot. Preserve the layout of explicit output arrays.
+
 ## 0.270.0-dev
 
 - Add `lr.random.Philox` with 256-bit counters, direct keys, block jumps, seed spawning and buffered state restoration.

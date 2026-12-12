@@ -221,10 +221,11 @@ local pares = sumar:outer({1, 2}, {10, 20, 30})
 assert(lr.array_equal(pares, {{11, 21, 31}, {12, 22, 32}}))
 ```
 
-Las ufuncs binarias ofrecen `outer`. `add`, `multiply`, `minimum` y
-`maximum` ofrecen `reduce`. El eje por defecto es 1 y `axis = false`
-selecciona todos los ejes. `add`, `multiply`, `minimum`, `maximum`,
-`fmin` y `fmax` ofrecen `accumulate` y `reduceat`.
+Las ufuncs binarias ofrecen `outer`. Usa `reduce` para obtener un resultado
+por corte, `accumulate` para los resultados intermedios y `reduceat` para
+segmentos. El eje predeterminado es 1. Si la reducción admite varios ejes,
+`axis = false` los selecciona todos. La suma, la multiplicación y las
+operaciones de mínimo y máximo admiten los tres métodos.
 
 ```lua
 local lr = require("luaray")
@@ -299,6 +300,56 @@ salida booleana convierte el valor inicial de todos los bits activos en
 `true`, que vuelve al cálculo entero como 1. Para conservar todos los bits
 de un resultado `uint64` mayor que `math.maxinteger`, usa `keepdims = true`
 o una salida de tipo `uint64`.
+
+### Reducir valores en orden
+
+La resta parte del primer valor y resta los siguientes de izquierda a
+derecha. Usa `accumulate` para ver el saldo después de cada operación.
+Para iniciar un saldo nuevo en las posiciones 1 y 3, pasa esos índices
+iniciales a `reduceat`.
+
+```lua
+local lr = require("luaray")
+local sub = lr.ufunc("subtract")
+local x = lr.array({20, 5, 2, 1}, "int16")
+assert(sub:reduce(x) == 12)
+assert(lr.array_equal(sub:accumulate(x), {20, 15, 13, 12}))
+assert(lr.array_equal(sub:reduceat(x, {1, 3}), {15, 1}))
+```
+
+Una reducción en orden admite como máximo un eje. Usa `initial` para
+fijar el saldo de partida. La resta requiere ese valor si hay una máscara
+o si el eje que se reduce está vacío. Aquí cada fila parte de 30 y omite
+la columna central.
+
+```lua
+local lr = require("luaray")
+local x = lr.array({{20, 5, 2}, {15, 3, 1}}, "int16")
+local y = lr.ufunc("subtract"):reduce(x, {
+  axis = 2, initial = 30, where = lr.array({true, false, true}),
+  keepdims = true
+})
+assert(lr.array_equal(y, {{8}, {14}}))
+assert(lr.ufunc("power"):reduce({2, -1}, {dtype = "float64"}) == 0.5)
+```
+
+`dtype` elige el tipo de cálculo. Las potencias enteras rechazan exponentes
+negativos. `out` puede compartir memoria con la entrada, incluso si es una
+vista invertida.
+
+| Operaciones | Reglas de reducción |
+| --- | --- |
+| `subtract`, `divide`, `floor_divide`, `remainder`, `fmod`, `power`, `float_power` | Conservan el orden. Por defecto, la división real de enteros da un resultado de punto flotante. |
+| `left_shift`, `right_shift`, `copysign`, `arctan2`, `heaviside`, `nextafter` | Conservan el orden. Cada paso usa el resultado anterior como operando izquierdo. |
+| `equal`, `not_equal`, `less`, `less_equal`, `greater`, `greater_equal` | Usa entradas booleanas. El valor acumulado también es booleano. |
+| `hypot`, `logaddexp`, `logaddexp2` | Admiten varios ejes. Para cortes vacíos, `hypot` devuelve cero y las sumas logarítmicas devuelven infinito negativo. |
+| `fmin`, `fmax` | Admiten varios ejes. Pasa `initial` si hay máscaras o ejes de reducción vacíos. |
+| `ldexp` | Solo admite `reduce`. Combina un acumulador de punto flotante con exponentes enteros. |
+
+Las demás filas también admiten `accumulate` y `reduceat` sobre un eje.
+Consulta la [validación](development/validation.md) para ver las diferencias
+observadas en `power`, `arctan2` y `ldexp` con algunas optimizaciones de
+NumPy para esta CPU.
 
 ### Consultar la resolución de dtypes antes de calcular
 

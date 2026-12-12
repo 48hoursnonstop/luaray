@@ -1,6 +1,59 @@
 # Verificación
 
-## Código actual · 0.263.0-dev
+## Código actual · 0.264.0-dev
+
+Pasaron todas las pruebas mantenidas y 781 ejemplos en Lua. Con los ajustes
+de CPU indicados abajo, la nueva batería de NumPy 2.5.5 pasó 1.950 casos
+y 24.014 comprobaciones. ASan y UBSan no detectaron errores al ejecutar las
+174 baterías de referencia con 120 archivos objeto instrumentados. La
+detección de fugas estaba desactivada y la instrumentación solo cubrió
+parte de las dependencias.
+
+### ¿Cuánto coinciden las ufuncs con NumPy?
+
+LuaRay incorpora `reduce` para 25 operaciones binarias más. De ellas, 22
+también incorporan `accumulate` y `reduceat`. Consulta el [ejemplo de saldo acumulado](../binary_math.md#reducir-valores-en-orden).
+
+Probamos 6.032 entradas en 90 ufuncs y diez formas de invocarlas. La tabla
+cuenta solo las entradas que acepta cada versión de NumPy. Con la configuración
+predeterminada de 2.5.5, LuaRay conservó los 4.527 aciertos de 0.263 y sumó
+472. Coincidieron los 278 casos acumulados y los 278 por segmentos. Las ocho
+diferencias aparecieron en `reduce` con `arctan2` (5), `power` (2) y `ldexp` (1).
+
+| Referencia de NumPy | CPU predeterminada | Algunas funciones de CPU desactivadas |
+| --- | ---: | ---: |
+| 2.5.5 | 4.999 / 5.007 | 5.007 / 5.007 |
+| 2.6.0rc1 | 5.006 / 5.011 | 5.007 / 5.011 |
+
+En este equipo x86-64 los resultados cambiaron al ajustar solo la variable
+`NPY_DISABLE_CPU_FEATURES=X86_V4,AVX512_ICL,AVX512_SPR` en NumPy. Por ejemplo,
+elevar a potencia de izquierda a derecha con `[2.0, 3.0, 2.0, 1.0]` da 64.
+NumPy 2.5.5 devolvió 2 por defecto y 64 al desactivar esas funciones.
+Con 2.6.0rc1, la única diferencia de reducción apareció en `ldexp` con la
+configuración predeterminada. La candidata también acepta cuatro casos de
+`positive` con booleanos que LuaRay y 2.5.5 rechazan.
+
+Comparamos dimensiones, dtype y valores, incluidos el signo del cero y los
+NaN. Para cada componente de punto flotante usamos una tolerancia relativa
+de ocho veces el épsilon de máquina del tipo. Estos resultados solo describen
+las entradas probadas.
+
+De las 1.025 entradas que rechazó 2.5.5, LuaRay lanzó errores en 1.003.
+En las 22 restantes, NumPy rechazó las entradas de `ldexp.accumulate` y
+`ldexp.reduceat`. LuaRay deja esos métodos sin exponer. Solo comprobamos el
+rechazo, sin comparar clases de error ni mensajes. En llamadas con máscara
+usamos una salida del mismo tipo que la primera entrada en ambos motores.
+
+Los 1.950 casos adicionales del primer párrafo también prueban rechazos,
+máscaras, vistas y salidas solapadas. Pasaron todos con ambas referencias
+al desactivar las funciones indicadas. Con la configuración predeterminada
+coincidieron 1.948 con 2.5.5 y 1.949 con 2.6.0rc1. Las dos muestras se solapan.
+
+También probamos filas en ambos sentidos con 8.191, 8.192, 8.193, 8.194
+y 16.387 elementos para comprobar el límite del búfer de conversión de 8.192
+elementos. Los 440 casos coincidieron con 2.5.5 en dimensiones, dtype y valores.
+
+## LuaRay 0.263.0-dev
 
 Esta versión reúne reducciones, acumulaciones y reducciones por tramos para AND, OR, XOR, máximo común divisor y mínimo común múltiplo. Las nuevas referencias de NumPy 2.5.5 aprobaron 2,945 casos y 49,559 comprobaciones. Pasaron las suites mantenidas y 777 bloques Lua de documentación. ASan y UBSan aprobaron 173 referencias acumuladas con 119 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
 

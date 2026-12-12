@@ -218,10 +218,11 @@ local all_pairs = add:outer({1, 2}, {10, 20, 30})
 assert(lr.array_equal(all_pairs, {{11, 21, 31}, {12, 22, 32}}))
 ```
 
-Binary ufuncs provide `outer`. `add`, `multiply`, `minimum`, and `maximum`
-provide `reduce`. Its default axis is 1 and `axis = false` selects all axes.
-`add`, `multiply`, `minimum`, `maximum`, `fmin`, and `fmax` provide
-`accumulate` and `reduceat`.
+Binary ufuncs provide `outer`. Use `reduce` for one result per slice,
+`accumulate` for all intermediate results and `reduceat` for segments.
+The default axis is 1. For reductions that allow several axes, pass
+`axis = false` to select them all. Addition, multiplication and the
+minimum and maximum operations support all three methods.
 
 ```lua
 local lr = require("luaray")
@@ -294,6 +295,52 @@ keeps its sign. `gcd:reduce` starts at zero.
 For AND, a boolean output casts the all-bits-set seed to `true`, which
 becomes 1 in the integer loop. To retain every bit of a `uint64` result
 above `math.maxinteger`, use `keepdims = true` or a `uint64` output array.
+
+### Reduce values in order
+
+Subtraction starts with the first value and subtracts the rest from left
+to right. For a running balance use `accumulate`. To start a new balance
+at positions 1 and 3, use `reduceat` with those starting indices.
+
+```lua
+local lr = require("luaray")
+local sub = lr.ufunc("subtract")
+local x = lr.array({20, 5, 2, 1}, "int16")
+assert(sub:reduce(x) == 12)
+assert(lr.array_equal(sub:accumulate(x), {20, 15, 13, 12}))
+assert(lr.array_equal(sub:reduceat(x, {1, 3}), {15, 1}))
+```
+
+An ordered reduction accepts at most one axis. Use `initial` to set the
+starting balance. It is required for subtraction with a mask or an empty
+reduction axis. Here each row starts at 30 and skips the middle column.
+
+```lua
+local lr = require("luaray")
+local x = lr.array({{20, 5, 2}, {15, 3, 1}}, "int16")
+local y = lr.ufunc("subtract"):reduce(x, {
+  axis = 2, initial = 30, where = lr.array({true, false, true}),
+  keepdims = true
+})
+assert(lr.array_equal(y, {{8}, {14}}))
+assert(lr.ufunc("power"):reduce({2, -1}, {dtype = "float64"}) == 0.5)
+```
+
+`dtype` selects the computation type. Integer powers reject negative
+exponents. `out` can overlap the input, including a reversed view.
+
+| Operations | Rules for reduction |
+| --- | --- |
+| `subtract`, `divide`, `floor_divide`, `remainder`, `fmod`, `power`, `float_power` | Preserve order. Integer true division produces floating results by default. |
+| `left_shift`, `right_shift`, `copysign`, `arctan2`, `heaviside`, `nextafter` | Preserve order. Each step uses the previous result as the left operand. |
+| `equal`, `not_equal`, `less`, `less_equal`, `greater`, `greater_equal` | Use boolean inputs. The accumulated value is itself a boolean. |
+| `hypot`, `logaddexp`, `logaddexp2` | Allow multiple axes. Empty slices return zero for `hypot` and negative infinity for the logarithmic sums. |
+| `fmin`, `fmax` | Allow multiple axes. Provide `initial` for masks or empty reduction axes. |
+| `ldexp` | Only `reduce` is available. It pairs a floating accumulator with integer exponents. |
+
+All other rows also support `accumulate` and `reduceat` along one axis.
+See [validation](development/validation.md) for observed differences with
+NumPy's CPU-specific loops for `power`, `arctan2` and `ldexp`.
 
 ### Inspect dtype resolution before computing
 

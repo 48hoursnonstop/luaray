@@ -1,6 +1,57 @@
 # Validation
 
-## Current source · 0.263.0-dev
+## Current source · 0.264.0-dev
+
+All maintained tests and 781 Lua examples passed. With the CPU settings
+listed below, the new NumPy 2.5.5 suite passed 1,950 cases and 24,014 checks.
+ASan and UBSan reported no errors across 174 reference suites with 120
+instrumented object files. Leak detection was disabled and instrumentation
+covered only some linked dependencies.
+
+### How closely do ufuncs match NumPy?
+
+LuaRay now supports `reduce` for 25 more binary operations. Of these, 22
+also gained `accumulate` and `reduceat`. See the [running balance example](../binary_math.md#reduce-values-in-order).
+
+We tried 6,032 inputs across 90 ufuncs and ten ways to call them. The table
+counts only inputs accepted by each NumPy version. Against 2.5.5 with default
+CPU settings, LuaRay retained all 4,527 matches from 0.263 and added 472.
+All 278 cumulative and 278 segmented cases matched. The eight differences
+came from `reduce` on `arctan2` (5), `power` (2) and `ldexp` (1).
+
+| NumPy reference | Default CPU settings | Selected CPU features disabled |
+| --- | ---: | ---: |
+| 2.5.5 | 4,999 / 5,007 | 5,007 / 5,007 |
+| 2.6.0rc1 | 5,006 / 5,011 | 5,007 / 5,011 |
+
+On this x86-64 host, changing only NumPy's
+`NPY_DISABLE_CPU_FEATURES=X86_V4,AVX512_ICL,AVX512_SPR` changed the results.
+For instance, left-to-right exponentiation of `[2.0, 3.0, 2.0, 1.0]` gives 64.
+NumPy 2.5.5 returned 2 by default and 64 with those features disabled.
+With 2.6.0rc1, the only reduction difference was `ldexp` under default
+settings. The candidate also accepts four boolean `positive` cases that
+LuaRay and 2.5.5 reject.
+
+We checked shape, dtype and values, including signed zeros and NaNs.
+Floating components used a relative tolerance of eight times the dtype's
+machine epsilon. The sample measures these inputs alone.
+
+Of 1,025 inputs excluded by 2.5.5, LuaRay raised errors for 1,003.
+In the other 22, NumPy rejected the inputs to `ldexp.accumulate` and
+`ldexp.reduceat`. LuaRay leaves those methods unavailable. We checked
+rejection only, without comparing error classes or messages. For masked
+calls we supplied an output with the first input's dtype on both sides.
+
+The separate 1,950 cases above also test rejected inputs, masks, views and
+overlapping outputs. All passed against both references with the selected
+features disabled. Default settings matched 1,948 with 2.5.5 and 1,949 with
+2.6.0rc1. The two test sets overlap.
+
+We also tested forward and reversed rows of length 8,191, 8,192, 8,193,
+8,194 and 16,387 to exercise the 8,192-element conversion buffer. All 440
+cases matched 2.5.5 in shape, dtype and values.
+
+## LuaRay 0.263.0-dev
 
 This checkpoint covers integer reductions, cumulative results and segmented reductions for bitwise AND, OR, XOR, GCD and LCM. The new NumPy 2.5.5 fixtures passed 2,945 cases and 49,559 checks. All maintained suites and 777 Lua documentation blocks passed. ASan and UBSan passed 173 cumulative fixtures with 119 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
 

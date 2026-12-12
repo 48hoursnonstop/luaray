@@ -1,5 +1,5 @@
 {
-  "version": "0.263.0-dev",
+  "version": "0.264.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -209,7 +209,8 @@
     "PCG64DXSM retains its algorithm in children, jumps and state snapshots. The initial genfromtxt scope covers homogeneous native float16, float32 and float64 input with string delimiters and Lua warning controls.",
     "genfromtxt handles homogeneous bool, integer, native float and complex, Unicode and Latin-1 arrays. Structured rows, masked output and converters remain outside this scope.",
     "minmax and top_k target the NumPy 2.6.0rc1 preview. Tied indices can differ, and random stream compatibility still targets NumPy 2.5.5.",
-    "Integer reductions retain the computation dtype and can overflow at that width. LCM accepts one reduction axis at most and requires an explicit initial for masks and empty reduction axes. Use keepdims or a uint64 out for values above the Lua integer range."
+    "Integer reductions retain the computation dtype and can overflow at that width. LCM accepts one reduction axis at most and requires an explicit initial for masks and empty reduction axes. Use keepdims or a uint64 out for values above the Lua integer range.",
+    "Ordered reductions follow the left operand. On the test host the NumPy 2.5.5 default CPU dispatch differed for power, arctan2 and ldexp. Boolean positive follows 2.5.5 and differs from 2.6.0rc1."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -223,10 +224,10 @@
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "integer-folds": 2945
+    "ufunc-folds": 1950
   },
-  "new_reference_checks": 49559,
-  "new_check_semantics": "integer reductions, cumulative results and segmented reductions for bitwise AND, OR, XOR, GCD and LCM",
+  "new_reference_checks": 24014,
+  "new_check_semantics": "ordered binary ufunc reductions, cumulative results and segments with a CPU-controlled NumPy reference",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -398,10 +399,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "737def02be8f59e7e174d023bed63a5f0345c02f4cf211d4b3bf97ae860523fd",
-      "files": 570
+      "sha256": "6224c13d1fee590fcd2a782f55a25831e4fc0c981583398abd9276ad443c9f47",
+      "files": 573
     },
-    "version": "0.263.0-dev",
+    "version": "0.264.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -489,7 +490,8 @@
       "ln_binary_math",
       "ln_random",
       "ln_stats",
-      "ln_multivariate_normal"
+      "ln_multivariate_normal",
+      "ln_fold"
     ],
     "instrumented_harnesses": [
       "tests/runner.c",
@@ -615,6 +617,7 @@
         "ln_random.o",
         "ln_stats.o",
         "ln_multivariate_normal.o",
+        "ln_fold.o",
         "runner.o",
         "tests/test_matrix_core.o",
         "tests/test_comparison134_core.o",
@@ -826,12 +829,13 @@
       "matrix260-genfromtxt-widths.lua",
       "matrix261-genfromtxt-footer.lua",
       "matrix262-text-review.lua",
-      "matrix263-integer-folds.lua"
+      "matrix263-integer-folds.lua",
+      "matrix264-ufunc-folds.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.263.0-dev-sanitizers.log",
-    "reused_sanitized_object_count": 6
+    "log": "artifacts/matrix-0.264.0-dev-sanitizers.log",
+    "reused_sanitized_object_count": 7
   },
   "iterator_range196_differences": {
     "cases": 270,
@@ -880,6 +884,81 @@
       "cases": 2945,
       "checks": 49559,
       "reference_matches_stable": true
+    }
+  },
+  "ufunc_sample_264": {
+    "scope": "90 ufuncs, ten call modes, accepted inputs only. The supplemental cases include rejections and overlap this sample.",
+    "comparison": "Shape, dtype and values. Floating components use relative tolerance of 8 times dtype epsilon, matching NaNs and signed zeros.",
+    "numpy_disabled_features_for_ordered_runs": [
+      "X86_V4",
+      "AVX512_ICL",
+      "AVX512_SPR"
+    ],
+    "previous_luaray": "0.263.0-dev",
+    "previous_numpy_2.5.5_matched": 4527,
+    "main": {
+      "2.5.5": {
+        "default": {
+          "accepted": 5007,
+          "matched": 4999,
+          "differences": {
+            "arctan2": 5,
+            "ldexp": 1,
+            "power": 2
+          }
+        },
+        "ordered": {
+          "accepted": 5007,
+          "matched": 5007,
+          "differences": {}
+        }
+      },
+      "2.6.0rc1": {
+        "default": {
+          "accepted": 5011,
+          "matched": 5006,
+          "differences": {
+            "ldexp": 1,
+            "positive": 4
+          }
+        },
+        "ordered": {
+          "accepted": 5011,
+          "matched": 5007,
+          "differences": {
+            "positive": 4
+          }
+        }
+      }
+    },
+    "numpy_2.5.5_rejections": {
+      "excluded_from_main": 1025,
+      "both_raise": 1003,
+      "unavailable_ldexp_scans": 22,
+      "compared_error_classes": false,
+      "masked_out_dtype": "same as first input"
+    },
+    "buffer_boundaries": {
+      "numpy": "2.5.5",
+      "lengths": [
+        8191,
+        8192,
+        8193,
+        8194,
+        16387
+      ],
+      "cases": 440,
+      "matched": 440,
+      "output_values": 2754232,
+      "seed": 264
+    },
+    "supplemental": {
+      "cases_per_run": 1950,
+      "ordered_reference_matches_per_run": 1950,
+      "default_matches": {
+        "2.5.5": 1948,
+        "2.6.0rc1": 1949
+      }
     }
   }
 }

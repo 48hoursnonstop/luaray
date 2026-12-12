@@ -69,3 +69,56 @@ empty broadcast. Explicit text widths are preserved. The callback
 receives the same scalar values as ordinary LuaRay array indexing.
 Use `excluded = {2}` to pass the second argument directly to the callback
 without broadcasting it.
+
+## Traverse a flat view
+
+Use `a.flat` or `lr.flatiter(a)` for a fresh cursor over an ndarray.
+It reads the current storage, including negative strides, and keeps the
+array alive. No flattened copy is required to visit the elements.
+`index` and `coords` point to the next element, starting at 1. The length
+is the total element count, even after the cursor has advanced.
+
+```lua
+local lr = require("luaray")
+local a = lr.array({{1, 2, 3}, {4, 5, 6}})
+local view = lr.transpose(a)
+local f = view.flat
+assert(rawequal(f.base, view) and #f == 6)
+assert(f:next() == 1 and f:next() == 4)
+assert(f.index == 3 and table.concat(f.coords, ",") == "2,1")
+local snapshot = f:copy()
+assert(lr.array_equal(snapshot, {1, 4, 2, 5, 3, 6}))
+f:reset()
+local sum = 0
+for value in f do sum = sum + value end
+assert(sum == 21)
+```
+
+Use `f:copy()` for an independent one-dimensional array. It includes every
+element and preserves the cursor position. Ordinary integer reads and
+slices reset the cursor. After traversal `f.index == #f + 1`.
+
+## Write through a flat view
+
+Integer positions are one-based and negative positions count from the
+end. Slices, integer arrays and one-dimensional boolean masks select
+multiple elements. Writes update the original array. A shorter sequence
+of values repeats. To reorder overlapping data from a snapshot, pass
+`f:copy()` as the source. Otherwise a slice can see an earlier write.
+
+```lua
+local lr = require("luaray")
+local a = lr.array({{1, 2, 3}, {4, 5, 6}})
+local f = a.flat
+assert(f[-1] == 6)
+assert(lr.array_equal(f[{6, 1, 6}], {6, 1, 6}))
+f[lr.s(1, nil, 2)] = {9, 8}
+assert(lr.array_equal(a, {{9, 2, 8}, {4, 9, 6}}))
+a.flat = {1, 0}
+assert(lr.array_equal(a, {{1, 0, 1}, {0, 1, 0}}))
+```
+
+`lr.iterable(x)` recognizes Lua strings, tables, iterator functions, flat
+iterators and arrays of rank one or higher. A zero-dimensional array
+is a scalar for this test, but its flat iterator yields one value.
+Lua objects that supply their own iteration protocol are outside this check.

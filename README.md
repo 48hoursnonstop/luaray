@@ -59,7 +59,7 @@ options, copying, and memory ownership.
 
 ## Compatibility
 
-**Development version** `0.270.0-dev`. NumPy 2.5.5 is the stable reference.
+**Development version** `0.271.0-dev`. NumPy 2.5.5 is the stable reference.
 For recent additions, see [flat iteration](docs/array_iteration.md#traverse-a-flat-view),
 [scalar classes](docs/dtypes.md#test-scalar-classes) and [Philox](docs/random.md#replay-a-philox-stream).
 

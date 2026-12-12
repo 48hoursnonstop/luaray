@@ -1,5 +1,5 @@
 {
-  "version": "0.270.0-dev",
+  "version": "0.271.0-dev",
   "upstream_source": "NumPy 2.5.5",
   "blocked_original_states": 40,
   "deliberate_difference_variants": {
@@ -212,7 +212,8 @@
     "minmax and top_k target the NumPy 2.6.0rc1 preview. Tied indices can differ, and random stream compatibility still targets NumPy 2.5.5.",
     "Integer reductions retain the computation dtype and can overflow at that width. LCM accepts one reduction axis at most and requires an explicit initial for masks and empty reduction axes. Use keepdims or a uint64 out for values above the Lua integer range.",
     "Ordered reductions follow the left operand. On the test host the NumPy 2.5.5 default CPU dispatch differed for power, arctan2 and ldexp. Boolean positive follows 2.5.5 and differs from 2.6.0rc1.",
-    "Two complex vecmat cases with Fortran-order output use einsum values verified against NumPy C-order vecmat. The direct Fortran-order results differed on both tested NumPy versions."
+    "Two complex vecmat cases with Fortran-order output use einsum values verified against NumPy C-order vecmat. The direct Fortran-order results differed on both tested NumPy versions.",
+    "The product layout sample uses int16 inputs with up to four dimensions. Other dtype combinations remain partial."
   ],
   "apis": {
     "numpy.nditer": "implemented_partial"
@@ -226,15 +227,10 @@
   ],
   "new_oracle": "NumPy 2.5.5",
   "new_reference_cases": {
-    "products": 2153,
-    "buffer-size": 613,
-    "flatiter": 2112,
-    "scalar-classes": 1362,
-    "sfc64": 266,
-    "philox": 362
+    "product-layout": 1680
   },
-  "new_reference_checks": 174915,
-  "new_check_semantics": "generalized products, transfer buffers, flat iteration, scalar classes, SFC64 and Philox",
+  "new_reference_checks": 34032,
+  "new_check_semantics": "singleton strides in generalized products",
   "cumulative_release": {
     "previous_published_version": "0.173.0-dev",
     "maintained_native_suites": 82,
@@ -406,10 +402,10 @@
   },
   "sanitizers": {
     "source_fingerprint": {
-      "sha256": "ea7b91bca6933b4f80e545e07f884067e5b70253472b70c92de135d0e3692970",
+      "sha256": "0fa819a9a422a8b4772ad6bc56f241cc18a31491b3c4b65c66335aa3a8418056",
       "files": 587
     },
-    "version": "0.270.0-dev",
+    "version": "0.271.0-dev",
     "result": "passed",
     "instrumented_library_C_units": [
       "ln_write",
@@ -849,12 +845,13 @@
       "matrix267-flatiter.lua",
       "matrix268-scalar-classes.lua",
       "matrix269-sfc64.lua",
-      "matrix270-philox.lua"
+      "matrix270-philox.lua",
+      "matrix271-product-layout.lua"
     ],
     "other_native_dependencies": "not fully instrumented",
     "leak_detection": false,
-    "log": "artifacts/matrix-0.270.0-dev-sanitizers.log",
-    "reused_sanitized_object_count": 119
+    "log": "artifacts/matrix-0.271.0-dev-sanitizers.log",
+    "reused_sanitized_object_count": 122
   },
   "iterator_range196_differences": {
     "cases": 270,
@@ -1017,5 +1014,15 @@
     "vecmat_fortran_differences_per_version": 2,
     "control": "Conjugate the left vector and contract with einsum. Confirm equality with C-order vecmat, then preserve F-order output strides.",
     "ufunc_sample": "Replayed the main sample from ufunc_sample_264 on both references, with both CPU settings. All four case tables matched the previous run exactly."
+  },
+  "product_layout_271": {
+    "numpy": [
+      "2.5.5",
+      "2.6.0rc1"
+    ],
+    "matched_per_version": 1680,
+    "previous_stride_mismatches_2.5.5": 88,
+    "previous_version": "0.270.0-dev",
+    "dtype": "int16"
   }
 }

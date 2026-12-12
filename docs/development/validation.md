@@ -1,6 +1,15 @@
 # Validation
 
-## Current source · 0.270.0-dev
+## Current source · 0.271.0-dev
+
+This checkpoint covers singleton strides in generalized products. The new NumPy 2.5.5 fixtures passed 1,680 cases and 34,032 checks. All maintained suites and 799 Lua documentation blocks passed. ASan and UBSan passed 181 cumulative fixtures with 123 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
+
+We tested all four generalized products with transposed batches,
+broadcast inputs and empty or singleton dimensions. Of 1,680 cases with
+`int16` inputs, 88 had incorrect strides in 0.270. All 1,680 now match
+both NumPy 2.5.5 and 2.6.0rc1. See [singleton dimensions](../vector_products.md#singleton-dimensions).
+
+## LuaRay 0.270.0-dev
 
 This checkpoint covers generalized products, transfer buffers, flat iteration, scalar classes, SFC64 and Philox. The new NumPy 2.5.5 fixtures passed 6,868 cases and 174,915 checks. All maintained suites and 797 Lua documentation blocks passed. ASan and UBSan passed 180 cumulative fixtures with 123 instrumented objects. Leak detection was disabled and linked dependencies were partially instrumented.
 

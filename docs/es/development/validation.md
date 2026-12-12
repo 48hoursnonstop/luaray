@@ -1,6 +1,16 @@
 # Verificación
 
-## Código actual · 0.270.0-dev
+## Código actual · 0.271.0-dev
+
+Esta versión reúne los pasos de memoria en dimensiones de longitud uno de productos generalizados. Las nuevas referencias de NumPy 2.5.5 aprobaron 1.680 casos y 34.032 comprobaciones. Pasaron las suites mantenidas y 799 bloques Lua de documentación. ASan y UBSan aprobaron 181 referencias acumuladas con 123 objetos instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
+
+Probamos los cuatro productos generalizados con lotes transpuestos,
+entradas con difusión y dimensiones vacías o de longitud uno. En la versión
+0.270, 88 de 1.680 casos con entradas `int16` tenían pasos de memoria
+incorrectos. Los 1.680 ya coinciden con NumPy 2.5.5 y 2.6.0rc1.
+Consulta [dimensiones de longitud uno](../vector_products.md#dimensiones-de-longitud-uno).
+
+## LuaRay 0.270.0-dev
 
 Esta versión reúne productos generalizados, búferes de conversión, iteración plana, clases de escalares, SFC64 y Philox. Con NumPy 2.5.5 como referencia pasaron 6.868 casos nuevos y 174.915 comprobaciones. Pasaron las suites mantenidas y 797 bloques Lua de documentación. ASan y UBSan no detectaron errores en 180 pruebas de referencia acumuladas con 123 archivos objeto instrumentados. La detección de fugas estaba desactivada y la instrumentación de dependencias fue parcial.
 

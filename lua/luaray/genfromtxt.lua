@@ -7,17 +7,34 @@ return function(lr)
     loose=true, invalid_raise=true, autostrip=true
   }
 
+  local function is_space(char)
+    return char == 0x20 or (char >= 9 and char <= 13) or
+        (char >= 0x1c and char <= 0x1f) or char == 0x85 or char == 0xa0 or char == 0x1680 or
+        (char >= 0x2000 and char <= 0x200a) or char == 0x2028 or char == 0x2029 or
+        char == 0x202f or char == 0x205f or char == 0x3000
+  end
+
+  local function split_whitespace(line)
+    local fields, first = {}, nil
+    for position, char in utf8.codes(line) do
+      if is_space(char) then
+        if first then fields[#fields + 1] = line:sub(first, position - 1) end
+        first = nil
+      elseif not first then
+        first = position
+      end
+    end
+    if first then fields[#fields + 1] = line:sub(first) end
+    if #fields > 0 then return fields end
+  end
+
   local function strip_field(token)
     if not token:find("[\128-\255]") then
       return token:match("^[%s\28-\31]*(.-)[%s\28-\31]*$")
     end
     local first, last
     for position, char in utf8.codes(token) do
-      local whitespace = char == 0x20 or (char >= 9 and char <= 13) or
-          (char >= 0x1c and char <= 0x1f) or char == 0x85 or char == 0xa0 or char == 0x1680 or
-          (char >= 0x2000 and char <= 0x200a) or char == 0x2028 or char == 0x2029 or
-          char == 0x202f or char == 0x205f or char == 0x3000
-      if not whitespace then
+      if not is_space(char) then
         first = first or position
         last = position
       end
@@ -232,90 +249,107 @@ return function(lr)
       selected=selected, ndmin=ndmin, skip=text_input.nonnegative(input.skip_header, 0, "skip_header"),
       unpack=input.unpack, max=max_rows, skip_footer=skip_footer, strip_line=true, loose=input.loose ~= false,
       invalid_raise=input.invalid_raise ~= false, missing=missing, common_missing=common_missing,
-      autostrip=input.autostrip,
+      autostrip=input.autostrip, split_whitespace=split_whitespace,
       fills=fills
     }
   end
 
-  local function text_rows(lines, config)
-    local line_number = 0
-    local function next_row()
-      while true do
-        local line = lines()
-        if line == nil then return end
-        if type(line) ~= "string" then error("genfromtxt requires text lines", 3) end
-        line_number = line_number + 1
-        local fields = line_number > config.skip and text_input.read_fields(line, config)
-        if fields then return fields, line_number end
-      end
+  local function project(fields, projection, selected)
+    if not selected then
+      if #fields == #projection then return fields end
+      return nil
     end
-
-    local footer = config.skip_footer
-    if footer == 0 then return next_row end
-    local pending, cursor = {}, 1
-    return function()
-      while #pending < footer do
-        local fields, number = next_row()
-        if fields == nil then return end
-        pending[#pending + 1] = {fields, number}
-      end
-      local fields, number = next_row()
-      if fields == nil then return end
-      local oldest = pending[cursor]
-      pending[cursor] = {fields, number}
-      cursor = cursor % footer + 1
-      return oldest[1], oldest[2]
+    local result = {}
+    for i, index in ipairs(projection) do
+      -- Negative columns are normalized against the first row, then
+      -- any remaining negative offsets index each individual row.
+      if index <= 0 then index = #fields + index end
+      if fields[index] == nil then return nil end
+      result[i] = fields[index]
     end
+    return result
   end
 
   local function load_missing(lines, config)
-    local rows, values = 0, {}
-    local projection, columns
+    local rows, values, line_number = 0, {}, 0
+    local projection, first_line
     local parse, cast_fill = field_operations(config.dtype)
-    local next_row = text_rows(lines, config)
-    while rows < config.max do
-      local fields, line_number = next_row()
-      if fields == nil then break end
-      if columns == nil then
-        projection = {}
-        columns = config.selected and #config.selected or #fields
-        for i = 1, columns do
-          local index = config.selected and config.selected[i] or i
-          if index < 0 then index = #fields + index + 1 end
-          projection[i] = index
-        end
-      end
-      local valid = config.selected ~= nil or #fields == columns
-      for _, index in ipairs(projection) do
-        if fields[index] == nil then
-          valid = false
-          break
-        end
-      end
-      if valid then
-        for i, index in ipairs(projection) do
-          local token = fields[index]
-          if config.autostrip then token = strip_field(token) end
-          local value = parse(token)
-          if value == nil then
-            local marker = strip_field(token)
-            if not config.loose and not (config.common_missing[marker] or
-                (config.missing and marker == config.missing[i])) then
-              error("cannot convert field on input line " .. line_number, 3)
-            end
-            local fills = config.fills
-            if type(fills) == "table" then fills = fills[i] end
-            value = cast_fill(fills)
+
+    local function append(fields, number)
+      for i, token in ipairs(fields) do
+        if config.autostrip then token = strip_field(token) end
+        local value = parse(token)
+        if value == nil then
+          local marker = strip_field(token)
+          if not config.loose and not (config.common_missing[marker] or
+              (config.missing and marker == config.missing[i])) then
+            error("cannot convert field on input line " .. number, 3)
           end
-          values[#values + 1] = value
+          local fills = config.fills
+          if type(fills) == "table" then fills = fills[i] end
+          value = cast_fill(fills)
         end
-        rows = rows + 1
-      else
-        local message = "unexpected column count on input line " .. line_number
-        if config.invalid_raise then error(message, 3) end
-        warn(message)
+        values[#values + 1] = value
+      end
+      rows = rows + 1
+    end
+
+    local function invalid_row(number)
+      local message = "unexpected column count on input line " .. number
+      if config.invalid_raise then error(message, 3) end
+      warn(message)
+    end
+
+    local footer = config.skip_footer
+    local pending, cursor, invalid = {}, 1, {}
+    while rows < config.max do
+      local line = lines()
+      if line == nil then break end
+      if type(line) ~= "string" then error("genfromtxt requires text lines", 3) end
+      line_number = line_number + 1
+      local fields = line_number > config.skip and text_input.read_fields(line, config)
+      if fields then
+        if not projection then
+          first_line = line_number
+          projection = {}
+          local columns = config.selected and #config.selected or #fields
+          for i = 1, columns do
+            local index = config.selected and config.selected[i] or i
+            if index < 0 then index = #fields + index + 1 end
+            projection[i] = index
+          end
+        end
+        fields = project(fields, projection, config.selected)
+        if not fields then
+          if footer == 0 then invalid_row(line_number)
+          else invalid[#invalid + 1] = line_number end
+        elseif footer == 0 then
+          append(fields, line_number)
+        elseif #pending < footer then
+          pending[#pending + 1] = {fields, line_number}
+        else
+          append(table.unpack(pending[cursor]))
+          pending[cursor] = {fields, line_number}
+          cursor = cursor % footer + 1
+        end
       end
     end
+
+    -- NumPy counts parsed records for the cutoff, but uses physical
+    -- line offsets from the first data row to classify malformed rows.
+    local cutoff = rows + #pending + #invalid - footer
+    for _, number in ipairs(invalid) do
+      if number - first_line + 1 > cutoff then
+        footer = footer - 1
+      else
+        invalid_row(number)
+      end
+    end
+    for _ = 1, #pending - math.max(footer, 0) do
+      append(table.unpack(pending[cursor]))
+      cursor = cursor % #pending + 1
+    end
+    local columns = projection and #projection or 1
     local dtype = config.dtype
     local kind = dtype.kind
     local result

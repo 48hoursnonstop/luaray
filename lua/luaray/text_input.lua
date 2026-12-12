@@ -78,6 +78,7 @@ local function read_fields(line, config)
   if line == "" or (not config.delimiter and line:match("^%s*$")) then return nil end
   local fields = {}
   if config.delimiter == nil then
+    if config.split_whitespace then return config.split_whitespace(line) end
     for field in line:gmatch("%S+") do fields[#fields + 1] = field end
   else
     local start = 1

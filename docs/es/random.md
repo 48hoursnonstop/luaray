@@ -182,6 +182,44 @@ la copia solo afectan al generador cuando vuelves a asignarla. Usa
 saltos. Descartar datos con `bits:random_raw(n, false)` tarda un tiempo
 proporcional a `n`.
 
+## Reproducir una secuencia de Philox
+
+Philox genera cuatro palabras de 64 bits por cada incremento del contador.
+Guarda `bits.state` para retomar una secuencia a mitad de un bloque. El
+estado también conserva la mitad pendiente de una palabra después de un
+número impar de extracciones de 32 bits.
+
+```lua
+local bits = lr.random.Philox(42)
+local rng = lr.random.Generator(bits)
+rng:random(1, "float32")
+local saved = bits.state
+local draws = rng:random(7, "float32")
+bits.state = saved
+assert(lr.array_equal(draws, rng:random(7, "float32")))
+
+local keyed = lr.random.Philox(nil, {key=9, counter=15})
+assert(keyed:raw_hex() == "e6e7c0d9e4bc8aa1")
+local next_block = lr.random.Philox(42):advance(1)
+local control = lr.random.Philox(42)
+control:random_raw(4, false)
+assert(control:raw_hex() == next_block:raw_hex())
+```
+
+Para crear flujos hijos usa una semilla o una `SeedSequence`. Si pasas una
+clave directa, la semilla debe ser nil. En ese modo `bits.seed_seq` vale nil
+y `bits:spawn(n)` genera un error. Puedes fijar el contador inicial en ambos
+modos. Las claves y los contadores aceptan enteros de Lua no negativos.
+Para valores mayores usa un arreglo unidimensional de tipo `uint64` con la
+palabra menos significativa primero. La clave ocupa dos palabras y el
+contador ocupa cuatro.
+
+`bits:advance(n)` desplaza el contador actual **n bloques** módulo 2²⁵⁶.
+Descarta los valores pendientes incluso cuando n vale cero. Acepta un entero
+con signo o un arreglo de cuatro palabras. `bits:jumped(n)` devuelve otro
+flujo desplazado n × 2¹²⁸ bloques y conserva el flujo original. Por defecto
+aplica un salto.
+
 ## Muestrear enteros en un intervalo
 
 `integers(low, high, size, dtype, endpoint)` incluye `low` y excluye `high`

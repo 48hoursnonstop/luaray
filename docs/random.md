@@ -173,6 +173,41 @@ leaves the generator unchanged until you assign it back. Use `bits:spawn(n)`
 for child streams. SFC64 has no advance or jump method. Discarding raw draws
 with `bits:random_raw(n, false)` takes time proportional to `n`.
 
+## Replay a Philox stream
+
+Philox generates four 64-bit words per counter increment. Save `bits.state`
+to resume a stream partway through a block. The snapshot also includes the
+unused half of a word after an odd number of 32-bit draws.
+
+```lua
+local bits = lr.random.Philox(42)
+local rng = lr.random.Generator(bits)
+rng:random(1, "float32")
+local saved = bits.state
+local draws = rng:random(7, "float32")
+bits.state = saved
+assert(lr.array_equal(draws, rng:random(7, "float32")))
+
+local keyed = lr.random.Philox(nil, {key=9, counter=15})
+assert(keyed:raw_hex() == "e6e7c0d9e4bc8aa1")
+local next_block = lr.random.Philox(42):advance(1)
+local control = lr.random.Philox(42)
+control:random_raw(4, false)
+assert(control:raw_hex() == next_block:raw_hex())
+```
+
+Use a seed or a `SeedSequence` to spawn child streams. A direct key requires
+a nil seed. In this mode `bits.seed_seq` is nil and `bits:spawn(n)` raises an
+error. You can set the initial counter in either mode. Keys and counters
+accept nonnegative Lua integers. For larger values pass a one-dimensional
+`uint64` array, least significant word first. A key has two words and a
+counter has four.
+
+`bits:advance(n)` moves the current counter by **n blocks** modulo 2²⁵⁶.
+It discards buffered values even when n is zero. Use a signed integer or
+a four-word array. `bits:jumped(n)` returns a separate stream offset by
+n × 2¹²⁸ blocks and leaves the original stream unchanged. The default is one jump.
+
 ## Sample bounded integers
 
 `integers(low, high, size, dtype, endpoint)` includes `low` and excludes

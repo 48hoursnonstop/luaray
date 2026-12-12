@@ -345,7 +345,9 @@ int ln_lua_tensordot(lua_State *L)
     }
     if(count>a->nd||count>b->nd)return luaL_error(L,"axes exceeds input dimensions");
     for(int i=0;i<count;++i){aa[i]=a->nd-count+i;bb[i]=i;}
- execute: ;
-    ln_error err={0};ln_array *result=ln_linalg_tensordot(a,b,aa,bb,count,&err);
-    return result?ln_lua_push_array(L,result):ln_lua_fail(L,&err);
+ execute: {
+        ln_error err={0};
+        ln_array *result=ln_linalg_tensordot(a,b,aa,bb,count,&err);
+        return result?ln_lua_push_array(L,result):ln_lua_fail(L,&err);
+    }
 }

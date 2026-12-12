@@ -9018,6 +9018,7 @@ static ln_reduce_op ordered_ufunc_operation(lua_State *L)
         {"logical_xor", LN_REDUCE_LOGICAL_XOR},
         {"bitwise_and", LN_REDUCE_BITWISE_AND}, {"bitwise_or", LN_REDUCE_BITWISE_OR},
         {"bitwise_xor", LN_REDUCE_BITWISE_XOR},
+        {"gcd", LN_REDUCE_GCD}, {"lcm", LN_REDUCE_LCM},
     };
     size_t length;
     const char *name = luaL_checklstring(L, 1, &length);
@@ -9054,9 +9055,11 @@ static int ufunc_reduce(lua_State *L)
     case LN_REDUCE_BITWISE_AND:
     case LN_REDUCE_BITWISE_OR:
     case LN_REDUCE_BITWISE_XOR:
+    case LN_REDUCE_GCD:
+    case LN_REDUCE_LCM:
         lua_remove(L, 1);
         return reduction_function(L, op);
-    default: return luaL_error(L, "expected a logical or bitwise ufunc");
+    default: return luaL_error(L, "expected a logical or integer ufunc");
     }
     lua_remove(L, 1);
     return truth_reduction_function(L, kind, 1);

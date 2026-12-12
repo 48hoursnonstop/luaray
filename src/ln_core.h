@@ -102,7 +102,9 @@ typedef enum ln_reduce_op {
     LN_REDUCE_LOGICAL_XOR,
     LN_REDUCE_BITWISE_AND,
     LN_REDUCE_BITWISE_OR,
-    LN_REDUCE_BITWISE_XOR
+    LN_REDUCE_BITWISE_XOR,
+    LN_REDUCE_GCD,
+    LN_REDUCE_LCM
 } ln_reduce_op;
 
 typedef intptr_t ln_intp;
